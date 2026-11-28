@@ -1775,16 +1775,18 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
 #:   'two'   - also any natural suit bid at the two level;
 #:   'fit'   - only a new suit or notrump is blocked: any bid of a suit our
 #:             side has shown, or a cuebid of theirs, still stands.
-#: STOOD_FREE_ONLY: only when my pass came over their bid (a free pass);
+#: STOOD_FREE_ONLY: only when my pass came over their bid, not a double (a free pass);
 #: a pass over partner's uncontested call (1NT P P) said less.
 #: None is the old behaviour. Fresh deals, seeds 7M, 8M, 9M x 4,000
 #: (2026-11-28): 'pass' -1.90, -3.11 a board and 'raise' -1.33, -1.90 (7M,
 #: 8M), as they stop "Competing to the level of our fit"; 'fit' -0.11,
 #: +0.17, +0.44 (t -1.1, +1.4, +2.5), with STOOD_FREE_ONLY -0.11, +0.17,
 #: +0.35 (t -1.3, +1.7, +2.3). Its steadiest part is the stale takeout
-#: double (_advance_double): +0.08, +0.23, +0.13.
-STOOD_PASS: str | None = None
-STOOD_FREE_ONLY = False
+#: double (_advance_double): +0.08, +0.23, +0.13. On: 'fit' with
+#: STOOD_FREE_ONLY (the user's pick, 2026-11-28); with a pass of their
+#: double not counted as free: -0.10, +0.21, +0.26 (t -1.1, +2.0, +1.8).
+STOOD_PASS: str | None = 'fit'
+STOOD_FREE_ONLY = True
 STOOD_ALERT = "My pass over partner's call stands."
 
 
@@ -1804,7 +1806,9 @@ def _stood_over(player: str, auction: AuctionState) -> bool:
         return False
     if STOOD_FREE_ONLY:
         k = mine[0]
-        if not any(w not in (player, pd) and c != 'Pass' for w, c in calls[j + 1:k]):
+        # Over their bid, not their double: a pass of 1NT (X) says "happy
+        # to play it", which limits nothing (test_runouts_end_when_they_run_first).
+        if not any(w not in (player, pd) and parse_bid(c) for w, c in calls[j + 1:k]):
             return False
     return True
 

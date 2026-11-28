@@ -1139,6 +1139,7 @@ export function aiBidExplained(player: Seat, hand: Card[], auction: AuctionState
     ?? leadDoublerPasses(player, hand, auction, known)
     ?? penaltyOrBase(player, hand, auction, known);
   let capped = competeCap(player, auction, decision);
+  capped = stoodPass(player, auction, capped) ?? capped;
   if (SHOWN_FIRST_AGREED) capped = [capped[0], agreedNotSupport(player, auction, capped[0], capped[1])];
   if (!robotSaid.has(auction)) robotSaid.set(auction, new Map());
   robotSaid.get(auction)!.set(auction.calls.length, capped);
@@ -1235,6 +1236,62 @@ function callShows(calls: [Seat, string][], i: number): Set<string> {
     }
   }
   return new Set();
+}
+
+/** A pass over partner's call still stands (the user's rule, 2026-11-28:
+ *  every bid reads the whole auction): once I have passed over partner's
+ *  latest call and their bid is the contract, a new suit or notrump becomes a
+ *  pass ('fit'). See ai.py for the variants and the measurements. */
+export const STOOD_PASS: 'pass' | 'raise' | 'two' | 'fit' | null = 'fit';
+export const STOOD_FREE_ONLY = true;
+export const STOOD_ALERT = "My pass over partner's call stands.";
+
+function stoodOver(player: Seat, auction: AuctionState): boolean {
+  const calls = auction.calls;
+  const pd = PARTNERS[player];
+  let j = -1;
+  calls.forEach(([w, c], i) => { if (w === pd && c !== 'Pass') j = i; });
+  if (j < 0) return false;
+  const mine: number[] = [];
+  for (let i = j + 1; i < calls.length; i++) if (calls[i][0] === player) mine.push(i);
+  if (!mine.length) return false;
+  const hb = auction.highestBid;
+  if (!hb || PARTNERSHIP[hb[2]] === PARTNERSHIP[player]) return false;
+  if (STOOD_FREE_ONLY) {
+    const k = mine[0];
+    // Over their bid, not their double: a pass of 1NT (X) limits nothing.
+    if (!calls.slice(j + 1, k).some(([w, c]) => w !== player && w !== pd && parseBid(c))) return false;
+  }
+  return true;
+}
+
+function stoodPass(player: Seat, auction: AuctionState, decision: Decision): Decision | null {
+  if (STOOD_PASS === null || ['Pass', 'X', 'XX'].includes(decision[0])) return null;
+  if (!stoodOver(player, auction)) return null;
+  const bid = parseBid(decision[0]);
+  if (!bid) return null;
+  const legal = auction.legalCalls();
+  const side = [player, PARTNERS[player]];
+  const isSuit = (SUITS as readonly string[]).includes(bid[1]);
+  if ((STOOD_PASS === 'raise' || STOOD_PASS === 'two') && isSuit && bid[0] <= 3) {
+    const shown = new Set(auction.calls.map(([w, c], i) =>
+      side.includes(w) && parseBid(c) ? readsAs(auction.calls, i) : undefined));
+    if (shown.has(bid[1]) && cheapest(bid[1], 1, legal) === decision[0]) return null;
+  }
+  if (STOOD_PASS === 'fit') {
+    // Only a new suit or notrump is blocked: a raise, a competitive rebid of
+    // our suit or a cuebid of theirs still shows the fit.
+    const named = new Set<string | null>();
+    auction.calls.forEach(([w, c], i) => {
+      const b = parseBid(c);
+      if (!b) return;
+      named.add(side.includes(w) ? readsAs(auction.calls, i) : b[1]);
+    });
+    if (isSuit && named.has(bid[1])) return null;
+  }
+  if (STOOD_PASS === 'two' && isSuit && bid[0] === 2
+      && cheapest(bid[1], 1, legal) === decision[0] && !decision[1].includes('rtificial')) return null;
+  return ['Pass', STOOD_ALERT];
 }
 
 /** The ceiling on competing over their bid (the user's training deal 30,
