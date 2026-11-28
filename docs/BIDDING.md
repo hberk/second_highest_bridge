@@ -532,6 +532,22 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     diamonds invite or jump to 5m. `MINOR_ACCEPT_BAR` (opener with shortness
     accepts 3m to 5m on JP + 3 a trump past five + 3 a singleton, 5 a void)
     at 16 -0.04, +0.02, +0.01 and 18 -0.04, +0.03, +0.00.
+  - **Opener shows the shortness over the 3m invitation** (`MINOR_SHOW_SHORT`,
+    `MINOR_SHOW_MIN` 12, `MINOR_SHOW_ACCEPT` 9; the user's OK 2026-11-28,
+    off): after 1m 1y (two-level rebid) 3m, uncontested and not game forcing,
+    opener with a side singleton or void bids three of it below 3NT ("Short
+    ♥: a singleton or void, game try."); responder counts judgement points
+    less its honours there plus 3 a trump past three, 5m at the accept, else
+    4m. Both user hands reach 5m (1♣ 1♠ 2♣ 3♣ 3♠ 5♣, 1♦ 1♠ 2♦ 3♦ 3♠ 5♦).
+    First run -0.27 to -0.36: responder read natural three-level answers
+    (1♣ 1♥ 2NT 3♣ 3♠, Stayman after 2♣ 2♦ 2NT) as the show; then 2/1 game
+    forces (1♦ 2♣ 2♦ 3♦ 3♠ 4♠ X, -1,300). Closed: +0.01, +0.01, -0.02 (67
+    auctions in 120,000 boards); `MINOR_SHOW_MIN` 14 -0.01, +0.01, +0.02.
+    With responder inviting on the fit count and never jumping
+    (`MINOR_REBID_JUMP = False`, `MINOR_REBID_MIN_JP` 10/12): -0.01, +0.02,
+    -0.02 and -0.00, +0.02, -0.01. The target hands (28+ JP, a 9+ minor fit,
+    a side singleton, no major fit) are 0.5% of deals, so even the whole gap
+    is worth well under a point a board.
   - **Four of the minor as an invitation** (`MINOR_INVITE_9/10`,
     `MINOR_INVITE_EXTRA`, `MINOR_INVITE_CONTESTED`; the user's idea,
     2026-11-28, off): with a known 9- or 10-card minor fit and judgement points

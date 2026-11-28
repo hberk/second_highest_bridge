@@ -308,7 +308,7 @@ export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Deci
     const alone = (TWO_SUITER_ALONE ? twoSuiterAlone(ctx) : null) ?? afterTwoSuiterAlone(ctx);
     if (alone) return [alone[0], nameTheSuit(alone[0], alone[1])];
   }
-  let decision = minorInviteAnswer(ctx) ?? decide(ctx);
+  let decision = minorInviteAnswer(ctx) ?? minorShortAnswer(ctx) ?? decide(ctx);
   if (decision) {
     // Systems on over our double of their 1NT: the transfer's suit is
     // not shown until it is completed, so total tricks can't read it.
@@ -1286,6 +1286,12 @@ export const MINOR_REBID_BAR: number | null = null;
 export const MINOR_REBID_READ_FIVE = true;
 export const MINOR_ACCEPT_BAR: number | null = null;
 export const MINOR_SHORT_POINTS = [5, 3];
+export const MINOR_REBID_JUMP = true;
+export const MINOR_REBID_MIN_JP = 0;
+/** Opener shows the shortness over the invitation (2026-11-28). See gib.py. */
+export const MINOR_SHOW_SHORT = false;
+export const MINOR_SHOW_MIN = 12;
+export const MINOR_SHOW_ACCEPT = 9;
 
 function shortPoints(h: Hand, trump: Suit): number {
   return SUITS.filter((t) => t !== trump && h.len[t] <= 1)
@@ -1294,11 +1300,43 @@ function shortPoints(h: Hand, trump: Suit): number {
 
 function minorRebidFit(ctx: Ctx, x: Suit, lo: number, hi: number): Decision | null {
   const h = ctx.h;
-  if (MINOR_REBID_BAR === null || !MINORS.includes(x) || h.len[x] < 4) return null;
+  if (MINOR_REBID_BAR === null || !MINORS.includes(x) || h.len[x] < 4 || h.judge < MINOR_REBID_MIN_JP) return null;
   const mgp = h.judge + 3 * (h.len[x] + 5 - 8) + shortPoints(h, x);
-  if (mgp + lo >= MINOR_REBID_BAR) return placed(ctx, [`5${x}`, TO_PLAY]);
+  if (mgp + lo >= MINOR_REBID_BAR && MINOR_REBID_JUMP) return placed(ctx, [`5${x}`, TO_PLAY]);
+  if (mgp + lo >= MINOR_REBID_BAR && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
   if (mgp + hi >= MINOR_REBID_BAR && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
   return null;
+}
+
+function minorShortShow(ctx: Ctx, x: Suit, s: Suit): Decision | null {
+  const h = ctx.h;
+  if (!MINOR_SHOW_SHORT || s !== x || !MINORS.includes(x) || ctx.theirs.length || h.judge < MINOR_SHOW_MIN) return null;
+  if (ctx.seq.length !== 4 || !SUITS.includes(strainOf(ctx.seq[2]) as Suit) || levelOf(ctx.seq[2]) > 2
+    || gameForced(ctx.seq, ctx)) return null;
+  const shorts = SUITS.filter((t) => t !== x && h.len[t] <= 1).sort((a, b) => h.len[a] - h.len[b]);
+  for (const t of shorts) {
+    const call = `3${t}`;
+    if (ctx.ok(call) && rankOf(call) < rankOf('3NT')) return [call, `Short ${SYM[t]}: a singleton or void, game try.`];
+  }
+  return null;
+}
+
+/** 1m ... 3m 3t: partner showed shortness in t. Game unless my values sit opposite it. */
+function minorShortAnswer(ctx: Ctx): Decision | null {
+  if (!MINOR_SHOW_SHORT || ctx.theirs.length || ctx.seq.length !== 5 || ctx.iAmOpener()) return null;
+  const o = ctx.seq[2];
+  if (levelOf(ctx.seq[0]) !== 1 || !SUITS.includes(strainOf(o) as Suit) || levelOf(o) > 2
+    || gameForced(ctx.seq.slice(0, 4), ctx)) return null;
+  const n = ctx.ours.length;
+  if (ctx.ours[n - 1][0] !== ctx.pd || ctx.ours[n - 2][0] !== ctx.me) return null;
+  const x = strainOf(ctx.seq[0]) as Suit;
+  const mine = ctx.seq[3], last = ctx.seq[4];
+  const t = strainOf(last) as Suit;
+  if (!MINORS.includes(x) || mine !== `3${x}` || levelOf(last) !== 3 || !SUITS.includes(t) || t === x) return null;
+  const h = ctx.h;
+  const working = h.judge - h.suitJudge(t) + 3 * Math.max(0, h.len[x] - 3);
+  const call = working >= MINOR_SHOW_ACCEPT ? `5${x}` : `4${x}`;
+  return ctx.ok(call) ? [call, TO_PLAY] : null;
 }
 
 function minorAcceptShort(ctx: Ctx, x: Suit, s: Suit): Decision | null {
@@ -1357,7 +1395,7 @@ function openerThird(ctx: Ctx, x: Suit): Decision | null {
   if (levelOf(last) === 3 && isSuit(strainOf(last)) && last !== o
     && !(GF_NO_PASS && forcedToGame(ctx))) {
     const s = strainOf(last) as Suit;
-    const short = minorAcceptShort(ctx, x, s);
+    const short = minorShortShow(ctx, x, s) ?? minorAcceptShort(ctx, x, s);
     if (short) return short;
     if (hcp >= 14 || (hcp >= 13 && levelOf(o) === 2)) {
       if (isMajor(s)) return [`4${s}`, TO_PLAY];
@@ -3101,6 +3139,7 @@ function minorGameBar(ctx: Ctx, decision: Decision | null): Decision | null {
   if (decision === null || (Object.values(bars).every((b) => b === null) && GAME_MINOR_NT_FIT === null
     && MINOR_INVITE_9 === null && MINOR_INVITE_10 === null)) return null;
   if (ctx.auction.doubled !== 'None' || inNotrumpSystem(ctx) || ownsArtificial(ctx)) return null;
+  if (MINOR_SHOW_SHORT && minorShortAnswer(ctx)) return null;   // the shortness exchange has judged game
   const fit = ourMinorFit(ctx);
   if (fit === null) return null;
   const [n, m] = fit;

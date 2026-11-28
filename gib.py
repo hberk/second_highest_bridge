@@ -358,7 +358,7 @@ def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | No
         alone = (TWO_SUITER_ALONE and _two_suiter_alone(ctx)) or _after_two_suiter_alone(ctx)
         if alone:
             return alone[0], _name_the_suit(*alone)
-    decision = _minor_invite_answer(ctx) or _decide(ctx)
+    decision = _minor_invite_answer(ctx) or _minor_short_answer(ctx) or _decide(ctx)
     if decision and decision == _nt_x_systems(ctx):
         # Systems on over our double of their 1NT: the transfer's suit is
         # not shown until it is completed, so total tricks can't read it.
@@ -1502,6 +1502,16 @@ MINOR_REBID_BAR: int | None = None
 MINOR_REBID_READ_FIVE = True
 MINOR_ACCEPT_BAR: int | None = None
 MINOR_SHORT_POINTS = (5, 3)          # a void, a singleton
+MINOR_REBID_JUMP = True
+MINOR_REBID_MIN_JP = 0             # responder's own floor for the fit count
+#: Opener shows the shortness over the invitation (the user's OK, 2026-11-28):
+#: over partner's invitational 3m in opener's minor, uncontested, opener with
+#: MINOR_SHOW_MIN judgement points and a side singleton or void bids three of
+#: that suit (below 3NT). Partner counts judgement points less its honours in
+#: that suit, plus 3 a trump past three: 5m at MINOR_SHOW_ACCEPT, else 4m.
+MINOR_SHOW_SHORT = False
+MINOR_SHOW_MIN = 12
+MINOR_SHOW_ACCEPT = 9
 
 
 def _short_points(h: Hand, trump: str) -> int:
@@ -1510,15 +1520,53 @@ def _short_points(h: Hand, trump: str) -> int:
 
 def _minor_rebid_fit(ctx: Ctx, x: str, lo: int, hi: int) -> tuple | None:
     h = ctx.h
-    if MINOR_REBID_BAR is None or x not in MINORS or h.len[x] < 4:
+    if MINOR_REBID_BAR is None or x not in MINORS or h.len[x] < 4 or h.judge < MINOR_REBID_MIN_JP:
         return None
     short = _short_points(h, x)
     mgp = h.judge + 3 * (h.len[x] + 5 - 8) + short
-    if mgp + lo >= MINOR_REBID_BAR:
+    if mgp + lo >= MINOR_REBID_BAR and MINOR_REBID_JUMP:
         return placed(ctx, (f"5{x}", TO_PLAY))
+    if mgp + lo >= MINOR_REBID_BAR and ctx.ok(f"3{x}"):
+        return f"3{x}", "Invitational."     # opener shows shortness or decides
     if mgp + hi >= MINOR_REBID_BAR and ctx.ok(f"3{x}"):
         return f"3{x}", "Invitational."
     return None
+
+
+def _minor_short_show(ctx: Ctx, x: str, s: str) -> tuple | None:
+    h = ctx.h
+    if not MINOR_SHOW_SHORT or s != x or x not in MINORS or ctx.theirs or h.judge < MINOR_SHOW_MIN:
+        return None
+    if len(ctx.seq) != 4 or strain_of(ctx.seq[2]) not in SUITS or level_of(ctx.seq[2]) > 2 \
+            or _game_forced(ctx.seq, ctx):
+        return None
+    for t in sorted((t for t in SUITS if t != x and h.len[t] <= 1), key=lambda t: h.len[t]):
+        call = f"3{t}"
+        if ctx.ok(call) and rank_of(call) < rank_of('3NT'):
+            return call, f"Short {SYM[t]}: a singleton or void, game try."
+    return None
+
+
+def _minor_short_answer(ctx: Ctx) -> tuple | None:
+    """1m ... 3m 3t: partner showed shortness in t. Game unless my values
+    sit opposite it."""
+    if not MINOR_SHOW_SHORT or ctx.theirs or len(ctx.seq) != 5 or ctx.i_am_opener():
+        return None
+    o = ctx.seq[2]
+    if level_of(ctx.seq[0]) != 1 or strain_of(o) not in SUITS or level_of(o) > 2 \
+            or _game_forced(ctx.seq[:4], ctx):
+        return None                      # the show only follows 1m ... 3m, invitational
+    if ctx.ours[-1][0] != ctx.pd or ctx.ours[-2][0] != ctx.me:
+        return None
+    x = strain_of(ctx.seq[0])
+    mine, last = ctx.seq[-2], ctx.seq[-1]
+    t = strain_of(last)
+    if x not in MINORS or mine != f"3{x}" or level_of(last) != 3 or t not in SUITS or t == x:
+        return None
+    h = ctx.h
+    working = h.judge - h.suit_judge(t) + 3 * max(0, h.len[x] - 3)
+    call = f"5{x}" if working >= MINOR_SHOW_ACCEPT else f"4{x}"
+    return (call, TO_PLAY) if ctx.ok(call) else None
 
 
 def _minor_accept_short(ctx: Ctx, x: str, s: str) -> tuple | None:
@@ -1577,7 +1625,7 @@ def opener_third(ctx: Ctx, x: str) -> tuple | None:
         # Responder's three-level suit here is invitational: game needs a
         # little more than a minimum.
         s = strain_of(last)
-        short = _minor_accept_short(ctx, x, s)
+        short = _minor_short_show(ctx, x, s) or _minor_accept_short(ctx, x, s)
         if short:
             return short
         if hcp >= 14 or (hcp >= 13 and level_of(o) == 2):
@@ -3452,6 +3500,8 @@ def _minor_game_bar(ctx: Ctx, decision: tuple | None) -> tuple | None:
         return None
     if ctx.auction.doubled != 'None' or _in_notrump_system(ctx) or _owns_artificial(ctx):
         return None
+    if MINOR_SHOW_SHORT and _minor_short_answer(ctx):
+        return None                      # the shortness exchange has judged game
     fit = _our_minor_fit(ctx)
     if fit is None:
         return None
