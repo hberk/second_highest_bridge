@@ -358,7 +358,7 @@ def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | No
         alone = (TWO_SUITER_ALONE and _two_suiter_alone(ctx)) or _after_two_suiter_alone(ctx)
         if alone:
             return alone[0], _name_the_suit(*alone)
-    decision = _decide(ctx)
+    decision = _minor_invite_answer(ctx) or _decide(ctx)
     if decision and decision == _nt_x_systems(ctx):
         # Systems on over our double of their 1NT: the transfer's suit is
         # not shown until it is completed, so total tricks can't read it.
@@ -3346,7 +3346,19 @@ GAME_MINOR_8: int | None = None
 GAME_MINOR_9: int | None = None
 GAME_MINOR_10: int | None = None
 GAME_MINOR_DOWN = False
+#: ...where our side overcalled: False keeps a 3NT (True) or every call (None) as it was.
+GAME_MINOR_DOWN_OVERCALL: bool | None = True
 GAME_MINOR_NT_FIT: int | None = None
+#: The user's idea (2026-11-28): with a known 9- or 10-card minor fit and
+#: MINOR_INVITE_9/10 or more (judgement points plus partner's shown minimum)
+#: where a rule would stop, bid four of the minor, invitational; partner bids
+#: five with MINOR_INVITE_EXTRA points over the minimum its bids showed, else
+#: passes. MINOR_INVITE_CONTESTED: invite when they have bid too.
+MINOR_INVITE_9: int | None = None
+MINOR_INVITE_10: int | None = None
+MINOR_INVITE_EXTRA = 3
+MINOR_INVITE_CONTESTED = True
+MINOR_INVITE_ALERT = "Invitational to five."
 
 
 def _our_minor_fit(ctx: Ctx) -> tuple | None:
@@ -3373,7 +3385,8 @@ def _my_parity(ctx: Ctx) -> int:
 
 def _minor_game_bar(ctx: Ctx, decision: tuple | None) -> tuple | None:
     bars = {8: GAME_MINOR_8, 9: GAME_MINOR_9, 10: GAME_MINOR_10}
-    if decision is None or (all(b is None for b in bars.values()) and GAME_MINOR_NT_FIT is None):
+    if decision is None or (all(b is None for b in bars.values()) and GAME_MINOR_NT_FIT is None
+                            and MINOR_INVITE_9 is None and MINOR_INVITE_10 is None):
         return None
     if ctx.auction.doubled != 'None' or _in_notrump_system(ctx) or _owns_artificial(ctx):
         return None
@@ -3388,6 +3401,9 @@ def _minor_game_bar(ctx: Ctx, decision: tuple | None) -> tuple | None:
     if GAME_MINOR_NT_FIT is not None and n >= GAME_MINOR_NT_FIT and call == '3NT' \
             and alert == TO_PLAY and ctx.ok(five):
         return five, TO_PLAY
+    invite = _minor_invite(ctx, decision, n, m)
+    if invite:
+        return invite
     bar = bars[min(n, 10)]
     if bar is None:
         return None
@@ -3398,8 +3414,10 @@ def _minor_game_bar(ctx: Ctx, decision: tuple | None) -> tuple | None:
         low = 'forcing' in alert.lower() or 'artificial' in alert.lower()
         if not low and (call == 'Pass' or (strain_of(call) == m and level_of(call) < 5)):
             return five, TO_PLAY
+    keep = not ctx.we_opened and (GAME_MINOR_DOWN_OVERCALL is None
+                                  or (GAME_MINOR_DOWN_OVERCALL is False and call == '3NT'))
     if GAME_MINOR_DOWN and est < bar and alert == TO_PLAY and call in ('3NT', five) \
-            and not _game_forced(ctx.seq, ctx):
+            and not keep and not _game_forced(ctx.seq, ctx):
         last = ctx.partners()[-1] if ctx.partners() else None
         if last and strain_of(last) == m and hb is not None and hb[2] == ctx.pd:
             return 'Pass', "No game."
@@ -3407,6 +3425,51 @@ def _minor_game_bar(ctx: Ctx, decision: tuple | None) -> tuple | None:
         if low and level_of(low) <= 4:
             return low, natural(m)
     return None
+
+
+def _minor_invite(ctx: Ctx, decision: tuple, n: int, m: str) -> tuple | None:
+    """Four of our minor, invitational, where a rule would stop below it."""
+    lo = MINOR_INVITE_9 if n == 9 else MINOR_INVITE_10 if n >= 10 else None
+    if lo is None or (ctx.theirs and not MINOR_INVITE_CONTESTED):
+        return None
+    call, alert = decision
+    hb = ctx.auction.highest_bid
+    if hb is not None and hb[2] not in (ctx.me, ctx.pd):
+        return None
+    four = f"4{m}"
+    cur = ctx.current()
+    if not ctx.ok(four) or (cur is not None and rank_of(cur) >= rank_of('3NT')):
+        return None
+    low = 'forcing' in alert.lower() or 'artificial' in alert.lower()
+    if low or not (call == 'Pass' or (strain_of(call) == m and level_of(call) < 4)):
+        return None
+    if ctx.h.judge + _partner_min(ctx.seq, 1 - _my_parity(ctx), ctx.natural) < lo:
+        return None
+    return four, MINOR_INVITE_ALERT
+
+
+def _minor_invite_answer(ctx: Ctx) -> tuple | None:
+    """Partner's 4m raised our minor partscore: five with a maximum."""
+    if MINOR_INVITE_9 is None and MINOR_INVITE_10 is None:
+        return None
+    if len(ctx.seq) < 2 or ctx.ours[-1][0] != ctx.pd or ctx.auction.doubled != 'None':
+        return None
+    last = ctx.seq[-1]
+    m = strain_of(last)
+    if level_of(last) != 4 or m not in MINORS or not ctx.h.len[m]:
+        return None
+    if not any(strain_of(c) == m and level_of(c) < 4 for c in ctx.seq[:-1]):
+        return None
+    at = max(k for k, (w, c) in enumerate(ctx.calls) if w == ctx.pd and c == last)
+    before = [(w, c) for w, c in ctx.calls[:at] if c not in ('Pass', 'X', 'XX')]
+    if not before or before[-1][0] not in (ctx.me, ctx.pd) or rank_of(before[-1][1]) >= rank_of('3NT'):
+        return None                      # the invitation raised our own partscore
+    if _in_notrump_system(ctx) or _owns_artificial(ctx):
+        return None
+    if ctx.h.judge - _partner_min(ctx.seq, _my_parity(ctx), ctx.natural) >= MINOR_INVITE_EXTRA \
+            and ctx.ok(f"5{m}"):
+        return f"5{m}", TO_PLAY
+    return 'Pass', "Declining the invitation."
 
 
 def _owns_artificial(ctx: Ctx) -> bool:

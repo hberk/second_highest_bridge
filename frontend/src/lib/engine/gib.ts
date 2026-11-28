@@ -308,7 +308,7 @@ export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Deci
     const alone = (TWO_SUITER_ALONE ? twoSuiterAlone(ctx) : null) ?? afterTwoSuiterAlone(ctx);
     if (alone) return [alone[0], nameTheSuit(alone[0], alone[1])];
   }
-  let decision = decide(ctx);
+  let decision = minorInviteAnswer(ctx) ?? decide(ctx);
   if (decision) {
     // Systems on over our double of their 1NT: the transfer's suit is
     // not shown until it is completed, so total tricks can't read it.
@@ -328,6 +328,7 @@ export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Deci
   decision = majorOverNotrump(ctx, decision) ?? decision;
   decision = fitOverNotrump(ctx, decision) ?? decision;
   decision = minorNotNotrump(ctx, decision) ?? decision;
+  decision = minorGameBar(ctx, decision) ?? decision;
   if (decision === null) return null;
   if (GF_NO_PASS && decision[0] === 'Pass' && forcedToGame(ctx)) {
     const forced = continuation(ctx);
@@ -2965,6 +2966,127 @@ function minorNotNotrump(ctx: Ctx, decision: Decision | null): Decision | null {
   }
   const call = ctx.cheapest(m, MINOR_NO_3NT_LEVEL);
   if (call && levelOf(call) <= 5) return [call, TO_PLAY];
+  return null;
+}
+
+/** The minor-suit game bar by fit length (study, 2026-11-28). See gib.py. */
+export const GAME_MINOR_8: number | null = null;
+export const GAME_MINOR_9: number | null = null;
+export const GAME_MINOR_10: number | null = null;
+export const GAME_MINOR_DOWN = false;
+export const GAME_MINOR_DOWN_OVERCALL: boolean | null = true;
+export const GAME_MINOR_NT_FIT: number | null = null;
+/** The user's 4m invitation on a 9- or 10-card minor fit (2026-11-28). See gib.py. */
+export const MINOR_INVITE_9: number | null = null;
+export const MINOR_INVITE_10: number | null = null;
+export const MINOR_INVITE_EXTRA = 3;
+export const MINOR_INVITE_CONTESTED = true;
+export const MINOR_INVITE_ALERT = 'Invitational to five.';
+
+/** [fit length, minor] of our longest known 8+ minor fit; null if none, or
+ *  if a major fit of 8+ is known. */
+function ourMinorFit(ctx: Ctx): [number, Suit] | null {
+  const theirs = theirSuits(ctx);
+  const len = (s: Suit) => ctx.h.len[s] + partnerLength(ctx, s);
+  if (MAJORS.some((s) => len(s) >= 8 && partnerLength(ctx, s))) return null;
+  let best: [number, Suit] | null = null;
+  for (const m of MINORS) {
+    if (theirs.includes(m) || !partnerLength(ctx, m) || len(m) < 8) continue;
+    if (best === null || len(m) > best[0]) best = [len(m), m];
+  }
+  return best;
+}
+
+function myParity(ctx: Ctx): number {
+  if (ctx.weOpened) return ctx.iAmOpener() ? 0 : 1;
+  return ctx.ours.length && ctx.ours[0][0] === ctx.me ? 0 : 1;
+}
+
+/** A suit bid that does not show its suit, or new minor forcing (which
+ *  `shownSuit` reads as natural): the fit reading is not trusted. */
+function ownsArtificial(ctx: Ctx): boolean {
+  const seq = ctx.seq;
+  if (seq.length >= 4 && levelOf(seq[0]) === 1 && SUITS.includes(strainOf(seq[0]) as Suit)
+    && levelOf(seq[1]) === 1 && SUITS.includes(strainOf(seq[1]) as Suit) && seq[2] === '1NT'
+    && seq[3] === (seq[0] === '1C' ? '2D' : '2C')) return true;
+  return seq.some((c, i) => SUITS.includes(strainOf(c) as Suit)
+    && shownSuit(seq, i, ctx.natural) !== strainOf(c));
+}
+
+/** Four of our minor, invitational, where a rule would stop below it. */
+function minorInvite(ctx: Ctx, decision: Decision, n: number, m: Suit): Decision | null {
+  const lo = n === 9 ? MINOR_INVITE_9 : n >= 10 ? MINOR_INVITE_10 : null;
+  if (lo === null || (ctx.theirs.length && !MINOR_INVITE_CONTESTED)) return null;
+  const [call, alert] = decision;
+  const hb = ctx.auction.highestBid;
+  if (hb && hb[2] !== ctx.me && hb[2] !== ctx.pd) return null;
+  const four = `4${m}`;
+  const cur = ctx.current();
+  if (!ctx.ok(four) || (cur !== null && rankOf(cur) >= rankOf('3NT'))) return null;
+  const a = alert.toLowerCase();
+  if (a.includes('forcing') || a.includes('artificial')) return null;
+  if (!(call === 'Pass' || (strainOf(call) === m && levelOf(call) < 4))) return null;
+  if (ctx.h.judge + partnerMin(ctx.seq, 1 - myParity(ctx), ctx.natural) < lo) return null;
+  return [four, MINOR_INVITE_ALERT];
+}
+
+/** Partner's 4m raised our minor partscore: five with a maximum. */
+function minorInviteAnswer(ctx: Ctx): Decision | null {
+  if (MINOR_INVITE_9 === null && MINOR_INVITE_10 === null) return null;
+  if (ctx.seq.length < 2 || ctx.ours[ctx.ours.length - 1][0] !== ctx.pd || ctx.auction.doubled !== 'None') return null;
+  const last = ctx.seq[ctx.seq.length - 1];
+  const m = strainOf(last) as Suit;
+  if (levelOf(last) !== 4 || !MINORS.includes(m) || !ctx.h.len[m]) return null;
+  if (!ctx.seq.slice(0, -1).some((c) => strainOf(c) === m && levelOf(c) < 4)) return null;
+  let at = -1;
+  ctx.calls.forEach(([w, c], k) => { if (w === ctx.pd && c === last) at = k; });
+  const before = ctx.calls.slice(0, at).filter(([, c]) => c !== 'Pass' && c !== 'X' && c !== 'XX');
+  if (!before.length) return null;
+  const [bw, bc] = before[before.length - 1];
+  if ((bw !== ctx.me && bw !== ctx.pd) || rankOf(bc) >= rankOf('3NT')) return null;
+  if (inNotrumpSystem(ctx) || ownsArtificial(ctx)) return null;
+  if (ctx.h.judge - partnerMin(ctx.seq, myParity(ctx), ctx.natural) >= MINOR_INVITE_EXTRA && ctx.ok(`5${m}`)) {
+    return [`5${m}`, TO_PLAY];
+  }
+  return ['Pass', 'Declining the invitation.'];
+}
+
+function minorGameBar(ctx: Ctx, decision: Decision | null): Decision | null {
+  const bars: Record<number, number | null> = { 8: GAME_MINOR_8, 9: GAME_MINOR_9, 10: GAME_MINOR_10 };
+  if (decision === null || (Object.values(bars).every((b) => b === null) && GAME_MINOR_NT_FIT === null
+    && MINOR_INVITE_9 === null && MINOR_INVITE_10 === null)) return null;
+  if (ctx.auction.doubled !== 'None' || inNotrumpSystem(ctx) || ownsArtificial(ctx)) return null;
+  const fit = ourMinorFit(ctx);
+  if (fit === null) return null;
+  const [n, m] = fit;
+  const [call, alert] = decision;
+  const five = `5${m}`;
+  const hb = ctx.auction.highestBid;
+  const oursHigh = !hb || hb[2] === ctx.me || hb[2] === ctx.pd;
+  if (GAME_MINOR_NT_FIT !== null && n >= GAME_MINOR_NT_FIT && call === '3NT'
+    && alert === TO_PLAY && ctx.ok(five)) return [five, TO_PLAY];
+  const invite = minorInvite(ctx, decision, n, m);
+  if (invite) return invite;
+  const bar = bars[Math.min(n, 10)];
+  if (bar === null) return null;
+  const est = ctx.h.judge + partnerMin(ctx.seq, 1 - myParity(ctx), ctx.natural);
+  const cur = ctx.current();
+  const below = cur === null || rankOf(cur) < rankOf('3NT') || (strainOf(cur) === m && levelOf(cur) < 5);
+  if (est >= bar && oursHigh && below && ctx.ok(five)) {
+    const a = alert.toLowerCase();
+    const low = a.includes('forcing') || a.includes('artificial');
+    if (!low && (call === 'Pass' || (strainOf(call) === m && levelOf(call) < 5))) return [five, TO_PLAY];
+  }
+  const keep = !ctx.weOpened && (GAME_MINOR_DOWN_OVERCALL === null
+    || (GAME_MINOR_DOWN_OVERCALL === false && call === '3NT'));
+  if (GAME_MINOR_DOWN && est < bar && alert === TO_PLAY && (call === '3NT' || call === five)
+    && !keep && !gameForced(ctx.seq, ctx)) {
+    const ps = ctx.partners();
+    const last = ps.length ? ps[ps.length - 1] : null;
+    if (last && strainOf(last) === m && hb && hb[2] === ctx.pd) return ['Pass', 'No game.'];
+    const lowCall = ctx.cheapest(m);
+    if (lowCall && levelOf(lowCall) <= 4) return [lowCall, natural(m)];
+  }
   return null;
 }
 
