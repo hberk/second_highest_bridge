@@ -140,7 +140,6 @@
             · {signed(recap.score)}
           </div>
           <div class="bt-sub">
-            {#if recap.contract}{recap.contract.side === 'N/S' ? recap.tricks : 13 - recap.tricks} tricks double dummy · {/if}
             <b class="bt-par">par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'X' ? 'X' : ''} {parBy(recap.par, recap.dd)}{:else}pass{/if} {signed(recap.par.score)}</b>
           </div>
           <div class="bt-sub">
