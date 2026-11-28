@@ -16,7 +16,7 @@
   import { DdTable, dealKey, parOf } from '../dd/table.svelte';
   import DdTricks from '../components/DdTricks.svelte';
   import { trickTaken, winningSoFar } from '../trickText';
-  import { signed, rankText } from '../components/format';
+  import { parBy, signed, rankText } from '../components/format';
 
   /** `onimport` adds the boards it hasn't already got and says how many.
    *  `analysis` shows double dummy values on the replayer (History and Challenge). */
@@ -213,7 +213,7 @@
   {#if table}
     <section class="res-card hv-tricks" aria-live="polite">
       {#if par}
-        <div class="hv-par">Par {#if par.strain}<Strain level={par.level} strain={par.strain} />{par.doubled === 'X' ? 'X' : ''} {par.side}{:else}pass{/if} <b>{signed(par.score)}</b></div>
+        <div class="hv-par">Par {#if par.strain}<Strain level={par.level} strain={par.strain} />{par.doubled === 'X' ? 'X' : ''} {parBy(par, table.tricks)}{:else}pass{/if} <b>{signed(par.score)}</b></div>
       {/if}
       {#if Object.keys(table.tricks).length}
         <DdTricks tricks={table.tricks} seats={['North', 'South', 'East', 'West']} {par}

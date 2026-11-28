@@ -228,6 +228,21 @@ describe('Bidding training', () => {
     for (const seat of ['North', 'South', 'East', 'West']) expect(html).toContain(`>${seat}</span>`);
   });
 
+  it('names par\'s declarer when only one partner makes it (deal 235, 2NT by North)', () => {
+    // Reported 2026-11-28: "par 2NT N/S +120" beside 2NT by South down one. The
+    // lead switches sides in notrump: North takes 8, South 7, so par is North's.
+    const t = new Trainer(null, prng(1));
+    t.newBoard(235);
+    while (t.vulnerability !== 'None') t.newBoard(235);
+    for (let guard = 0; guard < 10 && !t.recap; guard++) t.humanBids('Pass');
+    const r = t.recap!;
+    expect(r.par).toMatchObject({ level: 2, strain: 'NT', side: 'N/S', score: 120 });
+    expect([r.dd.NT.North, r.dd.NT.South]).toEqual([8, 7]);
+    const html = render(TrainerView, { props: { trainer: t } }).body;
+    expect(html).toMatch(/NT<\/span>.*? by North(<!--\]-->)? \+120/);
+    expect(html).not.toMatch(/N\/S(<!--\]-->)? \+120/);
+  });
+
   it('says where a hand falls outside what a call showed', () => {
     const hand = parseHand('AS KS QS JS 8S 6S AH 7H 4H 3H QC 10C 7C');
     expect(misfits('5+ ♠, 11-15 HCP.', hand)).toEqual(['16 HCP']);
