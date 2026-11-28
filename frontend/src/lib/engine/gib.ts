@@ -2970,11 +2970,11 @@ function minorNotNotrump(ctx: Ctx, decision: Decision | null): Decision | null {
 }
 
 /** The minor-suit game bar by fit length (study, 2026-11-28). See gib.py. */
-export const GAME_MINOR_8: number | null = null;
+export const GAME_MINOR_8: number | null = 38;
 export const GAME_MINOR_9: number | null = null;
 export const GAME_MINOR_10: number | null = null;
-export const GAME_MINOR_DOWN = false;
-export const GAME_MINOR_DOWN_OVERCALL: boolean | null = true;
+export const GAME_MINOR_DOWN = true;
+export const GAME_MINOR_DOWN_OVERCALL: boolean | null = false;
 export const GAME_MINOR_NT_FIT: number | null = null;
 /** The user's 4m invitation on a 9- or 10-card minor fit (2026-11-28). See gib.py. */
 export const MINOR_INVITE_9: number | null = null;

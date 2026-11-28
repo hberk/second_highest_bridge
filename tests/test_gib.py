@@ -2855,3 +2855,21 @@ def test_game_force_without_a_fit_rebids_a_six_card_suit():
     # 1♦ P 2♣ P 2♠ P: six clubs rebid before the generic 2NT (GF_NO_FIT_SUITS).
     call, why = bid('9S AH KH 9H 2H KD 7D KC QC JC 9C 4C 2C', '1D', 'Pass', '2C', 'Pass', '2S', 'Pass')
     assert (call, why) == ('3C', '6+ ♣. Game forcing.'), (call, why)
+
+
+# ── No game on a known 8-card minor fit outside a game force (GAME_MINOR_8) ───
+
+def test_no_3nt_on_an_eight_card_minor_fit():
+    """1♣ 1NT 3♣ with four clubs: the fit is eight and nothing forces game, so
+    pass 3♣ (fresh deal 8297, seed 9M: 3NT went down, 3♣ makes)."""
+    south = '9S 7S 3S 10H 4H 3H KD JD 5D KC 7C 3C 2C'
+    auction = ('1C', 'Pass', '1NT', 'Pass', '3C', 'Pass')
+    call, _ = bid(south, *auction, dealer='North')
+    assert call == 'Pass', call
+    saved = gib.GAME_MINOR_DOWN
+    gib.GAME_MINOR_DOWN = False
+    try:
+        call, _ = bid(south, *auction, dealer='North')
+    finally:
+        gib.GAME_MINOR_DOWN = saved
+    assert call == '3NT', call

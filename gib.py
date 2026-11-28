@@ -3342,12 +3342,12 @@ def _minor_not_notrump(ctx: Ctx, decision: tuple | None) -> tuple | None:
 #: takes a 3NT or 5m "To play" back to a partscore below the bar, where the
 #: auction is not game forcing. GAME_MINOR_NT_FIT: with a known fit of this
 #: many, a 3NT "To play" becomes 5m (5m beats 3NT double dummy on 9+ fits).
-GAME_MINOR_8: int | None = None
+GAME_MINOR_8: int | None = 38
 GAME_MINOR_9: int | None = None
 GAME_MINOR_10: int | None = None
-GAME_MINOR_DOWN = False
+GAME_MINOR_DOWN = True
 #: ...where our side overcalled: False keeps a 3NT (True) or every call (None) as it was.
-GAME_MINOR_DOWN_OVERCALL: bool | None = True
+GAME_MINOR_DOWN_OVERCALL: bool | None = False
 GAME_MINOR_NT_FIT: int | None = None
 #: The user's idea (2026-11-28): with a known 9- or 10-card minor fit and
 #: MINOR_INVITE_9/10 or more (judgement points plus partner's shown minimum)

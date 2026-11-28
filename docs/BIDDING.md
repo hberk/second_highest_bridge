@@ -505,6 +505,20 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     after our three-level overcall ((2♦) 3♣ (3♦) 3NT). `shown_suit` reads new
     minor forcing as natural, so the filter skips 1x 1y 1NT 2m.
     `/mnt/project-files/minor-game-bar/`.
+  - **No game on a known 8-card minor fit outside a game force** (on, the
+    user's call 2026-11-28): `GAME_MINOR_8` 38 with `GAME_MINOR_DOWN`, and
+    `GAME_MINOR_DOWN_OVERCALL = False` keeps a 3NT where our side overcalled
+    (its biggest loss above). A 3NT or 5m "To play" with a known 8-card minor
+    fit, not game forced, becomes a pass of partner's bid of the minor or the
+    cheapest bid of it. Seeds 7M-9M x 10,000: **+0.04, +0.11, +0.20** a board
+    (t +1.2, +2.9, +4.3; 199 better, 67 worse); excluding every overcalled
+    auction +0.00, +0.11, +0.08.
+  - **Four of the minor as an invitation** (`MINOR_INVITE_9/10`,
+    `MINOR_INVITE_EXTRA`, `MINOR_INVITE_CONTESTED`; the user's idea,
+    2026-11-28, off): with a known 9- or 10-card minor fit and judgement points
+    plus partner's minimum at the bar where a rule would stop, bid 4m
+    "Invitational to five."; partner bids 5m with MINOR_INVITE_EXTRA points
+    over the minimum its own bids showed, else passes.
   - **Five logic bugs from the Fable review** (finding 7, 2026-11-12), each
     behind its own switch: a 2♥/2♠ after our Stayman or transfer is the
     natural overcall it was alerted as, Cappelletti only directly over 1NT
