@@ -3034,6 +3034,7 @@ function minorInvite(ctx: Ctx, decision: Decision, n: number, m: Suit): Decision
 function minorInviteAnswer(ctx: Ctx): Decision | null {
   if (MINOR_INVITE_9 === null && MINOR_INVITE_10 === null) return null;
   if (ctx.seq.length < 2 || ctx.ours[ctx.ours.length - 1][0] !== ctx.pd || ctx.auction.doubled !== 'None') return null;
+  if (ctx.theirs.length && !MINOR_INVITE_CONTESTED) return null;   // their bids leave our 4m natural
   const last = ctx.seq[ctx.seq.length - 1];
   const m = strainOf(last) as Suit;
   if (levelOf(last) !== 4 || !MINORS.includes(m) || !ctx.h.len[m]) return null;

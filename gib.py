@@ -3454,6 +3454,8 @@ def _minor_invite_answer(ctx: Ctx) -> tuple | None:
         return None
     if len(ctx.seq) < 2 or ctx.ours[-1][0] != ctx.pd or ctx.auction.doubled != 'None':
         return None
+    if ctx.theirs and not MINOR_INVITE_CONTESTED:
+        return None                      # their bids leave our 4m natural, not an invitation
     last = ctx.seq[-1]
     m = strain_of(last)
     if level_of(last) != 4 or m not in MINORS or not ctx.h.len[m]:

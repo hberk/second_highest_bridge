@@ -518,7 +518,16 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     2026-11-28, off): with a known 9- or 10-card minor fit and judgement points
     plus partner's minimum at the bar where a rule would stop, bid 4m
     "Invitational to five."; partner bids 5m with MINOR_INVITE_EXTRA points
-    over the minimum its own bids showed, else passes.
+    over the minimum its own bids showed, else passes. Measured and left off.
+    In contested auctions (2 seeds x 10,000) every version lost 0.12 to 0.47 a
+    board: partner cannot tell the invitation from the robots' competitive 4m,
+    and accepting those was most of the loss (4♦ to 5♦, 199 auctions,
+    -11,520). Uncontested only, partner reading 4m as the invitation only
+    when they never bid (3 x 10,000, against the 8-card stop on): 9-card 24 /
+    10-card 22 +0.01, -0.00, -0.00 (21 better, 56 worse); 27 / 25 -0.01,
+    -0.00, -0.00 (5 to 11 auctions a seed). Uncontested, the rules have
+    already reached 3NT or stopped on a known minimum; a declined 4m is a
+    trick higher than 3m.
   - **Five logic bugs from the Fable review** (finding 7, 2026-11-12), each
     behind its own switch: a 2♥/2♠ after our Stayman or transfer is the
     natural overcall it was alerted as, Cappelletti only directly over 1NT
