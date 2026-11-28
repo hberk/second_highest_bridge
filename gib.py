@@ -1444,12 +1444,37 @@ def _after_1nt_response(ctx: Ctx, x: str, o: str, lo: int, hi: int) -> tuple:
     if (MINOR_RAISE and need and x in MAJORS and h.len[os_] >= need
             and 10 <= h.hcp <= 11 and ctx.ok(f"3{os_}")):
         return f"3{os_}", f"{need}+ {SYM[os_]}, 10-11 HCP. Invitational."
+    if HEART_FIT_RAISE and x == 'S' and os_ == 'H' and h.len['H'] >= 4:
+        return _heart_fit_raise(ctx, lo)
     if 10 <= h.hcp <= 11 and ctx.ok('2NT'):
         return '2NT', "10-11 HCP, invitational."
     for s in SUITS:
         if s not in (x, os_) and h.len[s] >= 6 and ctx.ok(f"2{s}"):
             return f"2{s}", f"6+ {SYM[s]}, to play."
     return 'Pass', "Happy in opener's suit."
+
+
+#: 1♠-1NT-2♥ with four or more hearts: the 4-4 (or better) heart fit is
+#: found, so responder raises hearts or passes, never 2NT (the user's call,
+#: 2026-11-28, on a training board: P P P 1♠ P 1NT P 2♥ P 2NT, down two, on
+#: ♠J6 ♥AK74 ♦K94 ♣9653 opposite ♠K8754 ♥QJT5 ♦A ♣Q42; "We have four
+#: hearts, our options are pass, 3♥, 4♥"). Before, a 10-11 HCP responder
+#: with fewer than three spades bid 2NT whatever its hearts, since only the
+#: spade limit raise and the spade preference looked at a fit. On: 4♥ when
+#: responder's judgement points and opener's minimum reach GAME_MAJOR, 3♥
+#: (invitational) from HEART_FIT_INVITE judgement points, otherwise Pass.
+#: HEART_FIT_INVITE None: always Pass below game.
+HEART_FIT_RAISE = False
+HEART_FIT_INVITE: int | None = 10
+
+
+def _heart_fit_raise(ctx: Ctx, lo: int) -> tuple:
+    h = ctx.h
+    if h.judge + lo >= GAME_MAJOR and ctx.ok('4H'):
+        return '4H', TO_PLAY
+    if HEART_FIT_INVITE is not None and h.judge >= HEART_FIT_INVITE and ctx.ok('3H'):
+        return '3H', f"4+ {SYM['H']}, invitational."
+    return 'Pass', f"4+ {SYM['H']}, no game."
 
 
 def _after_forcing_rebid(ctx: Ctx, x: str, y: str, z: str) -> tuple:
