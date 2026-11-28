@@ -1264,6 +1264,9 @@ def responder_rebid(ctx: Ctx, x: str) -> tuple | None:
                 return f"4{x}", TO_PLAY
             return '3NT', TO_PLAY
         if fit:
+            rebid = _minor_rebid_fit(ctx, x, lo, hi) if ol == 2 else None
+            if rebid:
+                return rebid
             g = GAME_MAJOR if x in MAJORS else GAME
             if hcp + lo >= g:
                 return (f"4{x}", TO_PLAY) if x in MAJORS else ('3NT', TO_PLAY)
@@ -1479,6 +1482,57 @@ def _after_forcing_rebid(ctx: Ctx, x: str, y: str, z: str) -> tuple:
     return continuation(ctx)
 
 
+#: Minor games the robots missed (the user, 2026-11-28: 28+ judgement points,
+#: a 9+ card minor fit and a side singleton, where 5m made on 70% of the
+#: deals and the robots bid it on 10%). Two rules, off by default:
+#: MINOR_REBID_BAR: 1m 1y 2m, responder with four of the minor counts it as a
+#: nine-card fit (the rebid shows six, read as five): judgement points + 3 a
+#: trump past eight + 3 a side singleton / 5 a void. At the bar with opener's
+#: minimum, 5m (3NT would meet the 8-card stop, which reads the rebid as
+#: four); with opener's maximum, 3m
+#: invitational. Before, it judged on the 3NT bar alone: ♠KJ72 ♥J76 ♦K4
+#: ♣KQ74 passed 1♣ 1♠ 2♣ with 5♣ cold opposite ♠Q ♥AQ43 ♦QT9 ♣J9862.
+#: MINOR_ACCEPT_BAR: opener with a side singleton or void, over partner's
+#: invitational three of opener's minor, bids five on judgement points + 3 a
+#: trump past five + the same shortness points at the bar; below it, as
+#: before (3NT on 14, which MINOR_NO_3NT turns into a pass). ♠Q ♥QJ653
+#: ♦KJT962 ♣A passed 1♦ 1♠ 2♦ 3♦, 5♦ took 13 tricks.
+MINOR_REBID_BAR: int | None = None
+#: The 8-card stop (`_our_minor_fit`) reads opener's 1m and 2m rebid as five.
+MINOR_REBID_READ_FIVE = True
+MINOR_ACCEPT_BAR: int | None = None
+MINOR_SHORT_POINTS = (5, 3)          # a void, a singleton
+
+
+def _short_points(h: Hand, trump: str) -> int:
+    return sum(MINOR_SHORT_POINTS[h.len[t]] for t in SUITS if t != trump and h.len[t] <= 1)
+
+
+def _minor_rebid_fit(ctx: Ctx, x: str, lo: int, hi: int) -> tuple | None:
+    h = ctx.h
+    if MINOR_REBID_BAR is None or x not in MINORS or h.len[x] < 4:
+        return None
+    short = _short_points(h, x)
+    mgp = h.judge + 3 * (h.len[x] + 5 - 8) + short
+    if mgp + lo >= MINOR_REBID_BAR:
+        return placed(ctx, (f"5{x}", TO_PLAY))
+    if mgp + hi >= MINOR_REBID_BAR and ctx.ok(f"3{x}"):
+        return f"3{x}", "Invitational."
+    return None
+
+
+def _minor_accept_short(ctx: Ctx, x: str, s: str) -> tuple | None:
+    h = ctx.h
+    if MINOR_ACCEPT_BAR is None or s != x or x not in MINORS:
+        return None
+    short = _short_points(h, x)
+    if not short:
+        return None
+    if h.judge + 3 * max(0, h.len[x] - 5) + short >= MINOR_ACCEPT_BAR and ctx.ok(f"5{x}"):
+        return f"5{x}", TO_PLAY
+    return None
+
+
 def opener_third(ctx: Ctx, x: str) -> tuple | None:
     seq = ctx.seq
     h = ctx.h
@@ -1523,6 +1577,9 @@ def opener_third(ctx: Ctx, x: str) -> tuple | None:
         # Responder's three-level suit here is invitational: game needs a
         # little more than a minimum.
         s = strain_of(last)
+        short = _minor_accept_short(ctx, x, s)
+        if short:
+            return short
         if hcp >= 14 or (hcp >= 13 and level_of(o) == 2):
             if s in MAJORS:
                 return f"4{s}", TO_PLAY
@@ -3366,6 +3423,11 @@ def _our_minor_fit(ctx: Ctx) -> tuple | None:
     is none, or if a major fit of 8+ is known."""
     theirs = _their_suits(ctx)
     lens = {s: ctx.h.len[s] + _partner_length(ctx, s) for s in SUITS}
+    if MINOR_REBID_READ_FIVE and ctx.we_opened and ctx.opener == ctx.pd:
+        x = strain_of(ctx.seq[0])
+        rebids = [c for w, c in ctx.ours[1:] if w == ctx.pd and strain_of(c) == x]
+        if x in MINORS and level_of(ctx.seq[0]) == 1 and rebids and _partner_length(ctx, x) < 5:
+            lens[x] = ctx.h.len[x] + 5       # 1m then 2m: five or six, never four
     if any(lens[s] >= 8 and _partner_length(ctx, s) for s in MAJORS):
         return None
     best = None

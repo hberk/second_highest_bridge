@@ -1097,6 +1097,8 @@ function responderRebid(ctx: Ctx, x: Suit): Decision | null {
       return ['3NT', TO_PLAY];
     }
     if (fit) {
+      const rebid = ol === 2 ? minorRebidFit(ctx, x, lo, hi) : null;
+      if (rebid) return rebid;
       const g = isMajor(x) ? GAME_MAJOR : GAME;
       if (hcp + lo >= g) return isMajor(x) ? [`4${x}`, TO_PLAY] : ['3NT', TO_PLAY];
       if (hcp + hi >= g) return [`3${x}`, 'Invitational.'];
@@ -1279,6 +1281,37 @@ function afterForcingRebid(ctx: Ctx, x: Suit, y: string | null, z: Suit): Decisi
   return continuation(ctx);
 }
 
+/** Minor games the robots missed (2026-11-28). See gib.py. */
+export const MINOR_REBID_BAR: number | null = null;
+export const MINOR_REBID_READ_FIVE = true;
+export const MINOR_ACCEPT_BAR: number | null = null;
+export const MINOR_SHORT_POINTS = [5, 3];
+
+function shortPoints(h: Hand, trump: Suit): number {
+  return SUITS.filter((t) => t !== trump && h.len[t] <= 1)
+    .reduce((n, t) => n + MINOR_SHORT_POINTS[h.len[t]], 0);
+}
+
+function minorRebidFit(ctx: Ctx, x: Suit, lo: number, hi: number): Decision | null {
+  const h = ctx.h;
+  if (MINOR_REBID_BAR === null || !MINORS.includes(x) || h.len[x] < 4) return null;
+  const mgp = h.judge + 3 * (h.len[x] + 5 - 8) + shortPoints(h, x);
+  if (mgp + lo >= MINOR_REBID_BAR) return placed(ctx, [`5${x}`, TO_PLAY]);
+  if (mgp + hi >= MINOR_REBID_BAR && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
+  return null;
+}
+
+function minorAcceptShort(ctx: Ctx, x: Suit, s: Suit): Decision | null {
+  const h = ctx.h;
+  if (MINOR_ACCEPT_BAR === null || s !== x || !MINORS.includes(x)) return null;
+  const short = shortPoints(h, x);
+  if (!short) return null;
+  if (h.judge + 3 * Math.max(0, h.len[x] - 5) + short >= MINOR_ACCEPT_BAR && ctx.ok(`5${x}`)) {
+    return [`5${x}`, TO_PLAY];
+  }
+  return null;
+}
+
 function openerThird(ctx: Ctx, x: Suit): Decision | null {
   const seq = ctx.seq;
   const h = ctx.h;
@@ -1324,6 +1357,8 @@ function openerThird(ctx: Ctx, x: Suit): Decision | null {
   if (levelOf(last) === 3 && isSuit(strainOf(last)) && last !== o
     && !(GF_NO_PASS && forcedToGame(ctx))) {
     const s = strainOf(last) as Suit;
+    const short = minorAcceptShort(ctx, x, s);
+    if (short) return short;
     if (hcp >= 14 || (hcp >= 13 && levelOf(o) === 2)) {
       if (isMajor(s)) return [`4${s}`, TO_PLAY];
       return ['3NT', TO_PLAY];
@@ -2987,7 +3022,16 @@ export const MINOR_INVITE_ALERT = 'Invitational to five.';
  *  if a major fit of 8+ is known. */
 function ourMinorFit(ctx: Ctx): [number, Suit] | null {
   const theirs = theirSuits(ctx);
-  const len = (s: Suit) => ctx.h.len[s] + partnerLength(ctx, s);
+  const lens: Record<string, number> = {};
+  for (const s of SUITS) lens[s] = ctx.h.len[s] + partnerLength(ctx, s);
+  if (MINOR_REBID_READ_FIVE && ctx.weOpened && ctx.opener === ctx.pd) {
+    const x = strainOf(ctx.seq[0]) as Suit;
+    const rebids = ctx.ours.slice(1).filter(([w, c]) => w === ctx.pd && strainOf(c) === x);
+    if (MINORS.includes(x) && levelOf(ctx.seq[0]) === 1 && rebids.length && partnerLength(ctx, x) < 5) {
+      lens[x] = ctx.h.len[x] + 5;   // 1m then 2m: five or six, never four
+    }
+  }
+  const len = (s: Suit) => lens[s];
   if (MAJORS.some((s) => len(s) >= 8 && partnerLength(ctx, s))) return null;
   let best: [number, Suit] | null = null;
   for (const m of MINORS) {

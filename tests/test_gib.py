@@ -2860,16 +2860,32 @@ def test_game_force_without_a_fit_rebids_a_six_card_suit():
 # ── No game on a known 8-card minor fit outside a game force (GAME_MINOR_8) ───
 
 def test_no_3nt_on_an_eight_card_minor_fit():
-    """1♣ 1NT 3♣ with four clubs: the fit is eight and nothing forces game, so
-    pass 3♣ (fresh deal 8297, seed 9M: 3NT went down, 3♣ makes)."""
-    south = '9S 7S 3S 10H 4H 3H KD JD 5D KC 7C 3C 2C'
-    auction = ('1C', 'Pass', '1NT', 'Pass', '3C', 'Pass')
-    call, _ = bid(south, *auction, dealer='North')
+    """1♦ 1♠ 2♥ 3♦: the fit is eight and nothing forces game, so opener
+    passes 3♦ instead of bidding 3NT (fresh deal 2144, seed 7M: +510)."""
+    north = 'KS 2S KH QH 8H 6H AD KD 9D 7D 6D JC 9C'
+    auction = ('1D', 'Pass', '1S', 'Pass', '2H', 'Pass', '3D', 'Pass')
+    call, _ = bid(north, *auction, dealer='North')
     assert call == 'Pass', call
     saved = gib.GAME_MINOR_DOWN
     gib.GAME_MINOR_DOWN = False
     try:
-        call, _ = bid(south, *auction, dealer='North')
+        call, _ = bid(north, *auction, dealer='North')
     finally:
         gib.GAME_MINOR_DOWN = saved
     assert call == '3NT', call
+
+
+def test_rebid_minor_reads_five_for_the_stop():
+    """1♣ 1♠ 2♣: opener's rebid shows five or six clubs, so with four the fit
+    is nine and the 8-card stop leaves game alone (MINOR_REBID_READ_FIVE)."""
+    south = 'KS JS 7S 2S JH 7H 6H KD 4D KC QC 7C 4C'
+    saved = (gib.MINOR_REBID_BAR, gib.MINOR_REBID_READ_FIVE)
+    try:
+        gib.MINOR_REBID_BAR = 28
+        call, _ = bid(south, '1C', 'Pass', '1S', 'Pass', '2C', 'Pass', dealer='North')
+        assert call == '5C', call
+        gib.MINOR_REBID_READ_FIVE = False
+        call, _ = bid(south, '1C', 'Pass', '1S', 'Pass', '2C', 'Pass', dealer='North')
+        assert call != '5C', call
+    finally:
+        gib.MINOR_REBID_BAR, gib.MINOR_REBID_READ_FIVE = saved

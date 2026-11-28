@@ -454,6 +454,7 @@ from the variant's side; t as above.
 | 11-28 | Minor-suit game bar by fit length (`GAME_MINOR_8/9/10`, `GAME_MINOR_DOWN`, `GAME_MINOR_NT_FIT`; BIDDING.md). Lower bars, seeds 7M-9M x 5,000: 9-card at 30 -0.29, -0.40, -0.28; 10-card at 28 -0.22, -0.05, -0.10; 8-card at 30 -0.51, -0.33, -0.25. 8-card bar 38 with DOWN, x 10,000 (`/mnt/project-files/minor-game-bar/`) | **+0.03, +0.11, +0.19** | +0.70, +2.76, +4.01 | 103, 114, 123 | off: for your review |
 | 11-28 | ...the 8-card stop on, keeping a 3NT after our own overcall (`GAME_MINOR_DOWN_OVERCALL = False`), x 10,000 | **+0.04, +0.11, +0.20** | +1.15, +2.94, +4.34 | 82, 94, 99 | on (your call, 11-28) |
 | 11-28 | Four of our minor as an invitation on a known 9- or 10-card fit (`MINOR_INVITE_9/10`; your idea), uncontested only, x 10,000 | **+0.01, -0.00, -0.00** (24/22); -0.01, -0.00, -0.00 (27/25) | +0.53, -0.06, -0.13 | 38, 53, 41 | off: contested versions lost 0.12-0.47 |
+| 11-28 | The 8-card stop reads opener's 1m…2m rebid as five (`MINOR_REBID_READ_FIVE`); responder's fit-and-shortness count over 1m 1M 2m (`MINOR_REBID_BAR` 28) and opener's shortness accept (`MINOR_ACCEPT_BAR` 18) on top measured -0.04..+0.00 and -0.04..+0.03 | **+0.04, +0.08, +0.18** | +1.28, +2.39, +4.31 | 210 (3 seeds) | read on; the other two off |
 
 ### The previous system (`ai_bid`)
 

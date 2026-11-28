@@ -513,6 +513,25 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     cheapest bid of it. Seeds 7M-9M x 10,000: **+0.04, +0.11, +0.20** a board
     (t +1.2, +2.9, +4.3; 199 better, 67 worse); excluding every overcalled
     auction +0.00, +0.11, +0.08.
+  - **The minor games the robots miss** (the user, 2026-11-28): of 101 fresh
+    sides with 28+ JP, a 9+ card minor fit and a side singleton or void, bid
+    from both dealer seats, 5m makes on 142 of 202 auctions and the robots bid
+    it on 18 (`/mnt/project-files/minor-game-bar/missed_games.py`). The most
+    common stop is 1m 1♠ 2m: responder judged on the 3NT bar with no credit
+    for the fit (♠KJ72 ♥J76 ♦K4 ♣KQ74 passed 2♣ opposite ♠Q ♥AQ43 ♦QT9
+    ♣J9862, 5♣ made 12), and opener's accept of 3m became a pass through
+    `MINOR_NO_3NT_PASS` with two singletons (♠Q ♥QJ653 ♦KJT962 ♣A passed
+    1♦ 1♠ 2♦ 3♦, 5♦ made 13). The 8-card stop also read 1m…2m as four cards
+    and cancelled those games. `MINOR_REBID_READ_FIVE` (on) reads it as five:
+    seeds 7M-9M x 10,000 against the stop as shipped, **+0.04, +0.08, +0.18**
+    (t +1.3, +2.4, +4.3; 137 better, 71 worse). Off: `MINOR_REBID_BAR`
+    (responder over 1m 1M 2m with four counts JP + 3 a trump past eight +
+    shortness, 5m at the bar with opener's minimum, 3m with the maximum) at
+    28 +0.00, +0.08, +0.15 and 26 -0.03, +0.01, +0.15, no better than the
+    read alone: 3 points a trump lets a 6-JP responder with five or six
+    diamonds invite or jump to 5m. `MINOR_ACCEPT_BAR` (opener with shortness
+    accepts 3m to 5m on JP + 3 a trump past five + 3 a singleton, 5 a void)
+    at 16 -0.04, +0.02, +0.01 and 18 -0.04, +0.03, +0.00.
   - **Four of the minor as an invitation** (`MINOR_INVITE_9/10`,
     `MINOR_INVITE_EXTRA`, `MINOR_INVITE_CONTESTED`; the user's idea,
     2026-11-28, off): with a known 9- or 10-card minor fit and judgement points
