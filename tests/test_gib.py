@@ -36,6 +36,24 @@ def bid(cards: str, *calls: str, dealer: str = 'North') -> tuple:
     return ai.ai_bid_explained(auction.current_player(), hand(cards), auction)
 
 
+def test_minor_raise_four_and_five_of_the_minor():
+    # The user's board (2026-11-28): 1♦ 1♥ 1♠ 3♦ passed on ♠KQJ9 ♥A94 ♦AQT85
+    # ♣4 opposite ♠T ♥KQJ5 ♦KJ42 ♣Q972, 5♦ +420. The raise promises four
+    # (MINOR_RAISE_FOUR) and opener counts 15 + 3 (ninth trump) + 3
+    # (singleton) = 21 for game (MINOR_RAISE_GAME).
+    south = 'KS QS JS 9S AH 9H 4H AD QD 10D 8D 5D 4C'
+    north = '10S KH QH JH 5H KD JD 4D 2D QC 9C 7C 2C'
+    three = '10S 8S KH QH JH 5H KD JD 4D QC 9C 7C 2C'
+    calls = ('Pass', '1D', 'Pass', '1H', 'Pass', '1S', 'Pass')
+    assert bid(north, *calls, dealer='East') == ('3D', '4+ ♦, invitational.')
+    assert bid(three, *calls, dealer='East')[0] != '3D'
+    assert bid(south, *calls, '3D', 'Pass', dealer='East') == ('5D', 'To play, ♦.')
+    weaker = 'KS QS 8S 7S AH 9H 4H AD QD 10D 8D 5D 4C'      # 11 + 3 + 3 = 17
+    assert bid(weaker, *calls, '3D', 'Pass', dealer='East') == ('Pass', 'Declining the invitation.')
+    flat = 'KS QS JS 9S AH 9H AD QD 10D 8D 5D 4C 3C'         # no shortness: 3NT
+    assert bid(flat, *calls, '3D', 'Pass', dealer='East')[0] == '3NT'
+
+
 def test_spades_first_with_five_five_majors():
     # The user's board (2026-11-22): 1♦ 1♥ 3♦ 3NT down one on ♠QT732 ♥KT832
     # ♦J ♣A6 opposite ♠A ♥A74 ♦AKQ974 ♣T97. With SPADES_FIRST_55, 1♠ then 3♥
@@ -2560,10 +2578,18 @@ def test_fit_over_3nt_never_lands_on_stayman():
 
 def test_no_3nt_on_a_minor_fit_with_a_singleton():
     """The user's deal (2026-11-12): 1♦ 1♥ 1♠ 3♦ with a singleton club. 3NT
-    went down; pass partner's invitation instead."""
+    went down; no 3NT. Since 2026-11-28 the raise promises four and this hand
+    bids 5♦ (MINOR_RAISE_GAME); a minimum with the singleton still passes."""
     south = 'KS QS JS 9S AH 9H 4H AD QD 10D 8D 5D 4C'
     call, _ = bid(south, '1D', 'Pass', '1H', 'Pass', '1S', 'Pass', '3D', 'Pass', dealer='South')
-    assert call == 'Pass', call
+    assert call == '5D', call
+    saved = gib.MINOR_RAISE_GAME
+    try:
+        gib.MINOR_RAISE_GAME = None
+        call, _ = bid(south, '1D', 'Pass', '1H', 'Pass', '1S', 'Pass', '3D', 'Pass', dealer='South')
+        assert call == 'Pass', call
+    finally:
+        gib.MINOR_RAISE_GAME = saved
 
 
 def test_no_pass_of_a_game_force_with_a_void():
