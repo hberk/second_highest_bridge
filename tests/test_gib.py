@@ -2855,3 +2855,26 @@ def test_game_force_without_a_fit_rebids_a_six_card_suit():
     # 1♦ P 2♣ P 2♠ P: six clubs rebid before the generic 2NT (GF_NO_FIT_SUITS).
     call, why = bid('9S AH KH 9H 2H KD 7D KC QC JC 9C 4C 2C', '1D', 'Pass', '2C', 'Pass', '2S', 'Pass')
     assert (call, why) == ('3C', '6+ ♣. Game forcing.'), (call, why)
+
+
+def test_unpassed_responders_one_level_suit_forces_opener_over_their_overcall():
+    # The user's board (2026-11-28): 1♣ (1♦) 1♥ (P) was passed out on
+    # ♠8732 ♥4 ♦AK6 ♣KJ952; the 1♦ overcall does not take away the force.
+    east = '8S 7S 3S 2S 4H AD KD 6D KC JC 9C 5C 2C'
+    west = 'QS 10S 9S 6S AH QH 7H 6H 3H 2H 8D AC 4C'
+    saved = gib.ONE_LEVEL_FORCING
+    try:
+        gib.ONE_LEVEL_FORCING = False
+        assert bid(east, '1C', '1D', '1H', 'Pass', dealer='East')[0] == 'Pass'
+        gib.ONE_LEVEL_FORCING = True
+        assert bid(east, '1C', '1D', '1H', 'Pass', dealer='East') == ('1S', '4+ ♠.')
+        assert bid(west, '1C', '1D', '1H', 'Pass', '1S', 'Pass', dealer='East')[0] == '2S'
+        # Over a takeout double too.
+        assert bid(east, '1C', 'X', '1H', 'Pass', dealer='East')[0] == '1S'
+        # Fourth hand bid over 1♥: partner gets another call, opener may pass.
+        assert bid(east, '1C', '1D', '1H', '2D', dealer='East')[0] != '1S'
+        # A passed responder's new suit is not forcing.
+        assert bid(east, 'Pass', 'Pass', '1C', '1D', '1H', 'Pass', dealer='West')[0] in (
+            'Pass', '1S')
+    finally:
+        gib.ONE_LEVEL_FORCING = saved
