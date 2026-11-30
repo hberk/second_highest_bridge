@@ -10,6 +10,7 @@ if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
 
 import ai
+import gib
 from card import Card
 from game import AuctionState
 
@@ -39,12 +40,20 @@ def test_the_users_board_shape():
     a = after('1C X 2S Pass 3D Pass Pass', 'East')
     call, alert = ai.ai_bid_explained('North', hand('7S 4S JH 8H 5H 9D 6D 4D 2D 10C 8C 6C 3C'), a)
     assert call == 'Pass', (call, alert)
+    # gib.PASSED_ADVANCER_STANDS fixes this board as well; with both off the
+    # 3H comes back.
+    saved = gib.PASSED_ADVANCER_STANDS
     ai.STOOD_PASS = None
     try:
+        call, _ = ai.ai_bid_explained('North', hand('7S 4S JH 8H 5H 9D 6D 4D 2D 10C 8C 6C 3C'),
+                                      after('1C X 2S Pass 3D Pass Pass', 'East'))
+        assert call == 'Pass', call
+        gib.PASSED_ADVANCER_STANDS = False
         old, _ = ai.ai_bid_explained('North', hand('7S 4S JH 8H 5H 9D 6D 4D 2D 10C 8C 6C 3C'),
                                      after('1C X 2S Pass 3D Pass Pass', 'East'))
     finally:
         ai.STOOD_PASS = 'fit'
+        gib.PASSED_ADVANCER_STANDS = saved
     assert old == '3H', old
 
 

@@ -2975,12 +2975,16 @@ def test_passed_advancer_does_not_answer_a_stale_double():
     calls = ('1C', 'X', '2S', 'Pass', '3D', 'Pass', 'Pass')
     assert bid(north, *calls, dealer='East')[0] == 'Pass'
     assert bid(north, '1C', 'X', '2S', dealer='East')[0] == 'Pass'
-    saved = gib.PASSED_ADVANCER_STANDS
+    saved = gib.PASSED_ADVANCER_STANDS, ai.STOOD_PASS
     try:
+        # Either switch alone stops the 3H (ai.STOOD_PASS 'fit' covers this
+        # board too); with both off it comes back.
         gib.PASSED_ADVANCER_STANDS = False
+        assert bid(north, *calls, dealer='East')[0] == 'Pass'
+        ai.STOOD_PASS = None
         assert bid(north, *calls, dealer='East')[0] == '3H'
     finally:
-        gib.PASSED_ADVANCER_STANDS = saved
+        gib.PASSED_ADVANCER_STANDS, ai.STOOD_PASS = saved
 
 
 def test_defense_to_michaels_and_unusual_2nt_follows_bridgebum():
