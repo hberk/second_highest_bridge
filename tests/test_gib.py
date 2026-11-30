@@ -3109,9 +3109,15 @@ def test_double_fit_after_the_lower_cuebid_over_michaels():
     calls = ('1C', '2C', '2H', 'Pass')
     assert bid(opener, *calls, dealer='North') == ('3D', '3+ ♦. Forcing.')
     calls += ('3D', 'Pass')
-    assert bid(responder, *calls, dealer='North') == ('4C', '4+ ♣, double fit. Forcing.')
+    assert bid(responder, *calls, dealer='North') == ('4C', '4+ ♣, double fit.')
     calls += ('4C', 'Pass')
-    assert bid(opener, *calls, dealer='North') == ('5C', 'To play, ♣.')
+    assert bid(opener, *calls, dealer='North') == ('5C', 'To play, ♣.')        # 14 JP
+    # Game only with extras (DOUBLE_FIT_GAME_JUDGE): a minimum passes 4♣
+    # with five clubs, else corrects to the 5-3 diamond fit.
+    assert bid('AS 9S 6S 8H 7H KD QD 2D 3D KC 10C 9C 6C', *calls, dealer='North') == (
+        '4D', 'Minimum, ♦.')
+    assert bid('QS 9S 6S 8H 7H KD 3D 2D KC 10C 9C JC 6C', *calls, dealer='North') == (
+        'Pass', 'Minimum.')
     saved = gib.DOUBLE_FIT_CUE
     try:
         gib.DOUBLE_FIT_CUE = False

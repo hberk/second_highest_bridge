@@ -4886,6 +4886,11 @@ DOUBLE_FIT_CUE = True
 #: another call and doubles with four of their suit, else competes at the
 #: three level (the user, 2026-11-30).
 CUE_RAISE_MIN_PASS = True
+#: ...and opener bids game over the double fit only with this many judgement
+#: points, else passes 4♣ (5+ clubs) or corrects to 4♦; None bids game on
+#: any hand. Five of a minor took fewer tricks than the points suggest (the
+#: user's pick, 2026-11-30: "opener 5m only with extras").
+DOUBLE_FIT_GAME_JUDGE: float | None = 14
 CUE_RAISE_COMPETE = 12
 
 
@@ -4991,9 +4996,15 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
         if (not ctx.i_am_opener() and mine == [cue] and len(partners) == 2
                 and partners[1] == f"3{rest}" and len(after) == 4):
             if h.len[x] >= 4 and ctx.ok(f"4{x}"):
-                return f"4{x}", f"4+ {SYM[x]}, double fit. Forcing."
+                return f"4{x}", (f"4+ {SYM[x]}, double fit." if DOUBLE_FIT_GAME_JUDGE is not None
+                                 else f"4+ {SYM[x]}, double fit. Forcing.")
         if (ctx.i_am_opener() and len(mine) == 2 and mine[1] == f"3{rest}"
                 and partners == [cue, f"4{x}"] and len(after) == 6):
+            if DOUBLE_FIT_GAME_JUDGE is not None and h.judge < DOUBLE_FIT_GAME_JUDGE:
+                if h.len[x] >= 5:
+                    return 'Pass', "Minimum."
+                if ctx.ok(f"4{rest}"):
+                    return f"4{rest}", f"Minimum, {SYM[rest]}."
             call = f"5{x}" if h.len[x] >= 5 else f"5{rest}"
             if ctx.ok(call):
                 return call, TO_PLAY

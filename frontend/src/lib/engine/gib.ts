@@ -4203,6 +4203,9 @@ export const DOUBLE_FIT_CUE = true;
 /** After the limit cuebid and their bid, opener passes a minimum. See gib.py. */
 export const CUE_RAISE_MIN_PASS = true;
 export const CUE_RAISE_COMPETE = 12;
+/** Opener bids game over the double fit only with this many judgement
+ * points; null bids it on any hand. See gib.py. */
+export const DOUBLE_FIT_GAME_JUDGE: number | null = 14;
 
 /** [x, their two suits, the fourth suit, start index] when our 1x opening
  * was overcalled with a direct 2NT, their only bid so far. */
@@ -4284,10 +4287,16 @@ function unusualCueReply(ctx: Ctx): Decision | null {
     const r = rest as Suit;
     if (!ctx.iAmOpener() && mine.length === 1 && mine[0] === cue && partners.length === 2
       && partners[1] === `3${r}` && after.length === 4) {
-      if (h.len[x] >= 4 && ctx.ok(`4${x}`)) return [`4${x}`, `4+ ${SYM[x]}, double fit. Forcing.`];
+      if (h.len[x] >= 4 && ctx.ok(`4${x}`)) {
+        return [`4${x}`, DOUBLE_FIT_GAME_JUDGE !== null ? `4+ ${SYM[x]}, double fit.` : `4+ ${SYM[x]}, double fit. Forcing.`];
+      }
     }
     if (ctx.iAmOpener() && mine.length === 2 && mine[1] === `3${r}` && partners.length === 2
       && partners[0] === cue && partners[1] === `4${x}` && after.length === 6) {
+      if (DOUBLE_FIT_GAME_JUDGE !== null && h.judge < DOUBLE_FIT_GAME_JUDGE) {
+        if (h.len[x] >= 5) return ['Pass', 'Minimum.'];
+        if (ctx.ok(`4${r}`)) return [`4${r}`, `Minimum, ${SYM[r]}.`];
+      }
       const call = h.len[x] >= 5 ? `5${x}` : `5${r}`;
       if (ctx.ok(call)) return [call, TO_PLAY];
     }

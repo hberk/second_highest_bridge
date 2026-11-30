@@ -35,8 +35,10 @@ test('the double fit after the lower cuebid over Michaels, as in the Python engi
   const opener = 'AS 9S 6S 8H 7H KD QD 2D KC 10C 9C JC 6C';
   const responder = 'KS 8S 2S 6H AD JD 9D 8D 7D AC 5C 4C 3C';
   expect(bid(opener, ['1C', '2C', '2H', 'Pass'], 'North')).toEqual(['3D', '3+ ♦. Forcing.']);
-  expect(bid(responder, ['1C', '2C', '2H', 'Pass', '3D', 'Pass'], 'North')).toEqual(['4C', '4+ ♣, double fit. Forcing.']);
+  expect(bid(responder, ['1C', '2C', '2H', 'Pass', '3D', 'Pass'], 'North')).toEqual(['4C', '4+ ♣, double fit.']);
   expect(bid(opener, ['1C', '2C', '2H', 'Pass', '3D', 'Pass', '4C', 'Pass'], 'North')).toEqual(['5C', 'To play, ♣.']);
+  expect(bid('AS 9S 6S 8H 7H KD QD 2D 3D KC 10C 9C 6C', ['1C', '2C', '2H', 'Pass', '3D', 'Pass', '4C', 'Pass'], 'North')).toEqual(['4D', 'Minimum, ♦.']);
+  expect(bid('QS 9S 6S 8H 7H KD 3D 2D KC 10C 9C JC 6C', ['1C', '2C', '2H', 'Pass', '3D', 'Pass', '4C', 'Pass'], 'North')).toEqual(['Pass', 'Minimum.']);
 });
 
 test('opener passes a minimum over their bid after the cuebid raise, as in the Python engine', () => {
