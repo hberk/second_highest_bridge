@@ -1463,8 +1463,10 @@ def _after_1nt_response(ctx: Ctx, x: str, o: str, lo: int, hi: int) -> tuple:
 #: spade limit raise and the spade preference looked at a fit. On: 4♥ when
 #: responder's judgement points and opener's minimum reach GAME_MAJOR, 3♥
 #: (invitational) from HEART_FIT_INVITE judgement points, otherwise Pass.
-#: HEART_FIT_INVITE None: always Pass below game.
-HEART_FIT_RAISE = False
+#: HEART_FIT_INVITE None: always Pass below game. On by the user's pick,
+#: 2026-11-30: 3 x 30,000 fresh deals +0.01/+0.05/+0.04 a board (t 0.8, 3.6,
+#: 4.6); invite from 11 and always-pass measured the same within noise.
+HEART_FIT_RAISE = True
 HEART_FIT_INVITE: int | None = 10
 
 

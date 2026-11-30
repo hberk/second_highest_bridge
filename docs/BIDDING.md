@@ -1405,6 +1405,14 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     diamonds or five clubs (2♣ is often three cards). Before, 3♦ had no
     meaning and 10-11 balanced bid 2NT; opener answers it like any
     three-level invitation (3NT on 13+).
+  - `HEART_FIT_RAISE` (2026-11-28, on by the user's pick 11-30): 1♠ 1NT 2♥
+    with four or more hearts raises to 3♥ (invitational) from
+    `HEART_FIT_INVITE` (10) judgement points, bids 4♥ when its points and
+    opener's minimum reach `GAME_MAJOR`, and otherwise passes, never 2NT.
+    Before, the 10-11 HCP hand with fewer than three spades bid 2NT whatever
+    its hearts (the user's board: down two in 2NT on ♠J6 ♥AK74 ♦K94 ♣9653
+    opposite ♠K8754 ♥QJT5 ♦A ♣Q42). 30,000 fresh deals on each of seeds 7M,
+    8M, 9M: +0.01, +0.05, +0.04 a board, t 0.8, 3.6, 4.6.
   - `MINOR_PREF_FOUR`: after 1m 1y 1z, responder's minimum 2m preference needs
     four cards, or three with a side singleton or void; a flatter hand bids 1NT
     (the user's board, 1♦ 1♥ 1♠ 2♦ on ♠T4 ♥AQJT5 ♦543 ♣K75). 3,000 fresh deals

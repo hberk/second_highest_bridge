@@ -1252,11 +1252,25 @@ function after1ntResponse(ctx: Ctx, x: Suit, o: string, lo: number, hi: number):
     && h.hcp >= 10 && h.hcp <= 11 && ctx.ok(`3${os}`)) {
     return [`3${os}`, `${need}+ ${SYM[os as Suit]}, 10-11 HCP. Invitational.`];
   }
+  if (HEART_FIT_RAISE && x === 'S' && os === 'H' && h.len.H >= 4) return heartFitRaise(ctx, lo);
   if (h.hcp >= 10 && h.hcp <= 11 && ctx.ok('2NT')) return ['2NT', '10-11 HCP, invitational.'];
   for (const s of SUITS) {
     if (s !== x && s !== os && h.len[s] >= 6 && ctx.ok(`2${s}`)) return [`2${s}`, `6+ ${SYM[s]}, to play.`];
   }
   return ['Pass', "Happy in opener's suit."];
+}
+
+/** gib.py HEART_FIT_RAISE: 1♠-1NT-2♥ with 4+ hearts raises or passes, never 2NT. */
+export const HEART_FIT_RAISE = true;
+export const HEART_FIT_INVITE: number | null = 10;
+
+function heartFitRaise(ctx: Ctx, lo: number): Decision {
+  const h = ctx.h;
+  if (h.judge + lo >= GAME_MAJOR && ctx.ok('4H')) return ['4H', TO_PLAY];
+  if (HEART_FIT_INVITE !== null && h.judge >= HEART_FIT_INVITE && ctx.ok('3H')) {
+    return ['3H', `4+ ${SYM.H}, invitational.`];
+  }
+  return ['Pass', `4+ ${SYM.H}, no game.`];
 }
 
 function afterForcingRebid(ctx: Ctx, x: Suit, y: string | null, z: Suit): Decision {
