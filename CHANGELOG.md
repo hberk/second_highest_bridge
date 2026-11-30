@@ -40,6 +40,10 @@ sharing, visitor counts, and bidding training's tricks table by declarer.
 - Defense to their Michaels and Unusual 2NT from bridgebum: double shows
   values (10+ judgement points) with penalty interest in their suits; opener
   reads responder's cuebid (1♥ (2♥) 2♠) as a heart raise, never spades.
+  After the lower cuebid over Michaels of our minor (1♣ (2♣) 2♥, five
+  diamonds), opener raises the fourth minor with three and the double fit is
+  found; five of the minor on 14+ judgement points. After the limit cuebid
+  and their bid, opener passes a minimum.
 - Penalty doubles of their game from 16 judgement points (part scores keep
   their bar).
 - Responder's one-level new suit is forcing over their overcall or double,
