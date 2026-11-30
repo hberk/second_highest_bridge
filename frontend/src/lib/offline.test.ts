@@ -270,7 +270,13 @@ function resolve(from: string, rel: string): string {
 
 /** Strips comments so a sentence about fetch() isn't a call. */
 function code(text: string): string {
-  return text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  // Until nothing changes, so no comment marker survives a removal (CodeQL).
+  let prev: string;
+  do {
+    prev = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  } while (text !== prev);
+  return text.replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
 describe('MP10: where the app can reach the network', () => {
