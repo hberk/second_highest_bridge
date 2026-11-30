@@ -30,7 +30,7 @@ function tempDir(): string {
   return d;
 }
 
-/** A small site in place of the beta build, with the real _headers. */
+/** A small site in place of the built site, with the real _headers. */
 function assets(): string {
   const d = tempDir();
   writeFileSync(join(d, 'index.html'), '<!doctype html><title>beta</title>');
@@ -316,6 +316,15 @@ describe('the Cloudflare table server', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect((await fetch(`${s.url}/healthz`)).status).toBe(200);
     expect((await fetch(`${s.url}/tables`)).status).toBe(404);
+  });
+
+  it('takes the page\'s visit beacon, from the site or not, and never fails it', async () => {
+    const s = await serve();
+    const ours = await fetch(`${s.url}/visit`, { method: 'POST', headers: { origin: ORIGIN }, body: 'https://example.com/' });
+    expect(ours.status).toBe(204);
+    const other = await fetch(`${s.url}/visit`, { method: 'POST', headers: { origin: 'https://evil.example' } });
+    expect(other.status).toBe(204);
+    expect((await fetch(`${s.url}/visit`)).status).toBe(404);
   });
 
   it('keeps the measurements endpoint off outside development', async () => {
