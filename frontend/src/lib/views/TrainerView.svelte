@@ -5,7 +5,7 @@
      judgement points you held together, your calls against the robot's, and
      what each strain makes double dummy. -->
 <script lang="ts">
-  import { rankText } from '../components/format';
+  import { parBy, rankText } from '../components/format';
   import { STRAIN_SYMBOLS, SUIT_SYMBOLS, parseBid, type Card, type Seat, type Strain as StrainT, type Suit } from '../engine/card';
   import type { Contract } from '../engine/auction';
   import { GAME, GAME_MAJOR, SLAM } from '../engine/gib';
@@ -176,8 +176,7 @@
             · {signed(recap.score)}
           </div>
           <div class="bt-sub">
-            {#if recap.contract}{recap.contract.side === 'N/S' ? recap.tricks : 13 - recap.tricks} tricks double dummy · {/if}
-            <b>par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'X' ? 'X' : ''} {recap.par.side}{:else}pass{/if} {signed(recap.par.score)}</b>
+            <b class="bt-par">par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'X' ? 'X' : ''} {parBy(recap.par, recap.dd)}{:else}pass{/if} {signed(recap.par.score)}</b>
           </div>
           <div class="bt-sub">
             Robots bid {@render contractText(recap.robotContract)} ({signed(recap.robotScore)})
@@ -291,8 +290,8 @@
       </section>
 
       <section class="bt-card">
-        <DdTricks tricks={recap.dd} seats={['North', 'South']} par={recap.par} contract={recap.contract} />
-        <p class="bt-note">N/S tricks double dummy by declarer{#if recap.contract && ['North', 'South'].includes(recap.contract.declarer)}; your contract is boxed{/if}.</p>
+        <DdTricks tricks={recap.dd} seats={['North', 'South', 'East', 'West']} par={recap.par} contract={recap.contract} />
+        <p class="bt-note">Tricks double dummy by declarer{#if recap.par.strain}; par is bold{/if}{#if recap.contract}{recap.par.strain ? ',' : ';'} your contract is boxed{/if}.</p>
       </section>
 
       <button class="btn primary full big bt-next" onclick={() => { showEW = false; resetAsk = false; trainer.newBoard(); }}>Next board</button>
