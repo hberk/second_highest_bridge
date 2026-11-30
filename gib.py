@@ -4872,6 +4872,21 @@ JUMP_OVERCALL_GAME = True
 #: so no rule answered either and the fallback passed: 1♠ (2NT) 3♣ P with
 #: ♠AJ543 ♥J42 ♦A74 ♣KT played 3♣ for -200; 5♠ makes (Nov 4 2026).
 UNUSUAL_CUE_REPLY = True
+#: The lower cuebid over Michaels of our minor shows five of the other minor
+#: (1♣ (2♣) 2♥: 5+ ♦), forcing. With no stopper in their hearts opener's 3NT
+#: became 3♦ "To play" (`_fit_over_notrump`) and responder raised it to 4♦,
+#: past 3NT and short of game, with ♣KJT96 opposite ♣A543 unseen (the user's
+#: review of PR #77, 2026-11-30). Opener now raises with three, forcing;
+#: responder with four of our minor bids four of it, the double fit, and
+#: opener bids game in the longer fit (the user: double fits bid game more
+#: aggressively).
+DOUBLE_FIT_CUE = True
+#: After the limit cuebid and their bid (1♥ (2♥) 2♠ (3♣)), opener passes a
+#: minimum and competes only with this many judgement points; partner gets
+#: another call and doubles with four of their suit, else competes at the
+#: three level (the user, 2026-11-30).
+CUE_RAISE_MIN_PASS = True
+CUE_RAISE_COMPETE = 12
 
 
 def _unusual_cues(ctx: Ctx) -> tuple | None:
@@ -4945,9 +4960,13 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
                 g = game()
                 if g:
                     return g
+            if CUE_RAISE_MIN_PASS and after[1][1] != 'Pass' and h.judge < CUE_RAISE_COMPETE:
+                return 'Pass', "Minimum."
             call = ctx.cheapest(x, 3)
             if call and (level_of(call) == 3 or (level_of(call) == 4 and x in MINORS
                                                     and after[1][1] == 'Pass')):
+                if CUE_RAISE_MIN_PASS and after[1][1] != 'Pass':
+                    return call, f"Competing, {SYM[x]}: a little extra."
                 return call, f"Minimum, {SYM[x]}."
             return 'Pass', "Minimum."
         if rest in MAJORS and h.len[rest] >= 3 and ctx.ok(f"4{rest}"):
@@ -4956,11 +4975,28 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
             return f"4{x}", f"6+ {SYM[x]}. To play."
         if stops and ctx.ok('3NT'):
             return '3NT', f"{SYM[shown[0]]} and {SYM[shown[1]]} stopped."
+        if DOUBLE_FIT_CUE and rest in MINORS and h.len[rest] >= 3:
+            call = ctx.cheapest(rest, 3)
+            if call and level_of(call) == 3:
+                return call, f"3+ {SYM[rest]}. Forcing."
         if x in MAJORS and ctx.ok(f"4{x}"):
             return f"4{x}", TO_PLAY
         if ctx.ok('3NT'):
             return '3NT', TO_PLAY
         return None
+    # Responder, after the lower cuebid and opener's raise of the fourth
+    # suit (1♣ (2♣) 2♥ P 3♦): four of our minor with four of it shows the
+    # double fit, forcing; opener bids game in the longer fit.
+    if DOUBLE_FIT_CUE and not limit and rest in MINORS and x in MINORS:
+        if (not ctx.i_am_opener() and mine == [cue] and len(partners) == 2
+                and partners[1] == f"3{rest}" and len(after) == 4):
+            if h.len[x] >= 4 and ctx.ok(f"4{x}"):
+                return f"4{x}", f"4+ {SYM[x]}, double fit. Forcing."
+        if (ctx.i_am_opener() and len(mine) == 2 and mine[1] == f"3{rest}"
+                and partners == [cue, f"4{x}"] and len(after) == 6):
+            call = f"5{x}" if h.len[x] >= 5 else f"5{rest}"
+            if ctx.ok(call):
+                return call, TO_PLAY
     # Responder, after the limit raise: opener bid game.
     if (not ctx.i_am_opener() and limit and mine == [cue] and len(partners) == 2
             and partners[1] in ('3NT', f"4{x}", f"5{x}") and ctx.ours[-1][0] == ctx.pd):
@@ -4972,6 +5008,16 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
             g = game()
             if g:
                 return g
+        their = after[1][1]
+        if CUE_RAISE_MIN_PASS and len(partners) == 1 and parse_bid(their):
+            # Opener passed their bid with a minimum: responder decides.
+            s = strain_of(their)
+            if (s in SUITS and h.len[s] >= 4 and level_of(their) <= 3
+                    and ctx.calls[-1][1] == 'Pass' and ctx.ok('X')):
+                return 'X', f"Penalty: 4+ {SYM[s]}."
+            call = ctx.cheapest(x, 3)
+            if call and level_of(call) == 3:
+                return call, f"Competing, {SYM[x]}."
         return 'Pass', "No game."
     return None
 

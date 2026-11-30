@@ -3097,3 +3097,41 @@ def test_opener_reads_the_cuebid_over_michaels_as_a_raise():
     assert bid(north, 'Pass', '1H', '2H', '2S', 'Pass', dealer='West') == ('4H', 'To play, ♥.')
     south = 'AS 9S 6S 8H 7H 5H 3H 2H KD 10D AC JC 6C'
     assert bid(south, '1H', '2H', '2S', 'Pass', dealer='South') == ('3H', 'Minimum, ♥.')
+
+
+def test_double_fit_after_the_lower_cuebid_over_michaels():
+    # The user's review of PR #77 (2026-11-30): 1♣ (2♣) 2♥ (5+ ♦, forcing)
+    # P 3♦ "To play" P 4♦ P P, with ♣KJT96 opposite ♣A543 unseen. Opener
+    # raises with three, forcing; responder's 4♣ shows the double fit;
+    # opener bids game in the longer fit.
+    opener = 'AS 9S 6S 8H 7H KD QD 2D KC 10C 9C JC 6C'
+    responder = 'KS 8S 2S 6H AD JD 9D 8D 7D AC 5C 4C 3C'
+    calls = ('1C', '2C', '2H', 'Pass')
+    assert bid(opener, *calls, dealer='North') == ('3D', '3+ ♦. Forcing.')
+    calls += ('3D', 'Pass')
+    assert bid(responder, *calls, dealer='North') == ('4C', '4+ ♣, double fit. Forcing.')
+    calls += ('4C', 'Pass')
+    assert bid(opener, *calls, dealer='North') == ('5C', 'To play, ♣.')
+    saved = gib.DOUBLE_FIT_CUE
+    try:
+        gib.DOUBLE_FIT_CUE = False
+        assert bid(opener, '1C', '2C', '2H', 'Pass', dealer='North')[0] == '3D'
+        assert bid(responder, '1C', '2C', '2H', 'Pass', '3D', 'Pass', dealer='North')[0] == '4D'
+    finally:
+        gib.DOUBLE_FIT_CUE = saved
+
+
+def test_opener_passes_a_minimum_over_their_bid_after_the_cuebid_raise():
+    # The user (2026-11-30): 1♥ (2♥) 2♠ (3♣) with a minimum, pass; partner
+    # gets another call. 3♥ shows a little extra.
+    minimum = 'QS 4S 3S AH 10H 8H 4H 2H 8D KC 8C 7C 2C'
+    assert bid(minimum, '1H', '2H', '2S', '3C', dealer='South') == ('Pass', 'Minimum.')
+    assert bid(minimum, '1H', '2H', '2S', 'Pass', dealer='South') == ('3H', 'Minimum, ♥.')
+    extra = 'KS 4S 3S AH QH 8H 4H 2H 8D KC QC 7C 2C'          # 13 JP
+    assert bid(extra, '1H', '2H', '2S', '3C', dealer='South') == ('3H', 'Competing, ♥: a little extra.')
+    responder = 'KS 9S 6S 8S 5H 3H 2H AD 10D 9D 6D 7C 2C'
+    assert bid(responder, '1H', '2H', '2S', '3C', 'Pass', 'Pass', dealer='South') == (
+        '3H', 'Competing, ♥.')
+    holding = 'KS 9S 6S 5H 3H 2H AD 10D 9D QC 10C 9C 2C'
+    assert bid(holding, '1H', '2H', '2S', '3C', 'Pass', 'Pass', dealer='South') == (
+        'X', 'Penalty: 4+ ♣.')

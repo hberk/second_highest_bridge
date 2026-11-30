@@ -4196,6 +4196,13 @@ export const JUMP_OVERCALL_GAME = true;
  * no rule answered either and the fallback passed: 1♠ (2NT) 3♣ P with
  * ♠AJ543 ♥J42 ♦A74 ♣KT played 3♣ for -200; 5♠ makes (Nov 4 2026). */
 export const UNUSUAL_CUE_REPLY = true;
+/** The lower cuebid over Michaels of our minor, five of the other minor:
+ * opener raises with three, forcing; four of our minor shows the double fit;
+ * opener bids game in the longer fit. See gib.py. */
+export const DOUBLE_FIT_CUE = true;
+/** After the limit cuebid and their bid, opener passes a minimum. See gib.py. */
+export const CUE_RAISE_MIN_PASS = true;
+export const CUE_RAISE_COMPETE = 12;
 
 /** [x, their two suits, the fourth suit, start index] when our 1x opening
  * was overcalled with a direct 2NT, their only bid so far. */
@@ -4249,8 +4256,10 @@ function unusualCueReply(ctx: Ctx): Decision | null {
         const g = game();
         if (g) return g;
       }
+      if (CUE_RAISE_MIN_PASS && after[1][1] !== 'Pass' && h.judge < CUE_RAISE_COMPETE) return ['Pass', 'Minimum.'];
       const call = ctx.cheapest(x, 3);
       if (call && (levelOf(call) === 3 || (levelOf(call) === 4 && isMinor(x) && after[1][1] === 'Pass'))) {
+        if (CUE_RAISE_MIN_PASS && after[1][1] !== 'Pass') return [call, `Competing, ${SYM[x]}: a little extra.`];
         return [call, `Minimum, ${SYM[x]}.`];
       }
       return ['Pass', 'Minimum.'];
@@ -4260,9 +4269,28 @@ function unusualCueReply(ctx: Ctx): Decision | null {
     }
     if (isMajor(x) && h.len[x] >= 6 && ctx.ok(`4${x}`)) return [`4${x}`, `6+ ${SYM[x]}. To play.`];
     if (stops && ctx.ok('3NT')) return ['3NT', `${SYM[shown[0]]} and ${SYM[shown[1]]} stopped.`];
+    if (DOUBLE_FIT_CUE && isMinor(rest) && h.len[rest as Suit] >= 3) {
+      const call = ctx.cheapest(rest as Suit, 3);
+      if (call && levelOf(call) === 3) return [call, `3+ ${SYM[rest as Suit]}. Forcing.`];
+    }
     if (isMajor(x) && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
     if (ctx.ok('3NT')) return ['3NT', TO_PLAY];
     return null;
+  }
+  // Responder, after the lower cuebid and opener's raise of the fourth suit:
+  // four of our minor with four of it shows the double fit, forcing; opener
+  // bids game in the longer fit.
+  if (DOUBLE_FIT_CUE && !limit && isMinor(rest) && isMinor(x)) {
+    const r = rest as Suit;
+    if (!ctx.iAmOpener() && mine.length === 1 && mine[0] === cue && partners.length === 2
+      && partners[1] === `3${r}` && after.length === 4) {
+      if (h.len[x] >= 4 && ctx.ok(`4${x}`)) return [`4${x}`, `4+ ${SYM[x]}, double fit. Forcing.`];
+    }
+    if (ctx.iAmOpener() && mine.length === 2 && mine[1] === `3${r}` && partners.length === 2
+      && partners[0] === cue && partners[1] === `4${x}` && after.length === 6) {
+      const call = h.len[x] >= 5 ? `5${x}` : `5${r}`;
+      if (ctx.ok(call)) return [call, TO_PLAY];
+    }
   }
   // Responder, after the limit raise: opener bid game.
   if (!ctx.iAmOpener() && limit && mine.length === 1 && mine[0] === cue && partners.length === 2
@@ -4275,6 +4303,17 @@ function unusualCueReply(ctx: Ctx): Decision | null {
     if (h.judge >= 13) {
       const g = game();
       if (g) return g;
+    }
+    const their = after[1][1];
+    if (CUE_RAISE_MIN_PASS && partners.length === 1 && parseBid(their)) {
+      // Opener passed their bid with a minimum: responder decides.
+      const s = strainOf(their);
+      if (isSuit(s) && h.len[s] >= 4 && levelOf(their) <= 3
+        && ctx.calls[ctx.calls.length - 1][1] === 'Pass' && ctx.ok('X')) {
+        return ['X', `Penalty: 4+ ${SYM[s]}.`];
+      }
+      const call = ctx.cheapest(x, 3);
+      if (call && levelOf(call) === 3) return [call, `Competing, ${SYM[x]}.`];
     }
     return ['Pass', 'No game.'];
   }

@@ -28,3 +28,22 @@ test('the cuebids over a two-suiter, as in the Python engine', () => {
   expect(bid('KS QS 10S 4H 3H 2H AD QD 6D 3D KC 8C 5C', ['Pass', '1H', '2NT'])[0]).toBe('3D');
   expect(bid('AH KH JH 9H 4H AS 5S KD 6D 3D 8C 5C 2C', ['Pass', '1H', '2NT', '3D', 'Pass'])).toEqual(['3H', 'Minimum, ♥.']);
 });
+
+// tests/test_gib.py: the double fit after the lower cuebid, and opener's
+// minimum pass over their bid after the cuebid raise (2026-11-30).
+test('the double fit after the lower cuebid over Michaels, as in the Python engine', () => {
+  const opener = 'AS 9S 6S 8H 7H KD QD 2D KC 10C 9C JC 6C';
+  const responder = 'KS 8S 2S 6H AD JD 9D 8D 7D AC 5C 4C 3C';
+  expect(bid(opener, ['1C', '2C', '2H', 'Pass'], 'North')).toEqual(['3D', '3+ ♦. Forcing.']);
+  expect(bid(responder, ['1C', '2C', '2H', 'Pass', '3D', 'Pass'], 'North')).toEqual(['4C', '4+ ♣, double fit. Forcing.']);
+  expect(bid(opener, ['1C', '2C', '2H', 'Pass', '3D', 'Pass', '4C', 'Pass'], 'North')).toEqual(['5C', 'To play, ♣.']);
+});
+
+test('opener passes a minimum over their bid after the cuebid raise, as in the Python engine', () => {
+  const minimum = 'QS 4S 3S AH 10H 8H 4H 2H 8D KC 8C 7C 2C';
+  expect(bid(minimum, ['1H', '2H', '2S', '3C'], 'South')).toEqual(['Pass', 'Minimum.']);
+  expect(bid(minimum, ['1H', '2H', '2S', 'Pass'], 'South')).toEqual(['3H', 'Minimum, ♥.']);
+  expect(bid('KS 4S 3S AH QH 8H 4H 2H 8D KC QC 7C 2C', ['1H', '2H', '2S', '3C'], 'South')).toEqual(['3H', 'Competing, ♥: a little extra.']);
+  expect(bid('KS 9S 6S 8S 5H 3H 2H AD 10D 9D 6D 7C 2C', ['1H', '2H', '2S', '3C', 'Pass', 'Pass'], 'South')).toEqual(['3H', 'Competing, ♥.']);
+  expect(bid('KS 9S 6S 5H 3H 2H AD 10D 9D QC 10C 9C 2C', ['1H', '2H', '2S', '3C', 'Pass', 'Pass'], 'South')).toEqual(['X', 'Penalty: 4+ ♣.']);
+});
