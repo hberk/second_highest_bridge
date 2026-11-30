@@ -1649,6 +1649,7 @@ def ai_bid_explained(player: str, hand: list[Card], auction: AuctionState,
                 or _lead_doubler_passes(player, hand, auction, alerts)
                 or _penalty_or_base(player, hand, auction, alerts))
     decision = _compete_cap(player, auction, decision)
+    decision = _stood_pass(player, auction, decision) or decision
     if SHOWN_FIRST_AGREED:
         decision = decision[0], _agreed_not_support(player, auction, decision[0], decision[1])
     auction.__dict__.setdefault('_robot_said', {})[len(auction.calls)] = decision
@@ -1769,6 +1770,90 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
     if bid[0] > COMPETE_MAX:
         return 'Pass', COMPETE_CAP_ALERT.format(COMPETE_MAX)
     return decision
+
+
+#: A pass over partner's call still stands (the user's rule, 2026-11-28:
+#: every bid reads the whole auction). The rules key "my first call" on
+#: our side's non-pass calls, so once I have passed over partner's latest
+#: call, and partner has passed since, the next round reaches the same
+#: first-call rule as if my pass had never happened: 1♣ X 2♠ P 3♦ P P 3♥
+#: on three hearts (ai._advance_double), 1♥ 2NT 3♦ P 4♥ P P 5♦ (gib's
+#: two-suiter choice), 2♥ P P 2♠ P 4♠ 5♣ (ai._response's new suit),
+#: 1NT P P 2♥ P P 2NT Lebensohl. My pass limited the hand and partner has
+#: added nothing, so while their bid is the contract the only calls left
+#: are those that say something new from the whole auction:
+#:   'pass'  - pass, or double (a double here is for penalty);
+#:   'raise' - also a raise of a suit our side has shown, cheapest, to the
+#:             three level (competing on the fit);
+#:   'two'   - also any natural suit bid at the two level;
+#:   'fit'   - only a new suit or notrump is blocked: any bid of a suit our
+#:             side has shown, or a cuebid of theirs, still stands.
+#: STOOD_FREE_ONLY: only when my pass came over their bid, not a double (a free pass);
+#: a pass over partner's uncontested call (1NT P P) said less.
+#: None is the old behaviour. Fresh deals, seeds 7M, 8M, 9M x 4,000
+#: (2026-11-28): 'pass' -1.90, -3.11 a board and 'raise' -1.33, -1.90 (7M,
+#: 8M), as they stop "Competing to the level of our fit"; 'fit' -0.11,
+#: +0.17, +0.44 (t -1.1, +1.4, +2.5), with STOOD_FREE_ONLY -0.11, +0.17,
+#: +0.35 (t -1.3, +1.7, +2.3). Its steadiest part is the stale takeout
+#: double (_advance_double): +0.08, +0.23, +0.13. On: 'fit' with
+#: STOOD_FREE_ONLY (the user's pick, 2026-11-28); with a pass of their
+#: double not counted as free: -0.10, +0.21, +0.26 (t -1.1, +2.0, +1.8).
+STOOD_PASS: str | None = 'fit'
+STOOD_FREE_ONLY = True
+STOOD_ALERT = "My pass over partner's call stands."
+
+
+def _stood_over(player: str, auction: AuctionState) -> bool:
+    """Have I passed over partner's latest call, with their bid now the
+    contract? (Partner has passed since, by definition.)"""
+    calls = auction.calls
+    pd = PARTNERS[player]
+    j = max((i for i, (w, c) in enumerate(calls) if w == pd and c != 'Pass'), default=None)
+    if j is None:
+        return False
+    mine = [i for i in range(j + 1, len(calls)) if calls[i][0] == player]
+    if not mine:
+        return False
+    hb = auction.highest_bid
+    if not hb or PARTNERSHIP[hb[2]] == PARTNERSHIP[player]:
+        return False
+    if STOOD_FREE_ONLY:
+        k = mine[0]
+        # Over their bid, not their double: a pass of 1NT (X) says "happy
+        # to play it", which limits nothing (test_runouts_end_when_they_run_first).
+        if not any(w not in (player, pd) and parse_bid(c) for w, c in calls[j + 1:k]):
+            return False
+    return True
+
+
+def _stood_pass(player: str, auction: AuctionState, decision: tuple) -> tuple | None:
+    if STOOD_PASS is None or decision[0] in ('Pass', 'X', 'XX'):
+        return None
+    if not _stood_over(player, auction):
+        return None
+    bid = parse_bid(decision[0])
+    if not bid:
+        return None
+    legal = auction.legal_calls()
+    if STOOD_PASS in ('raise', 'two') and bid[1] in SUITS and bid[0] <= 3:
+        side = (player, PARTNERS[player])
+        shown = {_reads_as(auction.calls, i) for i, (w, c) in enumerate(auction.calls)
+                 if w in side and parse_bid(c)}
+        if bid[1] in shown and _cheapest(bid[1], 1, legal) == decision[0]:
+            return None
+    if STOOD_PASS == 'fit':
+        # Only a new suit or notrump is blocked: a raise, a competitive
+        # rebid of our suit or a cuebid of theirs still shows the fit.
+        side = (player, PARTNERS[player])
+        named = {_reads_as(auction.calls, i) for i, (w, c) in enumerate(auction.calls)
+                 if w in side and parse_bid(c)}
+        named |= {parse_bid(c)[1] for w, c in auction.calls if w not in side and parse_bid(c)}
+        if bid[1] in SUITS and bid[1] in named:
+            return None
+    if STOOD_PASS == 'two' and bid[1] in SUITS and bid[0] == 2 \
+            and _cheapest(bid[1], 1, legal) == decision[0] and 'rtificial' not in decision[1]:
+        return None
+    return 'Pass', STOOD_ALERT
 
 
 def _robot_alerts(auction: AuctionState) -> dict[int, str]:
