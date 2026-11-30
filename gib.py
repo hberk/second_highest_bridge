@@ -4016,6 +4016,9 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
     forced = _opener_over_forcing_response(ctx)
     if forced:
         return forced
+    forced = _opener_over_one_level_response(ctx) or _responder_after_forced_rebid(ctx)
+    if forced:
+        return forced
     natural_2nt = _answer_natural_2nt(ctx)
     if natural_2nt:
         return natural_2nt
@@ -4515,6 +4518,120 @@ def _opener_over_forcing_response(ctx: Ctx) -> tuple | None:
     call = ctx.cheapest(x, 2)
     if call and level_of(call) <= 3:
         return call, f"Rebidding {SYM[x]}."
+    return None
+
+
+#: Opener after 1x (y) 1r (P) or 1x (X) 1r (P): responder's new suit at the
+#: one level, by an unpassed hand, is forcing whether or not they came in
+#: (the user's board, 2026-11-28: 1♣ (1♦) 1♥ (P) P on ♠8732 ♥4 ♦AK6
+#: ♣KJ952 opposite ♠QT96 ♥AQ7632 ♦8 ♣A4, played in 1♥ with the 4-4 spade
+#: fit unfound). Only the two-level new suit had a rule
+#: (`_opener_over_forcing_response`); the one-level one fell to
+#: `ai._rebid`, which bids only a fit or a six-card suit and else passes.
+#: Opener rebids as when they are silent: raise a major on four, a one-level
+#: major, notrump balanced (with their suit stopped), rebid a six-card suit,
+#: a lower new suit, else the opening suit. Strength in judgement points.
+#: Over their bid (1x (y) 1r (2z)) partner gets another call, so it is not
+#: forced: left to the existing rules.
+ONE_LEVEL_FORCING = True
+#: ...and while they keep passing, every later call of ours is the one made
+#: when they are silent (`one_suit`): new minor forcing, preferences, game
+#: tries. Notrump only with their suit stopped; else the fallback.
+ONE_LEVEL_RESPONDER = True
+
+
+def _responder_after_forced_rebid(ctx: Ctx) -> tuple | None:
+    """Every later call after 1x (y) 1r (P) z, while they only pass: the
+    calls made when they are silent (`one_suit`), notrump only with their
+    suit stopped and never a bid of their suit; else the fallback."""
+    if not (ONE_LEVEL_FORCING and ONE_LEVEL_RESPONDER) or not ctx.we_opened:
+        return None
+    i = next(k for k, (_, c) in enumerate(ctx.calls) if c != 'Pass')
+    if len(ctx.calls) < i + 6 or len(ctx.seq) > 6:
+        return None
+    (w0, c0), (_, c1), (w2, c2), (_, c3) = ctx.calls[i:i + 4]
+    x, r = strain_of(c0), strain_of(c2)
+    if (w0 not in (ctx.me, ctx.pd) or w2 == w0 or level_of(c0) != 1 or x not in SUITS
+            or c3 != 'Pass' or level_of(c2) != 1 or r not in SUITS
+            or r == x or ctx.passed_hand(w2)):
+        return None
+    if any(w not in (ctx.me, ctx.pd) and c != 'Pass' for w, c in ctx.calls[i + 2:]):
+        return None
+    if c1 == 'X':
+        y = None
+    elif level_of(c1) == 1 and strain_of(c1) in SUITS and strain_of(c1) not in (x, r):
+        y = strain_of(c1)
+    else:
+        return None
+    if ARTIFICIAL_READ and _their_artificial(ctx, i + 1):
+        return None
+    if y and any(strain_of(c) == y for c in ctx.seq):
+        return None
+    d = one_suit(ctx)
+    if not d or not ctx.ok(d[0]):
+        return None
+    if y and strain_of(d[0]) == 'NT' and not ctx.h.stopper(y):
+        return None
+    if y and strain_of(d[0]) == y:
+        return None
+    return d
+
+
+def _opener_over_one_level_response(ctx: Ctx) -> tuple | None:
+    if not ONE_LEVEL_FORCING or not ctx.i_am_opener() or not ctx.we_opened:
+        return None
+    i = next(k for k, (_, c) in enumerate(ctx.calls) if c != 'Pass')
+    if len(ctx.calls) != i + 4:
+        return None
+    (w0, c0), (_, c1), (w2, c2), (_, c3) = ctx.calls[i:]
+    x, r = strain_of(c0), strain_of(c2)
+    if (w0 != ctx.me or w2 != ctx.pd or level_of(c0) != 1 or x not in SUITS
+            or c3 != 'Pass' or level_of(c2) != 1 or r not in SUITS or r == x
+            or ctx.passed_hand(ctx.pd)):
+        return None
+    if c1 == 'X':
+        y = None
+    elif level_of(c1) == 1 and strain_of(c1) in SUITS and strain_of(c1) not in (x, r):
+        y = strain_of(c1)
+    else:
+        return None
+    if ARTIFICIAL_READ and _their_artificial(ctx, i + 1):
+        return None
+    h = ctx.h
+    j = h.judge
+    if r in MAJORS and h.len[r] == 3:
+        return None          # the fallback's three-card raise (measured better)
+    if r in MAJORS and h.len[r] >= 4:
+        if j >= 18 and ctx.ok(f"4{r}"):
+            return f"4{r}", TO_PLAY
+        if j >= 15 and ctx.ok(f"3{r}"):
+            return f"3{r}", f"4+ {SYM[r]} support, invitational."
+        if ctx.ok(f"2{r}"):
+            return f"2{r}", f"4+ {SYM[r]} support."
+    for z in ('H', 'S'):
+        if (z not in (x, y) and SUITS.index(z) > SUITS.index(r) and h.len[z] >= 4
+                and j <= 18 and ctx.ok(f"1{z}")):
+            return f"1{z}", f"4+ {SYM[z]}."
+    stopped = y is None or h.stopper(y)
+    stop = f", {SYM[y]} stopper" if y else ""
+    if h.balanced and stopped:
+        if j <= 14 and ctx.ok('1NT'):
+            return '1NT', f"Minimum, balanced{stop}."
+        if 18 <= j <= 19 and ctx.ok('2NT'):
+            return '2NT', f"Balanced, extra values{stop}."
+    if r in MINORS and h.len[r] >= 4 and ctx.ok(f"2{r}"):
+        return f"2{r}", f"4+ {SYM[r]} support."
+    if h.len[x] >= 6:
+        if j >= 17 and ctx.ok(f"3{x}"):
+            return f"3{x}", f"6+ {SYM[x]}, extra values."
+        if ctx.ok(f"2{x}"):
+            return f"2{x}", f"Rebidding {SYM[x]}."
+    for z in sorted(SUITS, key=lambda s: (h.len[s], SUITS.index(s)), reverse=True):
+        if (z not in (x, y, r) and h.len[z] >= 4 and SUITS.index(z) < SUITS.index(x)
+                and ctx.ok(f"2{z}")):
+            return f"2{z}", f"4+ {SYM[z]}."
+    if ctx.ok(f"2{x}"):
+        return f"2{x}", f"Rebidding {SYM[x]}."
     return None
 
 

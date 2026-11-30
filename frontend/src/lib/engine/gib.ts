@@ -3526,6 +3526,8 @@ function weOpenedContested(ctx: Ctx): Decision | null {
   if (support) return support;
   const forced = openerOverForcingResponse(ctx);
   if (forced) return forced;
+  const oneLevel = openerOverOneLevelResponse(ctx) ?? responderAfterForcedRebid(ctx);
+  if (oneLevel) return oneLevel;
   const natural2nt = answerNatural2nt(ctx);
   if (natural2nt) return natural2nt;
 
@@ -3923,6 +3925,91 @@ function openerOverForcingResponse(ctx: Ctx): Decision | null {
   }
   const call = ctx.cheapest(x, 2);
   if (call && levelOf(call) <= 3) return [call, `Rebidding ${SYM[x]}.`];
+  return null;
+}
+
+/** Opener after 1x (y) 1r (P) or 1x (X) 1r (P): an unpassed responder's
+ *  one-level new suit is forcing whether or not they came in (the user's
+ *  board, 2026-11-28: 1♣ (1♦) 1♥ (P) P missed the 4-4 spade fit). Opener
+ *  rebids as when they are silent; strength in judgement points. Over their
+ *  bid partner gets another call, so it is left to the other rules. */
+export const ONE_LEVEL_FORCING = true;
+/** ...and while they keep passing, every later call of ours is the one made
+ *  when they are silent (`oneSuit`). Notrump only with their suit stopped,
+ *  never a bid of their suit; else the fallback. */
+export const ONE_LEVEL_RESPONDER = true;
+
+function responderAfterForcedRebid(ctx: Ctx): Decision | null {
+  if (!(ONE_LEVEL_FORCING && ONE_LEVEL_RESPONDER) || !ctx.weOpened) return null;
+  const i = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  if (ctx.calls.length < i + 6 || ctx.seq.length > 6) return null;
+  const [[w0, c0], [, c1], [w2, c2], [, c3]] = ctx.calls.slice(i, i + 4);
+  const x = strainOf(c0), r = strainOf(c2);
+  const us = (w: Seat) => w === ctx.me || w === ctx.pd;
+  if (!us(w0) || w2 === w0 || levelOf(c0) !== 1 || !isSuit(x)
+    || c3 !== 'Pass' || levelOf(c2) !== 1 || !isSuit(r) || r === x
+    || ctx.passedHand(w2)) return null;
+  if (ctx.calls.slice(i + 2).some(([w, c]) => !us(w) && c !== 'Pass')) return null;
+  let y: Suit | null;
+  if (c1 === 'X') y = null;
+  else if (levelOf(c1) === 1 && isSuit(strainOf(c1)) && strainOf(c1) !== x && strainOf(c1) !== r) {
+    y = strainOf(c1) as Suit;
+  } else return null;
+  if (ARTIFICIAL_READ && theirArtificial(ctx, i + 1)) return null;
+  if (y && ctx.seq.some((c) => strainOf(c) === y)) return null;
+  const d = oneSuit(ctx);
+  if (!d || !ctx.ok(d[0])) return null;
+  if (y && strainOf(d[0]) === 'NT' && !ctx.h.stopper(y)) return null;
+  if (y && strainOf(d[0]) === y) return null;
+  return d;
+}
+
+function openerOverOneLevelResponse(ctx: Ctx): Decision | null {
+  if (!ONE_LEVEL_FORCING || !ctx.iAmOpener() || !ctx.weOpened) return null;
+  const i = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  if (ctx.calls.length !== i + 4) return null;
+  const [[w0, c0], [, c1], [w2, c2], [, c3]] = ctx.calls.slice(i);
+  const x = strainOf(c0), r = strainOf(c2);
+  if (w0 !== ctx.me || w2 !== ctx.pd || levelOf(c0) !== 1 || !isSuit(x)
+    || c3 !== 'Pass' || levelOf(c2) !== 1 || !isSuit(r) || r === x
+    || ctx.passedHand(ctx.pd)) return null;
+  let y: Suit | null;
+  if (c1 === 'X') y = null;
+  else if (levelOf(c1) === 1 && isSuit(strainOf(c1)) && strainOf(c1) !== x && strainOf(c1) !== r) {
+    y = strainOf(c1) as Suit;
+  } else return null;
+  if (ARTIFICIAL_READ && theirArtificial(ctx, i + 1)) return null;
+  const h = ctx.h;
+  const j = h.judge;
+  const xs = x as Suit, rs = r as Suit;
+  if (isMajor(rs) && h.len[rs] === 3) return null;   // the fallback's three-card raise
+  if (isMajor(rs) && h.len[rs] >= 4) {
+    if (j >= 18 && ctx.ok(`4${rs}`)) return [`4${rs}`, TO_PLAY];
+    if (j >= 15 && ctx.ok(`3${rs}`)) return [`3${rs}`, `4+ ${SYM[rs]} support, invitational.`];
+    if (ctx.ok(`2${rs}`)) return [`2${rs}`, `4+ ${SYM[rs]} support.`];
+  }
+  for (const z of ['H', 'S'] as Suit[]) {
+    if (z !== xs && z !== y && idx(z) > idx(rs) && h.len[z] >= 4 && j <= 18 && ctx.ok(`1${z}`)) {
+      return [`1${z}`, `4+ ${SYM[z]}.`];
+    }
+  }
+  const stopped = y === null || h.stopper(y);
+  const stop = y ? `, ${SYM[y]} stopper` : '';
+  if (h.balanced && stopped) {
+    if (j <= 14 && ctx.ok('1NT')) return ['1NT', `Minimum, balanced${stop}.`];
+    if (j >= 18 && j <= 19 && ctx.ok('2NT')) return ['2NT', `Balanced, extra values${stop}.`];
+  }
+  if (isMinor(rs) && h.len[rs] >= 4 && ctx.ok(`2${rs}`)) return [`2${rs}`, `4+ ${SYM[rs]} support.`];
+  if (h.len[xs] >= 6) {
+    if (j >= 17 && ctx.ok(`3${xs}`)) return [`3${xs}`, `6+ ${SYM[xs]}, extra values.`];
+    if (ctx.ok(`2${xs}`)) return [`2${xs}`, `Rebidding ${SYM[xs]}.`];
+  }
+  for (const z of sortedBy(SUITS, (s) => [h.len[s], idx(s)], true)) {
+    if (z !== xs && z !== y && z !== rs && h.len[z] >= 4 && idx(z) < idx(xs) && ctx.ok(`2${z}`)) {
+      return [`2${z}`, `4+ ${SYM[z]}.`];
+    }
+  }
+  if (ctx.ok(`2${xs}`)) return [`2${xs}`, `Rebidding ${SYM[xs]}.`];
   return null;
 }
 

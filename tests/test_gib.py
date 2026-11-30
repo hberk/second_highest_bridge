@@ -3060,3 +3060,26 @@ def test_rebid_minor_reads_five_for_the_stop():
         assert call != '5C', call
     finally:
         gib.MINOR_REBID_BAR, gib.MINOR_REBID_READ_FIVE = saved
+
+
+def test_unpassed_responders_one_level_suit_forces_opener_over_their_overcall():
+    # The user's board (2026-11-28): 1♣ (1♦) 1♥ (P) was passed out on
+    # ♠8732 ♥4 ♦AK6 ♣KJ952; the 1♦ overcall does not take away the force.
+    east = '8S 7S 3S 2S 4H AD KD 6D KC JC 9C 5C 2C'
+    west = 'QS 10S 9S 6S AH QH 7H 6H 3H 2H 8D AC 4C'
+    saved = gib.ONE_LEVEL_FORCING
+    try:
+        gib.ONE_LEVEL_FORCING = False
+        assert bid(east, '1C', '1D', '1H', 'Pass', dealer='East')[0] == 'Pass'
+        gib.ONE_LEVEL_FORCING = True
+        assert bid(east, '1C', '1D', '1H', 'Pass', dealer='East') == ('1S', '4+ ♠.')
+        assert bid(west, '1C', '1D', '1H', 'Pass', '1S', 'Pass', dealer='East')[0] == '2S'
+        # Over a takeout double too.
+        assert bid(east, '1C', 'X', '1H', 'Pass', dealer='East')[0] == '1S'
+        # Fourth hand bid over 1♥: partner gets another call, opener may pass.
+        assert bid(east, '1C', '1D', '1H', '2D', dealer='East')[0] != '1S'
+        # A passed responder's new suit is not forcing.
+        assert bid(east, 'Pass', 'Pass', '1C', '1D', '1H', 'Pass', dealer='West')[0] in (
+            'Pass', '1S')
+    finally:
+        gib.ONE_LEVEL_FORCING = saved
