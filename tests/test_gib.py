@@ -3026,3 +3026,37 @@ def test_defense_to_michaels_and_unusual_2nt_follows_bridgebum():
         assert ai._call_shows(calls, 3) == set()
     finally:
         gib.MICHAELS_DEFENSE, gib.UNUSUAL_DEFENSE = saved
+
+
+# ── No game on a known 8-card minor fit outside a game force (GAME_MINOR_8) ───
+
+def test_no_3nt_on_an_eight_card_minor_fit():
+    """1♦ 1♠ 2♥ 3♦: the fit is eight and nothing forces game, so opener
+    passes 3♦ instead of bidding 3NT (fresh deal 2144, seed 7M: +510)."""
+    north = 'KS 2S KH QH 8H 6H AD KD 9D 7D 6D JC 9C'
+    auction = ('1D', 'Pass', '1S', 'Pass', '2H', 'Pass', '3D', 'Pass')
+    call, _ = bid(north, *auction, dealer='North')
+    assert call == 'Pass', call
+    saved = gib.GAME_MINOR_DOWN
+    gib.GAME_MINOR_DOWN = False
+    try:
+        call, _ = bid(north, *auction, dealer='North')
+    finally:
+        gib.GAME_MINOR_DOWN = saved
+    assert call == '3NT', call
+
+
+def test_rebid_minor_reads_five_for_the_stop():
+    """1♣ 1♠ 2♣: opener's rebid shows five or six clubs, so with four the fit
+    is nine and the 8-card stop leaves game alone (MINOR_REBID_READ_FIVE)."""
+    south = 'KS JS 7S 2S JH 7H 6H KD 4D KC QC 7C 4C'
+    saved = (gib.MINOR_REBID_BAR, gib.MINOR_REBID_READ_FIVE)
+    try:
+        gib.MINOR_REBID_BAR = 28
+        call, _ = bid(south, '1C', 'Pass', '1S', 'Pass', '2C', 'Pass', dealer='North')
+        assert call == '5C', call
+        gib.MINOR_REBID_READ_FIVE = False
+        call, _ = bid(south, '1C', 'Pass', '1S', 'Pass', '2C', 'Pass', dealer='North')
+        assert call != '5C', call
+    finally:
+        gib.MINOR_REBID_BAR, gib.MINOR_REBID_READ_FIVE = saved

@@ -518,6 +518,93 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     +4.0, +4.2; 104 of 115 changed auctions better). A doubleton as short
     (`MINOR_SHORT = 2`): +0.27, +0.36, +0.23 with a third of 331 worse.
     `/mnt/project-files/minor-no-stopper/`.
+  - **The minor-suit game bar by fit length** (study, 2026-11-28; the
+    user asked how 5♣/5♦ came to need 32). It was never measured on its own:
+    `GAME` 32 came from the 2026-10-23 sweep, driven by 3NT. In constructive
+    auctions the rules bid 3NT, not 5m, at `GAME` and `_minor_not_notrump`
+    moves some to 5m; in `continuation` the fit bonus (`FIT_BASE` 10) makes
+    the bar 38, 35 and 32 on judgement points plus partner's minimum for a
+    known 8-, 9- and 10-card fit. Double dummy (the 800 solved deals plus
+    360 fresh sides with 24+ JP and a minor fit, `dd_study.txt`,
+    `dd_extra_study.txt`): over 3m, 5m pays on a 9-card fit from about 27
+    combined JP (24 with a side singleton or void), on 10+ from about 26, and
+    on an 8-card fit not up to 33 (5m makes 33% at 30-33 JP). With a side
+    singleton 5m beats 3NT on every fit length; without one 3NT beats 5m on
+    8- and 9-card fits. Switches, all off: `GAME_MINOR_8/9/10` (raise a
+    non-forcing stop in our minor to 5m at the bar), `GAME_MINOR_DOWN` (a 3NT
+    or 5m "To play" below the bar becomes a partscore when not game forced),
+    `GAME_MINOR_NT_FIT` (3NT becomes 5m on a long known fit). Seeds 7M-9M,
+    5,000 deals: every lower bar loses (9-card 24/27/30: -0.53 to -0.28 a
+    board; 10-card 22/25/28: -0.24 to -0.00; 8-card 24/27/30: -0.88 to
+    -0.25), nearly all of it in contested auctions, half the 8-card losses
+    doubled; 3NT to 5m on 8/9/10 known cards -0.89 to +0.09. Uncontested
+    auctions barely move: the rules there already reach 3NT or stop on what
+    partner's bids showed. Kept looking at: a higher bar on an 8-card fit
+    (`GAME_MINOR_8` 38 with `GAME_MINOR_DOWN`, in effect "no 3NT or 5m on a
+    known 8-card minor fit outside a game force"), 10,000 deals: +0.03,
+    +0.11, +0.19 (t +0.7, +2.8, +4.0; 223 better, 86 worse); 35 +0.01,
+    +0.09, +0.18. Its biggest gain, 1♦ (2♣) 2♦ 5♣ now 3♣; its losses, 3NT
+    after our three-level overcall ((2♦) 3♣ (3♦) 3NT). `shown_suit` reads new
+    minor forcing as natural, so the filter skips 1x 1y 1NT 2m.
+    `/mnt/project-files/minor-game-bar/`.
+  - **No game on a known 8-card minor fit outside a game force** (on, the
+    user's call 2026-11-28): `GAME_MINOR_8` 38 with `GAME_MINOR_DOWN`, and
+    `GAME_MINOR_DOWN_OVERCALL = False` keeps a 3NT where our side overcalled
+    (its biggest loss above). A 3NT or 5m "To play" with a known 8-card minor
+    fit, not game forced, becomes a pass of partner's bid of the minor or the
+    cheapest bid of it. Seeds 7M-9M x 10,000: **+0.04, +0.11, +0.20** a board
+    (t +1.2, +2.9, +4.3; 199 better, 67 worse); excluding every overcalled
+    auction +0.00, +0.11, +0.08.
+  - **The minor games the robots miss** (the user, 2026-11-28): of 101 fresh
+    sides with 28+ JP, a 9+ card minor fit and a side singleton or void, bid
+    from both dealer seats, 5m makes on 142 of 202 auctions and the robots bid
+    it on 18 (`/mnt/project-files/minor-game-bar/missed_games.py`). The most
+    common stop is 1m 1♠ 2m: responder judged on the 3NT bar with no credit
+    for the fit (♠KJ72 ♥J76 ♦K4 ♣KQ74 passed 2♣ opposite ♠Q ♥AQ43 ♦QT9
+    ♣J9862, 5♣ made 12), and opener's accept of 3m became a pass through
+    `MINOR_NO_3NT_PASS` with two singletons (♠Q ♥QJ653 ♦KJT962 ♣A passed
+    1♦ 1♠ 2♦ 3♦, 5♦ made 13). The 8-card stop also read 1m…2m as four cards
+    and cancelled those games. `MINOR_REBID_READ_FIVE` (on) reads it as five:
+    seeds 7M-9M x 10,000 against the stop as shipped, **+0.04, +0.08, +0.18**
+    (t +1.3, +2.4, +4.3; 137 better, 71 worse). Off: `MINOR_REBID_BAR`
+    (responder over 1m 1M 2m with four counts JP + 3 a trump past eight +
+    shortness, 5m at the bar with opener's minimum, 3m with the maximum) at
+    28 +0.00, +0.08, +0.15 and 26 -0.03, +0.01, +0.15, no better than the
+    read alone: 3 points a trump lets a 6-JP responder with five or six
+    diamonds invite or jump to 5m. `MINOR_ACCEPT_BAR` (opener with shortness
+    accepts 3m to 5m on JP + 3 a trump past five + 3 a singleton, 5 a void)
+    at 16 -0.04, +0.02, +0.01 and 18 -0.04, +0.03, +0.00.
+  - **Opener shows the shortness over the 3m invitation** (`MINOR_SHOW_SHORT`,
+    `MINOR_SHOW_MIN` 12, `MINOR_SHOW_ACCEPT` 9; the user's OK 2026-11-28,
+    off): after 1m 1y (two-level rebid) 3m, uncontested and not game forcing,
+    opener with a side singleton or void bids three of it below 3NT ("Short
+    ♥: a singleton or void, game try."); responder counts judgement points
+    less its honours there plus 3 a trump past three, 5m at the accept, else
+    4m. Both user hands reach 5m (1♣ 1♠ 2♣ 3♣ 3♠ 5♣, 1♦ 1♠ 2♦ 3♦ 3♠ 5♦).
+    First run -0.27 to -0.36: responder read natural three-level answers
+    (1♣ 1♥ 2NT 3♣ 3♠, Stayman after 2♣ 2♦ 2NT) as the show; then 2/1 game
+    forces (1♦ 2♣ 2♦ 3♦ 3♠ 4♠ X, -1,300). Closed: +0.01, +0.01, -0.02 (67
+    auctions in 120,000 boards); `MINOR_SHOW_MIN` 14 -0.01, +0.01, +0.02.
+    With responder inviting on the fit count and never jumping
+    (`MINOR_REBID_JUMP = False`, `MINOR_REBID_MIN_JP` 10/12): -0.01, +0.02,
+    -0.02 and -0.00, +0.02, -0.01. The target hands (28+ JP, a 9+ minor fit,
+    a side singleton, no major fit) are 0.5% of deals, so even the whole gap
+    is worth well under a point a board.
+  - **Four of the minor as an invitation** (`MINOR_INVITE_9/10`,
+    `MINOR_INVITE_EXTRA`, `MINOR_INVITE_CONTESTED`; the user's idea,
+    2026-11-28, off): with a known 9- or 10-card minor fit and judgement points
+    plus partner's minimum at the bar where a rule would stop, bid 4m
+    "Invitational to five."; partner bids 5m with MINOR_INVITE_EXTRA points
+    over the minimum its own bids showed, else passes. Measured and left off.
+    In contested auctions (2 seeds x 10,000) every version lost 0.12 to 0.47 a
+    board: partner cannot tell the invitation from the robots' competitive 4m,
+    and accepting those was most of the loss (4♦ to 5♦, 199 auctions,
+    -11,520). Uncontested only, partner reading 4m as the invitation only
+    when they never bid (3 x 10,000, against the 8-card stop on): 9-card 24 /
+    10-card 22 +0.01, -0.00, -0.00 (21 better, 56 worse); 27 / 25 -0.01,
+    -0.00, -0.00 (5 to 11 auctions a seed). Uncontested, the rules have
+    already reached 3NT or stopped on a known minimum; a declined 4m is a
+    trick higher than 3m.
   - **Five logic bugs from the Fable review** (finding 7, 2026-11-12), each
     behind its own switch: a 2♥/2♠ after our Stayman or transfer is the
     natural overcall it was alerted as, Cappelletti only directly over 1NT
