@@ -39,6 +39,16 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   read the Michaels cuebid as natural, so P 1♠ (2♠) X was alerted "Negative: 4+
   ♥" -- the suit the cuebid showed -- and a good hand with no fit passed or bid
   3NT on a stopper in our own suit. Measured in ROBOT_PROGRESS (11-28).
+  Opener answers the cuebids (`_unusual_cue_reply`); the two-level forcing rule
+  (`_opener_over_forcing_response`) stands aside over their two-suiter, since it
+  read 1♥ (2♥) 2♠ as spades and bid 4♠ doubled (the 2026-11-30 combined check).
+- **Responder's one-level new suit is forcing over their overcall or double**
+  (`ONE_LEVEL_FORCING`, `ONE_LEVEL_RESPONDER`, from 2026-11-30): 1x (y) 1r (P)
+  or 1x (X) 1r (P) with an unpassed responder, opener must bid (a raise on four,
+  a one-level major, notrump with their suit stopped, a minor raise, a six-card
+  rebid, a lower new suit, else its own suit). If fourth hand bids over 1r it is
+  not forcing. While they pass, our later calls are the uncontested ones. The
+  user's board: 1♣ (1♦) 1♥ (P) P on ♠8732 ♥4 ♦AK6 ♣KJ952 missed the 4-4 spades.
 - **Measured against the previous system and adopted anyway, by choice.** Over
   400 deals x 4 dealers, head to head: **-6.6 per board, t = -2.99**. Self-play
   declaring-side +33.3 against +65.5; contracts made 45% against 67%; 32%

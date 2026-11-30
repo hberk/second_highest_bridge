@@ -8,6 +8,57 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.10-alpha (unreleased)
+
+The approved bidding changes from the Nov 24-28 boards, anonymous board
+sharing, visitor counts, and bidding training's tricks table by declarer.
+
+**The site**
+- Finished solo, challenge and training boards are shared anonymously (cards,
+  calls, play and scores; no name, id or alert text) to a Cloudflare D1
+  database, to learn from everyone's play. On by default, with a one-time
+  line on the home screen and a Settings switch to turn it off. A daily
+  public report of the shared boards is linked from Settings and How to play
+  ([docs/SHARED_BOARDS.md](docs/SHARED_BOARDS.md)).
+- Visitor counts with Workers Analytics Engine: page loads, tables created
+  and table connections, with no cookies and no address.
+- One build: the solo-only site and the beta mode are gone; `npm run build`
+  is the site with Play with friends. A test (MP10) checks that solo,
+  challenge and training make no network calls during play.
+- Bidding training on a wide screen shows the whole auction and the bidding
+  box down the right.
+- Bidding training's tricks table has East and West rows too, says that par
+  is bold, and names par's declarer when only one partner makes it in
+  notrump ("par 2NT by North").
+
+**The robots' bidding** (every figure in
+[docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md))
+- A pass over partner's call stands: a hand that passed freely doesn't come
+  back in a round later with a new suit or notrump answering a call that no
+  longer stands (`STOOD_PASS`), and an advancer who passed freely doesn't
+  answer partner's stale takeout double (`PASSED_ADVANCER_STANDS`).
+- Defense to their Michaels and Unusual 2NT from bridgebum: double shows
+  values (10+ judgement points) with penalty interest in their suits; opener
+  reads responder's cuebid (1♥ (2♥) 2♠) as a heart raise, never spades.
+- Penalty doubles of their game from 16 judgement points (part scores keep
+  their bar).
+- Responder's one-level new suit is forcing over their overcall or double,
+  and later calls follow the uncontested system while they pass.
+- Opener bids game over partner's pre-emptive raise in competition on 16+
+  judgement points; opener reopens 1x (P) P (1y) with a takeout double, and
+  the passed responder answers it; opener rebids over a one-level overcall
+  after partner's response.
+- Over a fourth-seat two-bid, 3M invites (it isn't a pre-emptive raise).
+- The invitational minor raise after opener's new suit promises four; opener
+  bids five of the minor on shortness and 21+ points.
+- No game on a known 8-card minor fit outside a game force; the 8-card stop
+  reads opener's 1m...2m rebid as five.
+- 1♠ 1NT 2♥ with four hearts: responder raises to 3♥ from 10 judgement
+  points, bids 4♥ with game values, or passes, never 2NT.
+- All of these together, against all off on 3 x 1,000 fresh deals: +1.89,
+  +1.05 and +1.52 a board. Card play is unchanged; mistakes added up per side
+  are in [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
+
 ## v0.1.9-alpha (unreleased)
 
 The approved bidding changes from the Nov 22 boards and an always-on
