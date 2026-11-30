@@ -42,6 +42,18 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   Opener answers the cuebids (`_unusual_cue_reply`); the two-level forcing rule
   (`_opener_over_forcing_response`) stands aside over their two-suiter, since it
   read 1♥ (2♥) 2♠ as spades and bid 4♠ doubled (the 2026-11-30 combined check).
+  After the **lower** cuebid over Michaels of our minor (1♣ (2♣) 2♥: 5+ ♦),
+  opener raises the fourth minor with three, forcing; responder with four of
+  our minor bids four of it, the **double fit**, and opener bids five of the
+  longer fit on 14+ judgement points, else passes 4♣ with five clubs or
+  corrects to 4♦ (`DOUBLE_FIT_CUE`, `DOUBLE_FIT_GAME_JUDGE`; the user's design
+  from the PR #77 review, 2026-11-30: double fits bid game more readily).
+  Before, opener's 3NT became 3♦ "To play" (`_fit_over_notrump`) and responder
+  raised it to 4♦ with the 9-card club fit unseen. After the **limit** cuebid
+  and their bid below three of our suit, opener passes a minimum and competes
+  from 12 judgement points (`CUE_RAISE_MIN_PASS`, `CUE_RAISE_COMPETE`);
+  responder then doubles with four of their suit, else competes at the three
+  level. Measured in ROBOT_PROGRESS (11-30).
 - **Responder's one-level new suit is forcing over their overcall or double**
   (`ONE_LEVEL_FORCING`, `ONE_LEVEL_RESPONDER`, from 2026-11-30): 1x (y) 1r (P)
   or 1x (X) 1r (P) with an unpassed responder, opener must bid (a raise on four,
