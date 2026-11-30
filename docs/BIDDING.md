@@ -489,6 +489,20 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     3NT became 3♣, passed with seven hearts, -880). With them: +0.09, +0.29,
     +0.28 a board (t +1.0, +3.9, +4.1), 29, 16, 10 auctions worse instead of
     43, 21, 19. `/mnt/project-files/fit-over-nt-fix/`.
+  - **The invitational minor raise promises four, and opener counts the
+    shortness** (`MINOR_RAISE_FOUR`, `MINOR_RAISE_GAME` 21, the same deal
+    again, 2026-11-28: 1♦ 1♥ 1♠ 3♦ now passed, 5♦ +420). Responder's 3m over
+    1m 1y 1z/2z needs 4+ trumps ("4+ ♦, invitational."; with three, 2NT or
+    preference) and is read as four, so a five-card opener knows of nine.
+    Opener with a singleton or void outside partner's suit counts judgement
+    points + 3 per trump past eight + 3 for a singleton / 5 for a void, and
+    bids 5m on 21+, else passes; 3NT stays the accept with no shortness.
+    Shortness counts only opposite four trumps: in a 5-3 fit the short hand
+    is the long trump hand (the user). Seeds 7M-9M x 10,000: the raise alone
+    +0.03, -0.01, +0.00 (62 better, 46 worse); with the 5m rule +0.03, +0.00,
+    +0.00 (5m on one deal in 30,000, +450; at 18 also a -180). Bidding 5m
+    instead of every MINOR_NO_3NT pass lost (-0.04, +0.02, -0.03; 28 better,
+    56 worse). `/mnt/project-files/minor-game-accept/REPORT.md`.
   - **No 3NT on a minor fit with a short suit** (`MINOR_NO_3NT`,
     `_minor_not_notrump`, the user's deal 2026-11-12: 1♦ 1♥ 1♠ 3♦ 3NT on
     ♠KQJ9 ♥A94 ♦AQT85 ♣4 opposite ♠T ♥KQJ5 ♦KJ42 ♣Q972, -100). Where a rule

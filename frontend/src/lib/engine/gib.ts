@@ -1134,7 +1134,9 @@ function responderRebid(ctx: Ctx, x: Suit): Decision | null {
     }
     if (hcp + hi >= GAME) {
       if (isMajor(z) && h.len[z] >= 4 && ctx.ok(`3${z}`)) return [`3${z}`, 'Invitational.'];
-      if (h.len[x] >= 3 && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
+      if (MINOR_RAISE_FOUR && isMinor(x) && levelOf(seq[0]) === 1) {
+        if (h.len[x] >= 4 && ctx.ok(`3${x}`)) return [`3${x}`, `4+ ${SYM[x]}, invitational.`];
+      } else if (h.len[x] >= 3 && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
       if (preferOver2nt(ctx, x, y, z)) return [`2${x}`, `Preference to ${SYM[x]}.`];
       if (ctx.ok('2NT')) return ['2NT', 'Invitational.'];
     }
@@ -1278,6 +1280,37 @@ function afterForcingRebid(ctx: Ctx, x: Suit, y: string | null, z: Suit): Decisi
   return continuation(ctx);
 }
 
+/** Responder's invitational raise of opener's minor after opener's new suit
+ *  (1m 1y 1z/2z 3m) promises four, and is read as four (the user's rule,
+ *  2026-11-28). With three, responder bids 2NT or gives preference. */
+export const MINOR_RAISE_FOUR = true;
+/** Opener over that raise, with a singleton or void outside partner's suit:
+ *  judgement points + MINOR_TRUMP_POINTS per trump past eight + SHORT_POINTS;
+ *  five of the minor on MINOR_RAISE_GAME+, else pass. null: the old rule. */
+export const MINOR_RAISE_GAME: number | null = 21;
+export const MINOR_TRUMP_POINTS = 3;
+
+function minorRaiseFour(seq: string[], i: number): boolean {
+  if (!MINOR_RAISE_FOUR || i !== 3 || seq.length < 4) return false;
+  const x = strainOf(seq[0]);
+  const y = strainOf(seq[1]);
+  const z = strainOf(seq[2]);
+  return isMinor(x) && levelOf(seq[0]) === 1 && seq[3] === `3${x}`
+    && levelOf(seq[1]) === 1 && isSuit(y) && isSuit(z) && z !== x && z !== y
+    && (levelOf(seq[2]) === 1 || (levelOf(seq[2]) === 2 && idx(z as Suit) < idx(x as Suit)));
+}
+
+function minorRaiseGame(ctx: Ctx, x: Suit, y: string | null): Decision | null {
+  if (MINOR_RAISE_GAME === null || !minorRaiseFour(ctx.seq, 3) || ctx.theirs.length) return null;
+  const h = ctx.h;
+  const short = SUITS.filter((s) => s !== x && s !== y && h.len[s] <= 1);
+  if (!short.length) return null;
+  const pts = h.judge + MINOR_TRUMP_POINTS * Math.max(0, h.len[x] + 4 - 8)
+    + Math.max(...short.map((s) => SHORT_POINTS[h.len[s]] ?? 0));
+  if (pts >= MINOR_RAISE_GAME && ctx.ok(`5${x}`)) return [`5${x}`, TO_PLAY];
+  return ['Pass', 'Declining the invitation.'];
+}
+
 function openerThird(ctx: Ctx, x: Suit): Decision | null {
   const seq = ctx.seq;
   const h = ctx.h;
@@ -1323,6 +1356,8 @@ function openerThird(ctx: Ctx, x: Suit): Decision | null {
   if (levelOf(last) === 3 && isSuit(strainOf(last)) && last !== o
     && !(GF_NO_PASS && forcedToGame(ctx))) {
     const s = strainOf(last) as Suit;
+    const five = minorRaiseGame(ctx, x, y);
+    if (five) return five;
     if (hcp >= 14 || (hcp >= 13 && levelOf(o) === 2)) {
       if (isMajor(s)) return [`4${s}`, TO_PLAY];
       return ['3NT', TO_PLAY];
@@ -2668,7 +2703,7 @@ function partnerLength(ctx: Ctx, s: Suit): number {
       continue;
     }
     if (n) n += 1;                       // partner bid it again
-    else if (mineFirst !== null) n = 3;  // a raise of my suit
+    else if (mineFirst !== null) n = minorRaiseFour(ctx.seq, i) ? 4 : 3;  // a raise of my suit
     else if (i === 0) {
       const lvl = levelOf(call);
       if (ctx.weOpened) n = lvl === 1 ? (isMajor(s) ? 5 : 3) : lvl === 2 ? 6 : 7;

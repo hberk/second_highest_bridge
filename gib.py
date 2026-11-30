@@ -1304,7 +1304,10 @@ def responder_rebid(ctx: Ctx, x: str) -> tuple | None:
         if hcp + hi >= GAME:
             if z in MAJORS and h.len[z] >= 4 and ctx.ok(f"3{z}"):
                 return f"3{z}", "Invitational."
-            if h.len[x] >= 3 and ctx.ok(f"3{x}"):
+            if MINOR_RAISE_FOUR and x in MINORS and level_of(seq[0]) == 1:
+                if h.len[x] >= 4 and ctx.ok(f"3{x}"):
+                    return f"3{x}", f"4+ {SYM[x]}, invitational."
+            elif h.len[x] >= 3 and ctx.ok(f"3{x}"):
                 return f"3{x}", "Invitational."
             if _prefer_over_2nt(ctx, x, y, z):
                 return f"2{x}", f"Preference to {SYM[x]}."
@@ -1478,6 +1481,53 @@ def _after_forcing_rebid(ctx: Ctx, x: str, y: str, z: str) -> tuple:
     return continuation(ctx)
 
 
+#: Responder's invitational raise of opener's minor after opener's new suit
+#: (1m 1y 1z/2z 3m) promises four, and is read as four: a 1♦ opener may hold
+#: four and a 1♣ opener three, so a three-card raise can be a 7-card fit (the
+#: user's rule, 2026-11-28: 1♦ 1♥ 1♠ 3♦, "the 3♦ raise should promise 4").
+#: With three, responder bids 2NT or gives preference. Fresh deals, head to
+#: head (3 x 10,000): +0.03/-0.01/+0.00 a board, 62 auctions better, 46 worse.
+MINOR_RAISE_FOUR = True
+#: Opener over that raise, holding a singleton or void outside partner's suit:
+#: 3NT is out (MINOR_NO_3NT), so opener judges five of the minor on
+#: judgement points + MINOR_TRUMP_POINTS per trump past eight + SHORT_POINTS
+#: (singleton 3, void 5), and bids it on MINOR_RAISE_GAME+, else passes.
+#: The user's board: ♠KQJ9 ♥A94 ♦AQT85 ♣4 is 15 + 3 + 3 = 21, 5♦ +420.
+#: Shortness counts only here, opposite four trumps (4-4, 5-4): in a 5-3 fit
+#: the short hand is the long trump hand (the user, 2026-11-28). None: the
+#: old rule (accept on 14, then MINOR_NO_3NT passes). On with the raise above:
+#: +0.03/+0.00/+0.00; 5m bid on one deal in 30,000 (+450), at 18 also a -180.
+MINOR_RAISE_GAME: int | None = 21
+MINOR_TRUMP_POINTS = 3
+
+
+def _minor_raise_four(seq: list[str], i: int) -> bool:
+    """Is our call i the four-card invitational raise 1m 1y z 3m?"""
+    if not MINOR_RAISE_FOUR or i != 3 or len(seq) < 4:
+        return False
+    x = strain_of(seq[0])
+    y, z = strain_of(seq[1]), strain_of(seq[2])
+    return (x in MINORS and level_of(seq[0]) == 1 and seq[3] == f"3{x}"
+            and level_of(seq[1]) == 1 and y in SUITS and z in SUITS and z not in (x, y)
+            and (level_of(seq[2]) == 1 or (level_of(seq[2]) == 2
+                                           and SUITS.index(z) < SUITS.index(x))))
+
+
+def _minor_raise_game(ctx: Ctx, x: str, y: str | None) -> tuple | None:
+    """Opener over 1m 1y z 3m with shortness: five of the minor, or pass."""
+    if MINOR_RAISE_GAME is None or not _minor_raise_four(ctx.seq, 3) or ctx.theirs:
+        return None
+    h = ctx.h
+    short = [s for s in SUITS if s not in (x, y) and h.len[s] <= 1]
+    if not short:
+        return None
+    pts = (h.judge + MINOR_TRUMP_POINTS * max(0, h.len[x] + 4 - 8)
+           + max(SHORT_POINTS.get(h.len[s], 0) for s in short))
+    if pts >= MINOR_RAISE_GAME and ctx.ok(f"5{x}"):
+        return f"5{x}", TO_PLAY
+    return 'Pass', "Declining the invitation."
+
+
 def opener_third(ctx: Ctx, x: str) -> tuple | None:
     seq = ctx.seq
     h = ctx.h
@@ -1522,6 +1572,9 @@ def opener_third(ctx: Ctx, x: str) -> tuple | None:
         # Responder's three-level suit here is invitational: game needs a
         # little more than a minimum.
         s = strain_of(last)
+        five = _minor_raise_game(ctx, x, y)
+        if five:
+            return five
         if hcp >= 14 or (hcp >= 13 and level_of(o) == 2):
             if s in MAJORS:
                 return f"4{s}", TO_PLAY
@@ -2967,7 +3020,7 @@ def _partner_length(ctx: Ctx, s: str) -> int:
         if n:
             n += 1                       # partner bid it again
         elif mine_first is not None:
-            n = 3                        # a raise of my suit
+            n = 4 if _minor_raise_four(ctx.seq, i) else 3   # a raise of my suit
         elif i == 0:
             lvl = level_of(call)
             if ctx.we_opened:
