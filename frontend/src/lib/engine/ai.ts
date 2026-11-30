@@ -9,7 +9,7 @@ import {
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
-import { advanceRaiseGuard, ARTIFICIAL_READ, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
+import { advanceRaiseGuard, ARTIFICIAL_READ, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
 // meanings.ts imports this module; its functions are only called, never at load.
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
@@ -1318,9 +1318,17 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
   // situations GIB's notes leave to judgment.
   if (settingsAi.useGib) {
     const decision = gibBid(player, hand, auction);
-    if (decision) return decision;
+    if (decision) {
+      if (OPENER_OVERCALL_REBID && decision[0] === 'Pass') {
+        return overcallRebidRules(player, hand, auction, legal, decision) ?? decision;
+      }
+      return decision;
+    }
   }
   let decision = previousSystem(player, hand, auction, legal);
+  decision = preemptRaiseGame(player, hand, auction, legal, decision)
+    ?? reopeningRules(player, hand, auction, legal, decision)
+    ?? overcallRebidRules(player, hand, auction, legal, decision) ?? decision;
   if (ARTIFICIAL_READ) {
     const placed = notPartnersArtificial(player, auction, legal);
     if (placed && (decision[0] === 'Pass' || decision[0] === placed[0])) decision = placed;
@@ -1332,6 +1340,177 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
     return ['Pass', "Partner's game stands."];
   }
   return decision;
+}
+
+/** Opener's game over partner's pre-emptive jump raise in competition,
+ *  1x (1y/2y) 3x (P) ?, on PREEMPT_RAISE_GAME_JUDGE+ judgement points. See ai.py. */
+export const PREEMPT_RAISE_GAME_JUDGE: number | null = 16;
+
+function seatView(player: Seat, auction: AuctionState): [boolean, string][] {
+  const out: [boolean, string][] = [];
+  let started = false;
+  for (const [w, c] of auction.calls) {
+    if (!started && c === 'Pass') continue;
+    started = true;
+    out.push([w === player || w === PARTNERS[player], c]);
+  }
+  return out;
+}
+
+function preemptRaiseGame(player: Seat, hand: Card[], auction: AuctionState,
+                          legal: string[], base: Decision): Decision | null {
+  if (PREEMPT_RAISE_GAME_JUDGE === null) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  if (!(v.length === 4 && v[0][0] && !v[1][0] && calls[3] === 'Pass')) return null;
+  const opening = parseBid(calls[0]), over = parseBid(calls[1]);
+  if (!(opening && over && opening[0] === 1 && (SUITS as readonly string[]).includes(opening[1])
+        && (SUITS as readonly string[]).includes(over[1]) && calls[2] === `3${opening[1]}`)) return null;
+  const x = opening[1] as Suit, y = over[1] as Suit;
+  const h = new Hand(hand);
+  if (x === 'H' || x === 'S') {
+    const game = `4${x}`;
+    if (base[0] === game || (base[0] === 'Pass' && h.judge >= PREEMPT_RAISE_GAME_JUDGE
+                             && legal.includes(game))) return [game, nameTheSuit(game, 'To play.')];
+  } else if (base[0] === 'Pass' && h.judge >= PREEMPT_RAISE_GAME_JUDGE && h.stopper(y)
+             && !h.short().length && legal.includes('3NT')) {
+    return ['3NT', 'To play.'];
+  }
+  return null;
+}
+
+/** Opener reopens 1x (P) P (1y/2y) ?: takeout double short in theirs, or a
+ *  second five-card suit; the passed responder always answers it, raising
+ *  opener's suit first. See ai.py. */
+export const REOPENING_DOUBLE = true;
+export const REOPENING_X_HCP = 14;
+
+function reopeningRules(player: Seat, hand: Card[], auction: AuctionState,
+                        legal: string[], base: Decision): Decision | null {
+  if (!REOPENING_DOUBLE) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  const h = new Hand(hand);
+  const isSuit = (s: string) => (SUITS as readonly string[]).includes(s);
+
+  // Partner's answer: 1x (P) P (1y/2y) X (P) ?, I am the passed responder.
+  const p0 = calls.length ? parseBid(calls[0]) : null;
+  const p3 = calls.length > 3 ? parseBid(calls[3]) : null;
+  if (v.length === 6 && v[0][0] && calls[1] === 'Pass' && calls[2] === 'Pass'
+      && calls[4] === 'X' && calls[5] === 'Pass' && p0 && p3 && p0[0] === 1 && p3[0] <= 2
+      && auction.calls[auction.calls.length - 4][0] === player) {
+    const x = p0[1], y = p3[1];
+    if (!isSuit(x) || !isSuit(y)) return null;
+    const raiseAlert = `3+ ${SUIT_SYM[x]} support, answering the double.`;
+    const b = parseBid(base[0]);
+    if (b && b[1] === x) return [base[0], raiseAlert];
+    if (base[0] !== 'Pass') return null;
+    if (h.len[x as Suit] >= (x === 'H' || x === 'S' ? 3 : 4)) {
+      const call = cheapest(x, 1, legal);
+      if (call) return [call, raiseAlert];
+    }
+    const own = SUITS.filter((s) => s !== x && s !== y);
+    const n = Math.max(...own.map((s) => h.len[s]));
+    const tied = own.filter((s) => h.len[s] === n);
+    const best = n <= 4 ? tied[0] : tied[tied.length - 1];
+    const cheap = cheapest(best, 1, legal);
+    if (!cheap) return null;
+    let call = cheap;
+    if (points(evalHandSh(hand).groups) >= ADVANCE_JUMP_POINTS) {
+      call = cheapest(best, parseBid(cheap)![0] + 1, legal) ?? cheap;
+    }
+    if (call !== cheap) return [call, `${ADVANCE_JUMP_POINTS}+ points, longest suit, ${SUIT_SYM[best]}. Answering the double.`];
+    return [call, `Longest suit other than theirs, ${SUIT_SYM[best]}. Answering the double.`];
+  }
+
+  if (base[0] !== 'Pass') return null;
+
+  // Opener: 1x (P) P (1y/2y) ?
+  if (v.length === 4 && v[0][0] && calls[1] === 'Pass' && calls[2] === 'Pass'
+      && p0 && p3 && p0[0] === 1 && p3[0] <= 2) {
+    const x = p0[1], y = p3[1];
+    if (!isSuit(x) || !isSuit(y)) return null;
+    if (h.len[y as Suit] <= 1 && h.hcp >= REOPENING_X_HCP && legal.includes('X')) {
+      return ['X', `Reopening: short in ${SUIT_SYM[y]}, ${REOPENING_X_HCP}+ HCP.`];
+    }
+    if (h.len[x as Suit] >= 5) {
+      const fives = SUITS.filter((s) => s !== x && s !== y && h.len[s] >= 5).reverse();
+      for (const s of fives) {
+        const call = cheapest(s, 1, legal);
+        if (!call || parseBid(call)![0] > 2) continue;
+        const reverse = parseBid(call)![0] === 2 && rankOf(`1${s}`) > rankOf(`1${x}`);
+        const need = reverse ? 16 : 14;
+        if (h.hcp >= need) return [call, `5+ ${SUIT_SYM[x]}, 5+ ${SUIT_SYM[s]}, ${need}+ HCP.`];
+      }
+    }
+  }
+  return null;
+}
+
+/** Opener's rebid over a one-level overcall, 1x (P) 1y (1z) ?, and responder's
+ *  next call. See ai.py. */
+export const OPENER_OVERCALL_REBID = true;
+
+function overcallRebidRules(player: Seat, hand: Card[], auction: AuctionState,
+                            legal: string[], base: Decision): Decision | null {
+  if (!OPENER_OVERCALL_REBID) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  if (v.length < 4 || !v[0][0] || calls[1] !== 'Pass') return null;
+  const bids = calls.slice(0, 4).map((c) => parseBid(c));
+  const isSuit = (s: string) => (SUITS as readonly string[]).includes(s);
+  for (const i of [0, 2, 3]) {
+    const b = bids[i];
+    if (!b || b[0] !== 1 || !isSuit(b[1])) return null;
+  }
+  const x = bids[0]![1] as Suit, y = bids[2]![1] as Suit, z = bids[3]![1] as Suit;
+  const h = new Hand(hand);
+
+  // Responder after opener's rebid: 1x (P) 1y (1z) R (P/X) ?
+  if (v.length === 6 && auction.calls[auction.calls.length - 4][0] === player
+      && (calls[5] === 'Pass' || calls[5] === 'X') && base[0] === 'Pass') {
+    const r = parseBid(calls[4]);
+    if (!r) return null;
+    if (r[1] === 'NT' && h.len[y] >= 6) {
+      const call = cheapest(y, 1, legal);
+      if (call) return [call, `6+ ${SUIT_SYM[y]}. Rebidding my own suit.`];
+    }
+    if (r[1] === 'NT' && r[0] === 1 && h.len[y] >= 5) {
+      const fours = SUITS.filter((s) => s !== y && s !== z && h.len[s] >= 4
+                                 && SUITS.indexOf(s) < SUITS.indexOf(y))
+        .sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(b) - SUITS.indexOf(a)));
+      for (const s of fours) {
+        const call = cheapest(s, 2, legal);
+        if (call && parseBid(call)![0] === 2) return [call, `5+ ${SUIT_SYM[y]}, 4+ ${SUIT_SYM[s]}.`];
+      }
+    }
+    if (isSuit(r[1]) && r[1] !== x && r[1] !== y && r[1] !== z && h.len[x] > h.len[r[1] as Suit]) {
+      const call = cheapest(x, 1, legal);
+      if (call && parseBid(call)![0] <= 3) return [call, `Preference for ${SUIT_SYM[x]}.`];
+    }
+    return null;
+  }
+
+  // Opener: 1x (P) 1y (1z) ?
+  if (v.length !== 4 || base[0] !== 'Pass') return null;
+  if (h.balanced && h.stopper(z)) {
+    if (h.hcp >= 12 && h.hcp <= 14 && legal.includes('1NT')) {
+      return ['1NT', '12-14 HCP, balanced, a stopper in their suit.'];
+    }
+    return null;
+  }
+  if (h.balanced || h.hcp < 16) return null;
+  if (h.len[x] >= 6 && legal.includes(`3${x}`)) return [`3${x}`, `6+ ${SUIT_SYM[x]}, 16+ HCP.`];
+  const news = SUITS.filter((s) => s !== x && s !== y && s !== z && h.len[s] >= 4)
+    .sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+  for (const s of news) {
+    const call = cheapest(s, 2, legal);
+    if (!call || parseBid(call)![0] !== 2) continue;
+    if (SUITS.indexOf(s) > SUITS.indexOf(x)
+        && !(h.hcp >= 18 || (h.hcp >= 16 && h.len[x] >= 5 && h.len[s] >= 5))) continue;
+    return [call, `4+ ${SUIT_SYM[s]}, 16+ HCP.`];
+  }
+  return null;
 }
 
 /** Partner's artificial bid is the highest: passing would play it. Bid the

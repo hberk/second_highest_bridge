@@ -1830,8 +1830,13 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
     if USE_GIB:
         decision = gib.gib_bid(player, hand, auction)
         if decision:
+            if OPENER_OVERCALL_REBID and decision[0] == 'Pass':
+                return _overcall_rebid_rules(player, hand, auction, legal, decision) or decision
             return decision
     decision = _previous_system(player, hand, auction, legal)
+    decision = (_preempt_raise_game(player, hand, auction, legal, decision)
+                or _reopening_rules(player, hand, auction, legal, decision)
+                or _overcall_rebid_rules(player, hand, auction, legal, decision) or decision)
     if gib.ARTIFICIAL_READ:
         placed = _not_partners_artificial(player, auction, legal)
         if placed and decision[0] in ('Pass', placed[0]):
@@ -1842,6 +1847,204 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
             and hb[0] >= _game_level(hb[1]) and bid[0] > hb[0]):
         return 'Pass', "Partner's game stands."
     return decision
+
+
+#: Opener's game over partner's pre-emptive jump raise in competition,
+#: 1x (1y/2y) 3x (P) ?, where GIB hands off and the fallback passed a 19-count
+#: as "No extra values." (the 2026-11-24 handoff survey, the user's pick):
+#: 4M, or 3NT over a minor with their suit stopped and no shortness, on
+#: PREEMPT_RAISE_GAME_JUDGE+ judgement points. The fallback's own 4M there
+#: gets the same alert, so 4M says one thing in this auction. Six sets of
+#: 3,000 fresh deals: +0.11 a board, ahead on five (judge 18: +0.03).
+PREEMPT_RAISE_GAME_JUDGE: int | None = 16
+
+
+def _seat_view(player: str, auction: AuctionState) -> list:
+    """(ours, call) from the first bid on."""
+    out, started = [], False
+    for w, c in auction.calls:
+        if not started and c == 'Pass':
+            continue
+        started = True
+        out.append((w in (player, PARTNERS[player]), c))
+    return out
+
+
+def _preempt_raise_game(player: str, hand: list[Card], auction: AuctionState,
+                        legal: list[str], base: tuple) -> tuple | None:
+    if PREEMPT_RAISE_GAME_JUDGE is None:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if not (len(v) == 4 and v[0][0] and not v[1][0] and calls[3] == 'Pass'):
+        return None
+    opening, over = parse_bid(calls[0]), parse_bid(calls[1])
+    if not (opening and over and opening[0] == 1 and opening[1] in SUITS
+            and over[1] in SUITS and calls[2] == f"3{opening[1]}"):
+        return None
+    x, y = opening[1], over[1]
+    h = gib.Hand(hand)
+    if x in gib.MAJORS:
+        game = f"4{x}"
+        if base[0] == game or (base[0] == 'Pass' and h.judge >= PREEMPT_RAISE_GAME_JUDGE
+                               and game in legal):
+            return game, gib._name_the_suit(game, gib.TO_PLAY)
+    elif (base[0] == 'Pass' and h.judge >= PREEMPT_RAISE_GAME_JUDGE and h.stopper(y)
+          and not h.short() and '3NT' in legal):
+        return '3NT', gib.TO_PLAY
+    return None
+
+
+#: Opener reopens 1x (P) P (1y/2y) ?, where GIB hands off and the fallback
+#: always passed (the 2026-11-24 handoff survey, the user's pick): a takeout
+#: double on a singleton or void in their suit and REOPENING_X_HCP+, or a
+#: second five-card suit with five of mine (14+, a reverse 16+). The passed
+#: responder always answers the double, never leaving it in: it raises
+#: opener's suit with 3+ (a major) or 4+ (a minor), else bids its longest
+#: suit, four-card suits up the line (the user's rules). As first built,
+#: partner's fallback left the double in on weak hands and it lost -0.04 a
+#: board; answered this way, six sets of 3,000 fresh deals: +0.05.
+REOPENING_DOUBLE = True
+REOPENING_X_HCP = 14
+
+
+def _reopening_rules(player: str, hand: list[Card], auction: AuctionState,
+                     legal: list[str], base: tuple) -> tuple | None:
+    if not REOPENING_DOUBLE:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    h = gib.Hand(hand)
+    sym = SUIT_SYM
+
+    # Partner's answer: 1x (P) P (1y/2y) X (P) ?, I am the passed responder.
+    if (len(v) == 6 and v[0][0] and calls[1] == 'Pass' and calls[2] == 'Pass'
+            and calls[4] == 'X' and calls[5] == 'Pass' and parse_bid(calls[0])
+            and parse_bid(calls[3]) and parse_bid(calls[0])[0] == 1
+            and parse_bid(calls[3])[0] <= 2 and auction.calls[-4][0] == player):
+        x, y = parse_bid(calls[0])[1], parse_bid(calls[3])[1]
+        if x not in SUITS or y not in SUITS:
+            return None
+        raise_alert = f"3+ {sym[x]} support, answering the double."
+        if parse_bid(base[0]) and parse_bid(base[0])[1] == x:
+            return base[0], raise_alert          # one text for the raise in this auction
+        if base[0] != 'Pass':
+            return None
+        if h.len[x] >= (3 if x in gib.MAJORS else 4):
+            call = _cheapest(x, 1, legal)
+            if call:
+                return call, raise_alert
+        own = [s for s in SUITS if s not in (x, y)]
+        n = max(h.len[s] for s in own)
+        tied = [s for s in own if h.len[s] == n]
+        best = min(tied, key=SUITS.index) if n <= 4 else max(tied, key=SUITS.index)
+        cheapest = _cheapest(best, 1, legal)
+        if not cheapest:
+            return None
+        call = cheapest
+        if _points(eval_hand_sh(hand)['groups']) >= ADVANCE_JUMP_POINTS:
+            call = _cheapest(best, parse_bid(cheapest)[0] + 1, legal) or cheapest
+        if call != cheapest:
+            return call, f"{ADVANCE_JUMP_POINTS}+ points, longest suit, {sym[best]}. Answering the double."
+        return call, f"Longest suit other than theirs, {sym[best]}. Answering the double."
+
+    if base[0] != 'Pass':
+        return None
+
+    # Opener: 1x (P) P (1y/2y) ?
+    if (len(v) == 4 and v[0][0] and calls[1] == 'Pass' and calls[2] == 'Pass'
+            and parse_bid(calls[0]) and parse_bid(calls[3])
+            and parse_bid(calls[0])[0] == 1 and parse_bid(calls[3])[0] <= 2):
+        x, y = parse_bid(calls[0])[1], parse_bid(calls[3])[1]
+        if x not in SUITS or y not in SUITS:
+            return None
+        if h.len[y] <= 1 and h.hcp >= REOPENING_X_HCP and 'X' in legal:
+            return 'X', f"Reopening: short in {sym[y]}, {REOPENING_X_HCP}+ HCP."
+        if h.len[x] >= 5:
+            for s in sorted((s for s in SUITS if s not in (x, y) and h.len[s] >= 5),
+                            key=lambda s: -SUITS.index(s)):
+                call = _cheapest(s, 1, legal)
+                if not call or parse_bid(call)[0] > 2:
+                    continue
+                reverse = parse_bid(call)[0] == 2 and gib.rank_of(f"1{s}") > gib.rank_of(f"1{x}")
+                need = 16 if reverse else 14
+                if h.hcp >= need:
+                    return call, f"5+ {sym[x]}, 5+ {sym[s]}, {need}+ HCP."
+    return None
+
+
+#: Opener's rebid over a one-level overcall, 1x (P) 1y (1z) ?, where GIB hands
+#: off and the fallback passed (the 2026-11-24 handoff survey, the user's
+#: rules): 1NT on 12-14 balanced with their suit stopped; on 16+ unbalanced a
+#: jump in my own six-card suit or a new four-card suit, a reverse only on 18+
+#: or 16+ with 5-5. Responder then rebids a six-card suit over the 1NT, or
+#: shows a second four-card suit below a five-card one, and gives preference
+#: to my first suit when it holds more of it than of the second. Nine sets of
+#: 3,000 fresh deals: +0.004 a board (break-even; the user's pick). The 18-19
+#: 2NT lost (2NT P 3m one level too high) and is left out.
+OPENER_OVERCALL_REBID = True
+
+
+def _overcall_rebid_rules(player: str, hand: list[Card], auction: AuctionState,
+                          legal: list[str], base: tuple) -> tuple | None:
+    if not OPENER_OVERCALL_REBID:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if len(v) < 4 or not v[0][0] or calls[1] != 'Pass':
+        return None
+    bids = [parse_bid(c) for c in calls[:4]]
+    if not all(bids[i] and bids[i][0] == 1 and bids[i][1] in SUITS for i in (0, 2, 3)):
+        return None
+    x, y, z = bids[0][1], bids[2][1], bids[3][1]
+    h = gib.Hand(hand)
+    sym = SUIT_SYM
+
+    # Responder after opener's rebid: 1x (P) 1y (1z) R (P/X) ?
+    if (len(v) == 6 and auction.calls[-4][0] == player and calls[5] in ('Pass', 'X')
+            and base[0] == 'Pass'):
+        r = parse_bid(calls[4])
+        if not r:
+            return None
+        if r[1] == 'NT' and h.len[y] >= 6:
+            call = _cheapest(y, 1, legal)
+            if call:
+                return call, f"6+ {sym[y]}. Rebidding my own suit."
+        if r[1] == 'NT' and r[0] == 1 and h.len[y] >= 5:
+            # A second four-card suit, below mine, at the two level (the user's rule).
+            for s in sorted((s for s in SUITS if s not in (y, z) and h.len[s] >= 4
+                             and SUITS.index(s) < SUITS.index(y)),
+                            key=lambda s: (-h.len[s], -SUITS.index(s))):
+                call = _cheapest(s, 2, legal)
+                if call and parse_bid(call)[0] == 2:
+                    return call, f"5+ {sym[y]}, 4+ {sym[s]}."
+        if r[1] in SUITS and r[1] not in (x, y, z) and h.len[x] > h.len[r[1]]:
+            call = _cheapest(x, 1, legal)
+            if call and parse_bid(call)[0] <= 3:
+                return call, f"Preference for {sym[x]}."
+        return None
+
+    # Opener: 1x (P) 1y (1z) ?
+    if len(v) != 4 or base[0] != 'Pass':
+        return None
+    if h.balanced and h.stopper(z):
+        if 12 <= h.hcp <= 14 and '1NT' in legal:
+            return '1NT', "12-14 HCP, balanced, a stopper in their suit."
+        return None
+    if h.balanced or h.hcp < 16:
+        return None
+    if h.len[x] >= 6 and f"3{x}" in legal:
+        return f"3{x}", f"6+ {sym[x]}, 16+ HCP."
+    for s in sorted((s for s in SUITS if s not in (x, y, z) and h.len[s] >= 4),
+                    key=lambda s: (-h.len[s], SUITS.index(s))):
+        call = _cheapest(s, 2, legal)
+        if not call or parse_bid(call)[0] != 2:
+            continue
+        if SUITS.index(s) > SUITS.index(x):           # a reverse
+            if not (h.hcp >= 18 or (h.hcp >= 16 and h.len[x] >= 5 and h.len[s] >= 5)):
+                continue
+        return call, f"4+ {sym[s]}, 16+ HCP."
+    return None
 
 
 def _not_partners_artificial(player: str, auction: AuctionState, legal: list[str]) -> tuple | None:

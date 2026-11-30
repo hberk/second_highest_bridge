@@ -37,8 +37,10 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   "Artificial" and is exempt from naming its own suit; `_name_the_suit`
   appends the suit to any other suit bid's alert, so the text still depends on
   the call alone.
-- **Where GIB hands off** (surveyed 2026-10-14, 4,000 random boards, all four
-  seats robots): **14.9% of calls, on 48% of boards**, are made by `ai.py`'s
+- **Where GIB hands off** (surveyed 2026-10-14, rerun 2026-10-26 at 16.2% and
+  2026-11-24 on v0.1.9-alpha at **14.5% of calls, on 49% of boards**; the
+  first run below, 4,000 random boards, all four seats robots): **14.9% of
+  calls, on 48% of boards**, are made by `ai.py`'s
   fallback. 97% of those are second-round-or-later calls in contested
   auctions -- opener's 2nd (22%), responder's 2nd (22%), opener's 3rd+ (17%),
   overcaller's 2nd (14%) -- where the fallback passes 63-96% of the time and
@@ -1256,6 +1258,37 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   The same survey's other suggestions are in ROBOT_PROGRESS (11-22); a game
   force with no fit now rebids a six-card suit or raises partner's twice-bid
   suit before the generic 2NT (`gib.GF_NO_FIT_SUITS`, +0.12).
+- **Opener bids game over a pre-emptive raise on judgement points**
+  (`ai.PREEMPT_RAISE_GAME_JUDGE = 16`, 2026-11-24, from the handoff survey
+  rerun; ROADMAP 1.3). In 1x (1y/2y) 3x (P) GIB hands off, and the fallback
+  passed every hand as "No extra values.", a 19-count included. Opener now
+  bids 4M, or 3NT over a minor with their suit stopped and no shortness, on
+  16+ judgement points ("To play, ♠."); the fallback's own 4M there alerts the same.
+  Six sets of 3,000 fresh deals: **+0.11 a board**, ahead on five (judge 18:
+  +0.03). Opener's rebid over a one-level overcall (NT with a stopper, strong
+  rebids) lost -0.05, the overcaller's second five-card suit almost never
+  fires; both are in ROBOT_PROGRESS (11-24).
+- **Opener reopens, and the passed responder answers** (`ai.REOPENING_DOUBLE`,
+  2026-11-24, the handoff survey's biggest family). In 1x (P) P (1y/2y) the
+  fallback always passed. Opener now doubles for takeout on a singleton or
+  void in their suit and 14+ HCP (`REOPENING_X_HCP`), or bids a second
+  five-card suit (14+, a reverse 16+). Partner never leaves the double in:
+  the fallback had passed weak hands ("Fewer than 6 points."), reading only
+  opener's 1x, and that lost -0.04 a board. It raises opener's suit with 3+
+  (a major) or 4+ (a minor), else bids its longest suit, four-card suits up
+  the line (the user's rules). Six sets of 3,000 fresh deals: **+0.05 a
+  board**, no set negative; leaving it in with 5+ of theirs scored +0.03.
+- **Opener's rebid over a one-level overcall** (`ai.OPENER_OVERCALL_REBID`,
+  2026-11-24). In 1x (P) 1y (1z) GIB hands off and the fallback passed every
+  hand. Opener now bids 1NT on 12-14 balanced with their suit stopped, and on
+  16+ unbalanced jumps in a six-card suit or names a new four-card suit (a
+  reverse only on 18+, or 16+ with 5-5; a 16-count's 2♦ reverse over 1♣ was
+  doubled for 2,110). Responder rebids a six-card suit over the 1NT, or shows
+  a second four-card suit below a five-card one, and gives preference to
+  opener's first suit (the user's rules; responder's call is otherwise GIB's
+  "No game." pass, so the rule also runs after that). Break-even: +0.004 a
+  board over nine sets of 3,000 fresh deals; the 18-19 2NT lost (2NT P 3♦ a
+  level too high) and is left out. Kept for the bridge, at the user's pick.
 - **Every lone rebid shows six; a suit doubled and left in is passed**
   (2026-11-04, the user's board 1♦ P P 1♠ X P P 2♠ on ♠AQT82, and the user's
   rules). `REBID_ALONE_SIX_FROM = 2`: with partner silent, repeating my own
