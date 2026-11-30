@@ -268,15 +268,24 @@ function resolve(from: string, rel: string): string {
   return parts.join('/');
 }
 
-/** Strips comments so a sentence about fetch() isn't a call. */
+/** Drops every `open`...`close` span, scanning once (unclosed: to the end). */
+function dropSpans(text: string, open: string, close: string): string {
+  let out = '';
+  let i = 0;
+  for (;;) {
+    const a = text.indexOf(open, i);
+    if (a < 0) return out + text.slice(i);
+    out += text.slice(i, a);
+    const b = text.indexOf(close, a + open.length);
+    if (b < 0) return out;
+    i = b + close.length;
+  }
+}
+
+/** Strips comments so a sentence about fetch() isn't a call. The text is only
+ *  scanned for call sites, never rendered. */
 function code(text: string): string {
-  // Until nothing changes, so no comment marker survives a removal (CodeQL).
-  let prev: string;
-  do {
-    prev = text;
-    text = text.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  } while (text !== prev);
-  return text.replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  return dropSpans(dropSpans(text, '<!--', '-->'), '/*', '*/').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
 describe('MP10: where the app can reach the network', () => {
