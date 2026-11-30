@@ -2895,3 +2895,22 @@ def test_opener_rebids_over_a_one_level_overcall_and_responder_follows():
         '2D', '6+ ♦. Rebidding my own suit.')
     assert bid('2S KH JH 10H 9H 5H AD QD 10D 3D JC 10C 4C', '1D', 'Pass', '1H', '1S', '1NT', 'Pass') == (
         '2D', '5+ ♥, 4+ ♦.')
+
+
+def test_raise_of_fourth_seat_two_bid_invites():
+    # The user's board (2026-11-28): P P P 2♥ P and South's 3♥ read
+    # "Pre-emptive raise". Everyone passed first, so 2♥ is sound (11-15) and
+    # I am a passed hand: 3♥ invites, 4♥ is game, a weak hand passes.
+    calls = ('Pass', 'Pass', 'Pass', '2H', 'Pass')
+    assert bid('KS 8S 4S 2S 9H 7H 3H QD 8D 5D 2D 9C 3C', *calls, dealer='East')[0] == 'Pass'
+    assert bid('KS QS 4S KH 9H 7H 3H QD 8D 5D 2D 9C 3C', *calls, dealer='East') == \
+        ('3H', '3+ ♥, invitational.')
+    assert bid('KS QS 4S KH 10H 9H 7H 3H QD 8D 5D 3C 2C', *calls, dealer='East') == \
+        ('4H', 'To play, ♥.')
+    # The opener accepts on judgement points, not on HCP.
+    accept, decline = 'KS 5S KH QH 10H 9H 8H 3H QD 4D 7C 5C 2C', 'AS 5S KH QH JH 9H 8H 3H KD 4D 7C 5C 2C'
+    assert bid(accept, *calls, '3H', 'Pass', dealer='East')[0] == '4H'
+    assert bid(decline, *calls, '3H', 'Pass', dealer='East')[0] == 'Pass'
+    # A weak two is still raised pre-emptively.
+    assert bid('KS 8S 4S 2S 9H 7H 3H QD 8D 5D 2D 9C 3C', '2H', 'Pass') == \
+        ('3H', '3+ ♥, pre-emptive raise.')
