@@ -5899,6 +5899,8 @@ function advance(ctx: Ctx): Decision | null {
     }
   }
   if (p === 'X') {
+    const stands = passedAdvancer(ctx);
+    if (stands) return stands;
     const lastCall = ctx.calls[ctx.calls.length - 1];
     if (parseBid(lastCall[1]) && lastCall[1] !== opening) {
       const unbid = SUITS.filter((s) => !theirs.includes(s));
@@ -5967,6 +5969,26 @@ function advance(ctx: Ctx): Decision | null {
  *  2♠ doubled -300 on a 4-3 fit; 1NT makes. TAKEOUT_1NT_HCP high-card
  *  points, a stopper, no four-card unbid major, no five-card unbid suit and
  *  no four-card suit to name below 1NT. False keeps the suit answer. */
+/** (1x) X (2y) P (3z) P (P): I passed freely over their bid and partner,
+ *  the doubler, has passed since. Nothing asks me to answer a double of a bid
+ *  long gone (the user's board, 2026-11-28: 1♣ X 2♠ P 3♦ P P 3♥ on a
+ *  three-card suit, -200). Measured +0.11, +0.06, +0.02 a board (t +2.55,
+ *  +1.51, +0.65; seeds 7M/8M/9M x 20,000 deals). False keeps the old answer. */
+export const PASSED_ADVANCER_STANDS: boolean = true;
+
+function passedAdvancer(ctx: Ctx): Decision | null {
+  const partners = ctx.partners();
+  if (!PASSED_ADVANCER_STANDS || partners.length !== 1 || partners[0] !== 'X') return null;
+  let k = -1;
+  ctx.calls.forEach(([w, c], i) => { if (w === ctx.pd && c === 'X') k = i; });
+  const since = ctx.calls.slice(k + 1);
+  if (!since.some(([w]) => w === ctx.me)) return null;          // my first turn since the double
+  const hb = ctx.auction.highestBid;
+  if (ctx.auction.doubled === 'X' && hb && hb[2] !== ctx.me && hb[2] !== ctx.pd
+      && !since.some(([, c]) => parseBid(c))) return null;        // partner's double still stands
+  return ['Pass', 'Passed freely before; partner has passed since.'];
+}
+
 export const TAKEOUT_1NT_ADVANCE = true;
 export const TAKEOUT_1NT_HCP: [number, number] = [6, 10];
 /** Only when every unbid suit is three cards or fewer: the hand that would

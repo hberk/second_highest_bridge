@@ -2914,3 +2914,19 @@ def test_raise_of_fourth_seat_two_bid_invites():
     # A weak two is still raised pre-emptively.
     assert bid('KS 8S 4S 2S 9H 7H 3H QD 8D 5D 2D 9C 3C', '2H', 'Pass') == \
         ('3H', '3+ ♥, pre-emptive raise.')
+
+
+def test_passed_advancer_does_not_answer_a_stale_double():
+    # The user's board (2026-11-28): 1♣ X 2♠ P 3♦ P P 3♥ on ♠JT6 ♥Q43 ♦AK3
+    # ♣8532, -200. North passed freely over 2♠ and South, the doubler, passed
+    # 3♦: the double of 1♣ asks nothing any more (PASSED_ADVANCER_STANDS).
+    north = 'JS 10S 6S QH 4H 3H AD KD 3D 8C 5C 3C 2C'
+    calls = ('1C', 'X', '2S', 'Pass', '3D', 'Pass', 'Pass')
+    assert bid(north, *calls, dealer='East')[0] == 'Pass'
+    assert bid(north, '1C', 'X', '2S', dealer='East')[0] == 'Pass'
+    saved = gib.PASSED_ADVANCER_STANDS
+    try:
+        gib.PASSED_ADVANCER_STANDS = False
+        assert bid(north, *calls, dealer='East')[0] == '3H'
+    finally:
+        gib.PASSED_ADVANCER_STANDS = saved
