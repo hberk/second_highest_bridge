@@ -475,6 +475,7 @@ from the variant's side; t as above.
 | 11-28 | Four of our minor as an invitation on a known 9- or 10-card fit (`MINOR_INVITE_9/10`; your idea), uncontested only, x 10,000 | **+0.01, -0.00, -0.00** (24/22); -0.01, -0.00, -0.00 (27/25) | +0.53, -0.06, -0.13 | 38, 53, 41 | off: contested versions lost 0.12-0.47 |
 | 11-28 | The 8-card stop reads opener's 1m…2m rebid as five (`MINOR_REBID_READ_FIVE`); responder's fit-and-shortness count over 1m 1M 2m (`MINOR_REBID_BAR` 28) and opener's shortness accept (`MINOR_ACCEPT_BAR` 18) on top measured -0.04..+0.00 and -0.04..+0.03 | **+0.04, +0.08, +0.18** | +1.28, +2.39, +4.31 | 210 (3 seeds) | read on; the other two off |
 | 11-28 | Opener shows a side singleton or void over the 3m invitation, responder 5m or 4m on its working values (`MINOR_SHOW_SHORT`; your OK), after closing two misreads, x 10,000 | **+0.01, +0.01, -0.02** | +0.45, +0.60, -0.82 | 16, 33, 18 | off: neutral and rare |
+| 11-28 | 1♠ 1NT 2♥: responder with four or more hearts raises to 3♥ from 10 judgement points (4♥ when its points and opener's minimum reach 26), otherwise passes, never 2NT (`HEART_FIT_RAISE`, `HEART_FIT_INVITE`; the user's board P P P 1♠ P 1NT P 2♥ P 2NT down two on ♠J6 ♥AK74 ♦K94 ♣9653); seeds 7M, 8M, 9M, 30,000 fresh deals each (`/mnt/project-files/heart-fit-2nt/REPORT.md`). Invite from 11: +0.00, +0.05, +0.05; always pass below game: +0.02, +0.05, +0.04 | +0.01, **+0.05**, **+0.04** | +0.76, +3.63, +4.62 | 129 (46 better, 32 worse), 110 (65, 30), 80 (53, 13) | on (your pick, 11-30) |
 
 ### The previous system (`ai_bid`)
 
