@@ -4513,6 +4513,13 @@ def _opener_over_forcing_response(ctx: Ctx) -> tuple | None:
         return None
     if ARTIFICIAL_READ and _our_drury(ctx):
         return None
+    # Over their Michaels or Unusual 2NT, responder's two-level call is a
+    # cuebid (artificial, `_unusual_cue_reply` answers it) or a natural,
+    # non-forcing suit (`MICHAELS_DEFENSE`): 1♥ (2♥) 2♠ is a heart raise,
+    # and reading it as spades bid 4♠ doubled for -1,900 (combined PR check,
+    # 2026-11-30).
+    if _two_suiter_spot(ctx) is not None:
+        return None
     y = strain_of(seq[1])
     x = strain_of(seq[0])
     if y not in SUITS or y == x or level_of(seq[1]) != 2:

@@ -3910,6 +3910,8 @@ function openerOverForcingResponse(ctx: Ctx): Decision | null {
   const seq = ctx.seq;
   if (!ctx.iAmOpener() || seq.length !== 2 || ctx.ours[1][0] !== ctx.pd) return null;
   if (ARTIFICIAL_READ && ourDrury(ctx)) return null;
+  // Over their two-suiter, responder's call is a cuebid or natural non-forcing. See gib.py.
+  if (twoSuiterSpot(ctx) !== null) return null;
   const y = strainOf(seq[1]);
   const x = strainOf(seq[0]) as Suit;
   if (!isSuit(y) || y === x || levelOf(seq[1]) !== 2) return null;

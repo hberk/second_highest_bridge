@@ -3087,3 +3087,13 @@ def test_unpassed_responders_one_level_suit_forces_opener_over_their_overcall():
             'Pass', '1S')
     finally:
         gib.ONE_LEVEL_FORCING = saved
+
+
+def test_opener_reads_the_cuebid_over_michaels_as_a_raise():
+    # Combined PR check (2026-11-30, fresh deal 952 seed 9M): 1♥ (2♥ Michaels)
+    # 2♠ is responder's limit raise of hearts, but opener's two-level forcing
+    # rule read it as spades and bid 4♠, doubled, -1,900.
+    north = 'KS QS 3S KH 10H 8H 4H 2H 8D KC QC 10C 9C'
+    assert bid(north, 'Pass', '1H', '2H', '2S', 'Pass', dealer='West') == ('4H', 'To play, ♥.')
+    south = 'AS 9S 6S 8H 7H 5H 3H 2H KD 10D AC JC 6C'
+    assert bid(south, '1H', '2H', '2S', 'Pass', dealer='South') == ('3H', 'Minimum, ♥.')
