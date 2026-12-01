@@ -4834,6 +4834,16 @@ def _two_nt_raise_reply(ctx: Ctx) -> tuple | None:
 #: East read West's 4♦ as a cuebid raise of East's 3♠ (itself a cuebid) and
 #: bid 4♠ on a doubleton, -1,800 to -2,100 doubled (Nov 3 2026).
 CUE_REPLY_OWN_REBID = True
+#: I cuebid partner's minor overcall and partner signed off in it: with
+#: CUE_MINOR_GAME+ judgement points bid five of the minor. Before, 13+ bid
+#: 3NT and `_minor_not_notrump` turned a 3NT with a singleton into a pass
+#: of partner's 3m, so a big hand stopped in a partscore (the user's board,
+#: 2026-12-01: 1♦ (2♣) P (2♦) P (3♣) P, East ♠Q ♥QT ♦KQJ874 ♣AKT6 passed;
+#: 5♣ makes 12 tricks). None keeps the old path.
+CUE_MINOR_GAME: int | None = None
+#: ...only with a singleton or void, the hands `_minor_not_notrump` would
+#: pass; without one, 3NT stays (it measured better than 5m there).
+CUE_MINOR_GAME_SHORT = True
 
 
 def _cuebid_raise_reply(ctx: Ctx) -> tuple | None:
@@ -4884,6 +4894,12 @@ def _cuebid_raise_reply(ctx: Ctx) -> tuple | None:
         if (x in SUITS and strain_of(partners[0]) == x and level_of(partners[-1]) == 4
                 and _cue_asks(ctx, mine[0], x)):
             return 'Pass', "No stopper: no game."
+        if (CUE_MINOR_GAME is not None and x in MINORS and strain_of(partners[0]) == x
+                and not ctx.we_opened
+                and h.judge >= CUE_MINOR_GAME and h.len[x] >= 3 and ctx.ok(f"5{x}")
+                and (not CUE_MINOR_GAME_SHORT
+                     or any(h.len[s] <= MINOR_SHORT for s in SUITS if s != x))):
+            return f"5{x}", TO_PLAY
         if x in SUITS and strain_of(partners[0]) == x and h.judge >= 13:
             if x in MAJORS and ctx.ok(f"4{x}"):
                 return f"4{x}", TO_PLAY
