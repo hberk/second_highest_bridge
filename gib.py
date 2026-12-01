@@ -7719,9 +7719,15 @@ def _advance(ctx: Ctx) -> tuple | None:
             return nt
         return None                                           # ai.py answers it
     ps = strain_of(p)
+    wjo = (WJO_PLACE and ps in SUITS and weak_jump_overcall(ctx.pd, ctx.calls) is not None
+           and ctx.partners() == [p])
+    if wjo:
+        placed = _place_over_wjo(ctx, ps, their)
+        if placed:
+            return placed
     if ps in SUITS and level_of(p) <= 3:
         sup = h.len[ps]
-        if sup >= 3 and hcp >= 10 and their in SUITS:
+        if sup >= 3 and hcp >= 10 and their in SUITS and not wjo:
             call = ctx.cheapest(their, 2)
             if _cue_2nt_on(ctx, ps, their):
                 if hcp >= CUE_ASK_HCP and not h.stopper(their):
@@ -7736,7 +7742,8 @@ def _advance(ctx: Ctx) -> tuple | None:
         if their in SUITS and h.stopper(their) and h.balanced:
             if 8 <= hcp <= 11 and ctx.ok('1NT'):
                 return '1NT', f"8-11 HCP, {SYM[their]} stopper."
-            if 12 <= hcp <= 14 and ctx.ok('2NT') and not _cue_2nt_on(ctx, ps, their):
+            if (12 <= hcp <= 14 and ctx.ok('2NT') and not _cue_2nt_on(ctx, ps, their)
+                    and not wjo):
                 return '2NT', f"12-14 HCP, {SYM[their]} stopper."
         game = _long_game(ctx, [s for s in SUITS if s not in theirs and s != ps]) \
             if LONG_GAME else None
@@ -7756,6 +7763,34 @@ def _advance(ctx: Ctx) -> tuple | None:
                 if call and level_of(call) <= 2:
                     return call, f"5+ {SYM[s]}, 8+ HCP."
         return 'Pass', "Nothing to add."
+    return None
+
+
+#: Over partner's weak jump overcall I place the contract (the user's rule,
+#: 2026-12-01: "limit raises shouldn't exist over a preempt"; 1♠ 3♥ P 3♠ on
+#: ♠A54 ♥A84 ♦Q5 ♣QJ954 cue-bid a limit raise and 4♥ went one down). As
+#: `preempt` answers partner's pre-empt opening: game in a major with 2+
+#: trumps on WJO_GAME_JUDGE+ judgement points, 3NT balanced with their suit
+#: stopped on as many, otherwise a pre-emptive raise to three with 3+ trumps
+#: and 6+ HCP, otherwise no cuebid, no 2NT and no notrump invitation.
+WJO_PLACE = True
+WJO_GAME_JUDGE = 14
+
+
+def _place_over_wjo(ctx: Ctx, x: str, their: str | None) -> tuple | None:
+    h = ctx.h
+    game = f"4{x}"
+    if x in MAJORS and h.len[x] >= 2 and h.judge >= WJO_GAME_JUDGE and ctx.ok(game):
+        return game, TO_PLAY
+    if (h.judge >= WJO_GAME_JUDGE and h.balanced and their in SUITS and h.stopper(their)
+            and ctx.ok('3NT')):
+        return '3NT', TO_PLAY
+    if h.len[x] >= 3 and h.hcp >= 6:
+        call = ctx.cheapest(x, 2)
+        if call and level_of(call) == 3:
+            return call, f"3+ {SYM[x]}, pre-emptive raise."
+    # Anything else (a long suit of my own, a pass) as before, minus the
+    # invitations: the cuebid and 2NT raises and the 12-14 notrump.
     return None
 
 

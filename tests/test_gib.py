@@ -2005,6 +2005,19 @@ def test_jam_over_partners_weak_jump_overcall_when_not_vulnerable():
     assert call == '3S', call
 
 
+def test_no_limit_raise_over_partners_weak_jump_overcall():
+    """The user's board, 2026-12-01: 1♠ (3♥) P with ♠A54 ♥A84 ♦Q5 ♣QJ954
+    cue-bid 3♠ as a limit raise and 4♥ went down. Over a pre-empt the
+    advancer places the contract (WJO_PLACE): pass here, game on 14+ JP."""
+    north = 'AS 5S 4S AH 8H 4H QD 5D QC JC 9C 5C 4C'
+    assert bid(north, '1S', '3H', 'Pass', dealer='East')[0] == 'Pass'
+    big = 'AS 5S 4S AH 8H 4H KD QD AC KC QC 5C 4C'
+    assert bid(big, '1S', '3H', 'Pass', dealer='East')[0] == '4H'
+    # A two-level jump: a pre-emptive raise to three, not a 3♣ cuebid.
+    assert bid(north.replace('QC JC 9C 5C 4C', 'QC JC 9C 5C 4D'), '1C', '2H', 'Pass',
+               dealer='East')[0] == '3H'
+
+
 def test_2nt_over_their_overcall_is_natural_not_jacoby():
     # P 1♥ (1♠) 2NT P: 2NT showed 11-12 and a spade stopper, so five hearts
     # have no fit and no game force (user's item 20: 4♥ went one down, 3NT

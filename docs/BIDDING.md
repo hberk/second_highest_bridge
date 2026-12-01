@@ -1295,6 +1295,17 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   without the jump overcaller's pass +0.25, +0.52, +0.14. The pass costs
   about 0.17 a board, games the re-raise found; kept by the user's rule.
   Scripts and scores: the project's `agreed-suit/` folder.
+- **No limit raise over partner's weak jump overcall** (`gib.WJO_PLACE`,
+  `_place_over_wjo`; the user's rule, 2026-12-01: "limit raises shouldn't
+  exist over a preempt", 1♠ (3♥) P 3♠ on ♠A54 ♥A84 ♦Q5 ♣QJ954 cue-bid a
+  limit raise, 4♥ one down). `_advance` treated every suit overcall alike and
+  cue-bid on 3+ support and 10+ HCP. Now the advancer places the contract as
+  `preempt` answers a pre-empt opening: 4M on 2+ trumps and WJO_GAME_JUDGE
+  (14, the user's pick) judgement points, 3NT balanced with their suit stopped
+  on as many, else a pre-emptive raise to three on 3+ trumps and 6+ HCP; no
+  cuebid, no 2NT and no 12-14 notrump invitation. 3,000 fresh deals x 3:
+  **+0.14, +0.22, +0.25 a board** (t +1.1, +1.8, +2.4); game on 16 +0.03,
+  +0.06, +0.27. Project folder `wjo-place/`.
 - **Jam over partner's simple major overcall** (`gib.JAM_OVERCALL_VUL`, in
   `_jam_spot`; the user's training deal 30, 2026-11-04: P P 1♠ (2♥) 2♠ with
   ♠AJ752 ♥JT632 ♦J4 ♣J, "west should just jam 4H immediately"). With five
