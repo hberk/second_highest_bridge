@@ -7552,8 +7552,8 @@ def _advance(ctx: Ctx) -> tuple | None:
 #: trumps on WJO_GAME_JUDGE+ judgement points, 3NT balanced with their suit
 #: stopped on as many, otherwise a pre-emptive raise to three with 3+ trumps
 #: and 6+ HCP, otherwise no cuebid, no 2NT and no notrump invitation.
-WJO_PLACE = False
-WJO_GAME_JUDGE = 16
+WJO_PLACE = True
+WJO_GAME_JUDGE = 14
 
 
 def _place_over_wjo(ctx: Ctx, x: str, their: str | None) -> tuple | None:

@@ -6535,8 +6535,8 @@ function advance(ctx: Ctx): Decision | null {
  *  major with 2+ trumps on WJO_GAME_JUDGE+ judgement points, 3NT balanced
  *  with their suit stopped on as many, otherwise a pre-emptive raise to three
  *  with 3+ trumps and 6+ HCP; no cuebid, 2NT or notrump invitation. See gib.py. */
-export const WJO_PLACE: boolean = false;
-export const WJO_GAME_JUDGE: number = 16;
+export const WJO_PLACE: boolean = true;
+export const WJO_GAME_JUDGE: number = 14;
 
 function placeOverWjo(ctx: Ctx, x: Suit, their: string | null | undefined): Decision | null {
   const h = ctx.h;
