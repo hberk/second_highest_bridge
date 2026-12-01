@@ -6485,9 +6485,15 @@ function advance(ctx: Ctx): Decision | null {
     return null;
   }
   const ps = strainOf(p);
+  const wjo = WJO_PLACE && isSuit(ps) && weakJumpOvercall(ctx.pd, ctx.calls) !== null
+    && ctx.partners().length === 1 && ctx.partners()[0] === p;
+  if (wjo) {
+    const placed = placeOverWjo(ctx, ps as Suit, their);
+    if (placed) return placed;
+  }
   if (isSuit(ps) && levelOf(p) <= 3) {
     const sup = h.len[ps];
-    if (sup >= 3 && hcp >= 10 && isSuit(their)) {
+    if (sup >= 3 && hcp >= 10 && isSuit(their) && !wjo) {
       const call = ctx.cheapest(their, 2);
       if (cue2ntOn(ctx, ps, their)) {
         if (hcp >= CUE_ASK_HCP && !h.stopper(their)) {
@@ -6503,7 +6509,7 @@ function advance(ctx: Ctx): Decision | null {
     }
     if (isSuit(their) && h.stopper(their) && h.balanced) {
       if (hcp >= 8 && hcp <= 11 && ctx.ok('1NT')) return ['1NT', `8-11 HCP, ${SYM[their]} stopper.`];
-      if (hcp >= 12 && hcp <= 14 && ctx.ok('2NT') && !cue2ntOn(ctx, ps, their)) {
+      if (hcp >= 12 && hcp <= 14 && ctx.ok('2NT') && !cue2ntOn(ctx, ps, their) && !wjo) {
         return ['2NT', `12-14 HCP, ${SYM[their]} stopper.`];
       }
     }
@@ -6520,6 +6526,28 @@ function advance(ctx: Ctx): Decision | null {
       }
     }
     return ['Pass', 'Nothing to add.'];
+  }
+  return null;
+}
+
+/** Over partner's weak jump overcall I place the contract (the user's rule,
+ *  2026-12-01: "limit raises shouldn't exist over a preempt"). Game in a
+ *  major with 2+ trumps on WJO_GAME_JUDGE+ judgement points, 3NT balanced
+ *  with their suit stopped on as many, otherwise a pre-emptive raise to three
+ *  with 3+ trumps and 6+ HCP; no cuebid, 2NT or notrump invitation. See gib.py. */
+export const WJO_PLACE: boolean = false;
+export const WJO_GAME_JUDGE: number = 16;
+
+function placeOverWjo(ctx: Ctx, x: Suit, their: string | null | undefined): Decision | null {
+  const h = ctx.h;
+  const game = `4${x}`;
+  if (MAJORS.includes(x) && h.len[x] >= 2 && h.judge >= WJO_GAME_JUDGE && ctx.ok(game)) return [game, TO_PLAY];
+  if (h.judge >= WJO_GAME_JUDGE && h.balanced && isSuit(their) && h.stopper(their) && ctx.ok('3NT')) {
+    return ['3NT', TO_PLAY];
+  }
+  if (h.len[x] >= 3 && h.hcp >= 6) {
+    const call = ctx.cheapest(x, 2);
+    if (call && levelOf(call) === 3) return [call, `3+ ${SYM[x]}, pre-emptive raise.`];
   }
   return null;
 }
