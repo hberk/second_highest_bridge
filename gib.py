@@ -40,6 +40,9 @@ NT_AFTER_2C = (22, 24)        # 2C-2D-2NT
 STRONG_2C = 22                # 2C: strong, artificial, 22+ HCP
 WEAK = (5, 10)                # weak twos and pre-empts
 FOURTH_SEAT = (11, 15)        # a fourth-seat two-bid is sound (house, user's call)
+#: The fourth-seat two-bid shows exactly six (the user, 2026-12-01: with seven,
+#: open 1M). Fresh deal 117 seed 7M opened P P P 2♥ on ♥AKT9754. False: 6+.
+FOURTH_SEAT_SIX = True
 #: A weak two's suit, in judgement points (the user's call, 2026-10-28):
 #: GIB's "two of the top three" means little when the second-highest card
 #: wins. None at favourable or equal, 2 at unfavourable, one more in second
@@ -358,7 +361,7 @@ def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | No
         alone = (TWO_SUITER_ALONE and _two_suiter_alone(ctx)) or _after_two_suiter_alone(ctx)
         if alone:
             return alone[0], _name_the_suit(*alone)
-    decision = _decide(ctx)
+    decision = _minor_invite_answer(ctx) or _minor_short_answer(ctx) or _decide(ctx)
     if decision and decision == _nt_x_systems(ctx):
         # Systems on over our double of their 1NT: the transfer's suit is
         # not shown until it is completed, so total tricks can't read it.
@@ -376,6 +379,7 @@ def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | No
     decision = _major_over_notrump(ctx, decision) or decision
     decision = _fit_over_notrump(ctx, decision) or decision
     decision = _minor_not_notrump(ctx, decision) or decision
+    decision = _minor_game_bar(ctx, decision) or decision
     if decision is None:
         return None
     if GF_NO_PASS and decision[0] == 'Pass' and _forced_to_game(ctx):
@@ -475,10 +479,11 @@ def opening(ctx: Ctx) -> tuple:
     if game:
         return game
     best = h.longest()
-    if (fourth and best != 'C' and h.len[best] >= 6
+    six = h.len[best] == 6 if FOURTH_SEAT_SIX else h.len[best] >= 6
+    if (fourth and best != 'C' and six
             and FOURTH_SEAT[0] <= h.points <= FOURTH_SEAT[1] and ctx.ok(f"2{best}")):
-        return f"2{best}", (f"6+ {SYM[best]}, {FOURTH_SEAT[0]}-{FOURTH_SEAT[1]} "
-                            f"points. Fourth seat.")
+        return f"2{best}", (f"{'6' if FOURTH_SEAT_SIX else '6+'} {SYM[best]}, "
+                            f"{FOURTH_SEAT[0]}-{FOURTH_SEAT[1]} points. Fourth seat.")
     if _opens(h):
         suit = opening_suit(h)
         return f"1{suit}", one_level_alert(suit)
@@ -1263,6 +1268,9 @@ def responder_rebid(ctx: Ctx, x: str) -> tuple | None:
                 return f"4{x}", TO_PLAY
             return '3NT', TO_PLAY
         if fit:
+            rebid = _minor_rebid_fit(ctx, x, lo, hi) if ol == 2 else None
+            if rebid:
+                return rebid
             g = GAME_MAJOR if x in MAJORS else GAME
             if hcp + lo >= g:
                 return (f"4{x}", TO_PLAY) if x in MAJORS else ('3NT', TO_PLAY)
@@ -1304,7 +1312,10 @@ def responder_rebid(ctx: Ctx, x: str) -> tuple | None:
         if hcp + hi >= GAME:
             if z in MAJORS and h.len[z] >= 4 and ctx.ok(f"3{z}"):
                 return f"3{z}", "Invitational."
-            if h.len[x] >= 3 and ctx.ok(f"3{x}"):
+            if MINOR_RAISE_FOUR and x in MINORS and level_of(seq[0]) == 1:
+                if h.len[x] >= 4 and ctx.ok(f"3{x}"):
+                    return f"3{x}", f"4+ {SYM[x]}, invitational."
+            elif h.len[x] >= 3 and ctx.ok(f"3{x}"):
                 return f"3{x}", "Invitational."
             if _prefer_over_2nt(ctx, x, y, z):
                 return f"2{x}", f"Preference to {SYM[x]}."
@@ -1444,12 +1455,39 @@ def _after_1nt_response(ctx: Ctx, x: str, o: str, lo: int, hi: int) -> tuple:
     if (MINOR_RAISE and need and x in MAJORS and h.len[os_] >= need
             and 10 <= h.hcp <= 11 and ctx.ok(f"3{os_}")):
         return f"3{os_}", f"{need}+ {SYM[os_]}, 10-11 HCP. Invitational."
+    if HEART_FIT_RAISE and x == 'S' and os_ == 'H' and h.len['H'] >= 4:
+        return _heart_fit_raise(ctx, lo)
     if 10 <= h.hcp <= 11 and ctx.ok('2NT'):
         return '2NT', "10-11 HCP, invitational."
     for s in SUITS:
         if s not in (x, os_) and h.len[s] >= 6 and ctx.ok(f"2{s}"):
             return f"2{s}", f"6+ {SYM[s]}, to play."
     return 'Pass', "Happy in opener's suit."
+
+
+#: 1♠-1NT-2♥ with four or more hearts: the 4-4 (or better) heart fit is
+#: found, so responder raises hearts or passes, never 2NT (the user's call,
+#: 2026-11-28, on a training board: P P P 1♠ P 1NT P 2♥ P 2NT, down two, on
+#: ♠J6 ♥AK74 ♦K94 ♣9653 opposite ♠K8754 ♥QJT5 ♦A ♣Q42; "We have four
+#: hearts, our options are pass, 3♥, 4♥"). Before, a 10-11 HCP responder
+#: with fewer than three spades bid 2NT whatever its hearts, since only the
+#: spade limit raise and the spade preference looked at a fit. On: 4♥ when
+#: responder's judgement points and opener's minimum reach GAME_MAJOR, 3♥
+#: (invitational) from HEART_FIT_INVITE judgement points, otherwise Pass.
+#: HEART_FIT_INVITE None: always Pass below game. On by the user's pick,
+#: 2026-11-30: 3 x 30,000 fresh deals +0.01/+0.05/+0.04 a board (t 0.8, 3.6,
+#: 4.6); invite from 11 and always-pass measured the same within noise.
+HEART_FIT_RAISE = True
+HEART_FIT_INVITE: int | None = 10
+
+
+def _heart_fit_raise(ctx: Ctx, lo: int) -> tuple:
+    h = ctx.h
+    if h.judge + lo >= GAME_MAJOR and ctx.ok('4H'):
+        return '4H', TO_PLAY
+    if HEART_FIT_INVITE is not None and h.judge >= HEART_FIT_INVITE and ctx.ok('3H'):
+        return '3H', f"4+ {SYM['H']}, invitational."
+    return 'Pass', f"4+ {SYM['H']}, no game."
 
 
 def _after_forcing_rebid(ctx: Ctx, x: str, y: str, z: str) -> tuple:
@@ -1476,6 +1514,152 @@ def _after_forcing_rebid(ctx: Ctx, x: str, y: str, z: str) -> tuple:
     if ctx.ok('2NT'):
         return '2NT', "Weak, no fit."
     return continuation(ctx)
+
+
+#: Responder's invitational raise of opener's minor after opener's new suit
+#: (1m 1y 1z/2z 3m) promises four, and is read as four: a 1♦ opener may hold
+#: four and a 1♣ opener three, so a three-card raise can be a 7-card fit (the
+#: user's rule, 2026-11-28: 1♦ 1♥ 1♠ 3♦, "the 3♦ raise should promise 4").
+#: With three, responder bids 2NT or gives preference. Fresh deals, head to
+#: head (3 x 10,000): +0.03/-0.01/+0.00 a board, 62 auctions better, 46 worse.
+MINOR_RAISE_FOUR = True
+#: Opener over that raise, holding a singleton or void outside partner's suit:
+#: 3NT is out (MINOR_NO_3NT), so opener judges five of the minor on
+#: judgement points + MINOR_TRUMP_POINTS per trump past eight + SHORT_POINTS
+#: (singleton 3, void 5), and bids it on MINOR_RAISE_GAME+, else passes.
+#: The user's board: ♠KQJ9 ♥A94 ♦AQT85 ♣4 is 15 + 3 + 3 = 21, 5♦ +420.
+#: Shortness counts only here, opposite four trumps (4-4, 5-4): in a 5-3 fit
+#: the short hand is the long trump hand (the user, 2026-11-28). None: the
+#: old rule (accept on 14, then MINOR_NO_3NT passes). On with the raise above:
+#: +0.03/+0.00/+0.00; 5m bid on one deal in 30,000 (+450), at 18 also a -180.
+MINOR_RAISE_GAME: int | None = 21
+MINOR_TRUMP_POINTS = 3
+
+
+def _minor_raise_four(seq: list[str], i: int) -> bool:
+    """Is our call i the four-card invitational raise 1m 1y z 3m?"""
+    if not MINOR_RAISE_FOUR or i != 3 or len(seq) < 4:
+        return False
+    x = strain_of(seq[0])
+    y, z = strain_of(seq[1]), strain_of(seq[2])
+    return (x in MINORS and level_of(seq[0]) == 1 and seq[3] == f"3{x}"
+            and level_of(seq[1]) == 1 and y in SUITS and z in SUITS and z not in (x, y)
+            and (level_of(seq[2]) == 1 or (level_of(seq[2]) == 2
+                                           and SUITS.index(z) < SUITS.index(x))))
+
+
+def _minor_raise_game(ctx: Ctx, x: str, y: str | None) -> tuple | None:
+    """Opener over 1m 1y z 3m with shortness: five of the minor, or pass."""
+    if MINOR_RAISE_GAME is None or not _minor_raise_four(ctx.seq, 3) or ctx.theirs:
+        return None
+    h = ctx.h
+    short = [s for s in SUITS if s not in (x, y) and h.len[s] <= 1]
+    if not short:
+        return None
+    pts = (h.judge + MINOR_TRUMP_POINTS * max(0, h.len[x] + 4 - 8)
+           + max(SHORT_POINTS.get(h.len[s], 0) for s in short))
+    if pts >= MINOR_RAISE_GAME and ctx.ok(f"5{x}"):
+        return f"5{x}", TO_PLAY
+    return 'Pass', "Declining the invitation."
+
+
+#: Minor games the robots missed (the user, 2026-11-28: 28+ judgement points,
+#: a 9+ card minor fit and a side singleton, where 5m made on 70% of the
+#: deals and the robots bid it on 10%). Two rules, off by default:
+#: MINOR_REBID_BAR: 1m 1y 2m, responder with four of the minor counts it as a
+#: nine-card fit (the rebid shows six, read as five): judgement points + 3 a
+#: trump past eight + 3 a side singleton / 5 a void. At the bar with opener's
+#: minimum, 5m (3NT would meet the 8-card stop, which reads the rebid as
+#: four); with opener's maximum, 3m
+#: invitational. Before, it judged on the 3NT bar alone: ♠KJ72 ♥J76 ♦K4
+#: ♣KQ74 passed 1♣ 1♠ 2♣ with 5♣ cold opposite ♠Q ♥AQ43 ♦QT9 ♣J9862.
+#: MINOR_ACCEPT_BAR: opener with a side singleton or void, over partner's
+#: invitational three of opener's minor, bids five on judgement points + 3 a
+#: trump past five + the same shortness points at the bar; below it, as
+#: before (3NT on 14, which MINOR_NO_3NT turns into a pass). ♠Q ♥QJ653
+#: ♦KJT962 ♣A passed 1♦ 1♠ 2♦ 3♦, 5♦ took 13 tricks.
+MINOR_REBID_BAR: int | None = None
+#: The 8-card stop (`_our_minor_fit`) reads opener's 1m and 2m rebid as five.
+MINOR_REBID_READ_FIVE = True
+MINOR_ACCEPT_BAR: int | None = None
+MINOR_SHORT_POINTS = (5, 3)          # a void, a singleton
+MINOR_REBID_JUMP = True
+MINOR_REBID_MIN_JP = 0             # responder's own floor for the fit count
+#: Opener shows the shortness over the invitation (the user's OK, 2026-11-28):
+#: over partner's invitational 3m in opener's minor, uncontested, opener with
+#: MINOR_SHOW_MIN judgement points and a side singleton or void bids three of
+#: that suit (below 3NT). Partner counts judgement points less its honours in
+#: that suit, plus 3 a trump past three: 5m at MINOR_SHOW_ACCEPT, else 4m.
+MINOR_SHOW_SHORT = False
+MINOR_SHOW_MIN = 12
+MINOR_SHOW_ACCEPT = 9
+
+
+def _short_points(h: Hand, trump: str) -> int:
+    return sum(MINOR_SHORT_POINTS[h.len[t]] for t in SUITS if t != trump and h.len[t] <= 1)
+
+
+def _minor_rebid_fit(ctx: Ctx, x: str, lo: int, hi: int) -> tuple | None:
+    h = ctx.h
+    if MINOR_REBID_BAR is None or x not in MINORS or h.len[x] < 4 or h.judge < MINOR_REBID_MIN_JP:
+        return None
+    short = _short_points(h, x)
+    mgp = h.judge + 3 * (h.len[x] + 5 - 8) + short
+    if mgp + lo >= MINOR_REBID_BAR and MINOR_REBID_JUMP:
+        return placed(ctx, (f"5{x}", TO_PLAY))
+    if mgp + lo >= MINOR_REBID_BAR and ctx.ok(f"3{x}"):
+        return f"3{x}", "Invitational."     # opener shows shortness or decides
+    if mgp + hi >= MINOR_REBID_BAR and ctx.ok(f"3{x}"):
+        return f"3{x}", "Invitational."
+    return None
+
+
+def _minor_short_show(ctx: Ctx, x: str, s: str) -> tuple | None:
+    h = ctx.h
+    if not MINOR_SHOW_SHORT or s != x or x not in MINORS or ctx.theirs or h.judge < MINOR_SHOW_MIN:
+        return None
+    if len(ctx.seq) != 4 or strain_of(ctx.seq[2]) not in SUITS or level_of(ctx.seq[2]) > 2 \
+            or _game_forced(ctx.seq, ctx):
+        return None
+    for t in sorted((t for t in SUITS if t != x and h.len[t] <= 1), key=lambda t: h.len[t]):
+        call = f"3{t}"
+        if ctx.ok(call) and rank_of(call) < rank_of('3NT'):
+            return call, f"Short {SYM[t]}: a singleton or void, game try."
+    return None
+
+
+def _minor_short_answer(ctx: Ctx) -> tuple | None:
+    """1m ... 3m 3t: partner showed shortness in t. Game unless my values
+    sit opposite it."""
+    if not MINOR_SHOW_SHORT or ctx.theirs or len(ctx.seq) != 5 or ctx.i_am_opener():
+        return None
+    o = ctx.seq[2]
+    if level_of(ctx.seq[0]) != 1 or strain_of(o) not in SUITS or level_of(o) > 2 \
+            or _game_forced(ctx.seq[:4], ctx):
+        return None                      # the show only follows 1m ... 3m, invitational
+    if ctx.ours[-1][0] != ctx.pd or ctx.ours[-2][0] != ctx.me:
+        return None
+    x = strain_of(ctx.seq[0])
+    mine, last = ctx.seq[-2], ctx.seq[-1]
+    t = strain_of(last)
+    if x not in MINORS or mine != f"3{x}" or level_of(last) != 3 or t not in SUITS or t == x:
+        return None
+    h = ctx.h
+    working = h.judge - h.suit_judge(t) + 3 * max(0, h.len[x] - 3)
+    call = f"5{x}" if working >= MINOR_SHOW_ACCEPT else f"4{x}"
+    return (call, TO_PLAY) if ctx.ok(call) else None
+
+
+def _minor_accept_short(ctx: Ctx, x: str, s: str) -> tuple | None:
+    h = ctx.h
+    if MINOR_ACCEPT_BAR is None or s != x or x not in MINORS:
+        return None
+    short = _short_points(h, x)
+    if not short:
+        return None
+    if h.judge + 3 * max(0, h.len[x] - 5) + short >= MINOR_ACCEPT_BAR and ctx.ok(f"5{x}"):
+        return f"5{x}", TO_PLAY
+    return None
 
 
 def opener_third(ctx: Ctx, x: str) -> tuple | None:
@@ -1522,6 +1706,12 @@ def opener_third(ctx: Ctx, x: str) -> tuple | None:
         # Responder's three-level suit here is invitational: game needs a
         # little more than a minimum.
         s = strain_of(last)
+        five = _minor_raise_game(ctx, x, y)
+        if five:
+            return five
+        short = _minor_short_show(ctx, x, s) or _minor_accept_short(ctx, x, s)
+        if short:
+            return short
         if hcp >= 14 or (hcp >= 13 and level_of(o) == 2):
             if s in MAJORS:
                 return f"4{s}", TO_PLAY
@@ -1674,10 +1864,54 @@ def strong_two(ctx: Ctx) -> tuple:
 
 # ── Weak twos and pre-empts ───────────────────────────────────────────────────
 
+#: Partner's fourth-seat two-bid is sound, not a pre-empt (the user, 2026-11-28:
+#: P P P 2♥ P, South's 3♥ read "Pre-emptive raise: a jump raise on a weak
+#: hand"). `preempt` raised any two-bid to 3M on three trumps and up to 15
+#: judgement points, reading only that partner had opened at the two level.
+#: The whole auction says otherwise: everyone passed first, so there is no
+#: one left to pre-empt, partner has FOURTH_SEAT points, and I am a passed
+#: hand. 3M is an invitation, judged on the fit like any other; 4M is game;
+#: and the opener accepts on FOURTH_SEAT_ACCEPT judgement points, plus one
+#: FIT_POINTS for each trump past the six shown. False: the old raise.
+FOURTH_SEAT_RAISE = True
+FOURTH_SEAT_ACCEPT = 13
+FOURTH_SEAT_PASS_ALERT = "Not enough for game opposite a fourth-seat two-bid."
+#: ...and wherever `continuation` judges the level later (they compete, say),
+#: partner's fourth-seat two-bid counts FOURTH_SEAT[0] points, not a weak
+#: two's 5. False: the old floor.
+FOURTH_SEAT_FLOOR = True
+
+
+def _fourth_seat_two(ctx: Ctx) -> bool:
+    """Was our two-level suit opening made after three passes?"""
+    first = next(i for i, (_, c) in enumerate(ctx.calls) if c != 'Pass')
+    return first == 3 and level_of(ctx.calls[first][1]) == 2
+
+
+def _fourth_seat_raise(ctx: Ctx, x: str) -> tuple:
+    """A passed hand over partner's sound fourth-seat 2M: game, invite, or pass."""
+    h = ctx.h
+    if h.len[x] >= 3:
+        fit = h.judge + _fit_bonus(h, x, 6)
+        if fit + FOURTH_SEAT[0] >= GAME_MAJOR and ctx.ok(f"4{x}"):
+            return f"4{x}", TO_PLAY
+        if fit + FOURTH_SEAT[1] >= GAME_MAJOR and ctx.ok(f"3{x}"):
+            return f"3{x}", f"3+ {SYM[x]}, invitational."
+    return 'Pass', FOURTH_SEAT_PASS_ALERT
+
+
 def preempt(ctx: Ctx) -> tuple:
     seq = ctx.seq
     h = ctx.h
     x = strain_of(seq[0])
+    fourth = FOURTH_SEAT_RAISE and x in MAJORS and _fourth_seat_two(ctx)
+    if fourth and len(seq) == 1:
+        return _fourth_seat_raise(ctx, x)
+    if fourth and len(seq) == 2 and seq[1] == f"3{x}" and ctx.i_am_opener():
+        value = h.judge + FIT_POINTS * max(0, h.len[x] - 6)
+        if value >= FOURTH_SEAT_ACCEPT and ctx.ok(f"4{x}"):
+            return f"4{x}", TO_PLAY
+        return 'Pass', "Declining the invitation."
     if len(seq) == 1:
         if x in MAJORS and h.len[x] >= 2 and h.judge >= 16 and ctx.ok(f"4{x}"):
             return f"4{x}", TO_PLAY
@@ -2906,10 +3140,10 @@ def _partner_length(ctx: Ctx, s: str) -> int:
     mine_first = None
     u = _unusual_cues(ctx) if UNUSUAL_CUE_REPLY else None
     for i, (who, call) in enumerate(ctx.ours):
-        if u and i == 1 and strain_of(call) in u[1] and level_of(call) == 3:
+        if u and i == 1 and strain_of(call) in u[1] and (level_of(call) == 3 or _cue_spot_new(ctx)):
             # Responder's cuebid over their Unusual 2NT shows no clubs or
             # diamonds: a limit raise of ours, or five of the fourth suit.
-            limit = strain_of(call) == u[1][0]
+            limit = strain_of(call) == _limit_cue_suit(ctx, u[1])
             if who != ctx.me and s == (u[0] if limit else u[2]):
                 n = max(n, 3 if limit else 5)
             continue
@@ -2924,7 +3158,7 @@ def _partner_length(ctx: Ctx, s: str) -> int:
         if n:
             n += 1                       # partner bid it again
         elif mine_first is not None:
-            n = 3                        # a raise of my suit
+            n = 4 if _minor_raise_four(ctx.seq, i) else 3   # a raise of my suit
         elif i == 0:
             lvl = level_of(call)
             if ctx.we_opened:
@@ -3135,6 +3369,8 @@ def _jam_spot(ctx: Ctx) -> str | None:
         return None
     if not ctx.theirs and (not JAM_UNCONTESTED or level_of(ctx.seq[0]) == 1):
         return None
+    if FOURTH_SEAT_RAISE and ctx.we_opened and _fourth_seat_two(ctx):
+        return None                      # a sound opening after three passes, not a pre-empt
     if not JAM_OVER_BIDS and any(c != 'X' for _, c in ctx.theirs):
         return None
     game = f"4{x}" if x in MAJORS else f"5{x}"
@@ -3166,7 +3402,36 @@ def _after_jam(ctx: Ctx) -> tuple | None:
     at = ctx.calls.index(ctx.ours[1])
     before = Ctx(jammer, [], _replay(ctx.auction, at))
     if ctx.seq[1] == _jam_spot(before):
+        lott = _jam_opener_lott(ctx)
+        if lott:
+            return lott
         return 'Pass', "The contract is placed." if JAM_NEVER_AGAIN else "Partner placed the contract."
+    return None
+
+
+#: After partner's jump to game in my one-level major and their bid over it,
+#: the opener still counts the fit by total tricks: the jump shows four or
+#: more, so with seven of my own (11 together) I compete to the five level,
+#: never past LOTT_MAX. The jump describes partner's hand; it does not place
+#: the contract for a one-level opener, whose length is still unknown. Fresh
+#: deal 117 seed 7M: 1♥ (2♥) 4♥ (4♠) P on ♥AKT9754 ♠-, 4♠ made with an
+#: overtrick where 5♥ was one down (the user, 2026-12-01). False: pass.
+JAM_OPENER_LOTT = True
+
+
+def _jam_opener_lott(ctx: Ctx) -> tuple | None:
+    if not JAM_OPENER_LOTT or not ctx.i_am_opener() or len(ctx.seq) != 2:
+        return None
+    x = strain_of(ctx.seq[0])
+    if x not in MAJORS or level_of(ctx.seq[0]) != 1 or ctx.seq[1] != f"4{x}":
+        return None
+    last = ctx.calls[-1][1]
+    if not parse_bid(last) or ctx.calls[-1][0] == ctx.pd:
+        return None
+    total = ctx.h.len[x] + max(4, _partner_length(ctx, x))
+    call = ctx.cheapest(x, 4)
+    if call and level_of(call) <= min(LOTT_MAX, total - 6):
+        return call, LOTT_ALERT
     return None
 
 
@@ -3330,6 +3595,170 @@ def _minor_not_notrump(ctx: Ctx, decision: tuple | None) -> tuple | None:
     return None
 
 
+#: The minor-suit game bar by fit length (study, 2026-11-28; all off). Today
+#: a minor game has no bar of its own: the rules bid 3NT on GAME and
+#: `_minor_not_notrump` turns some of those into 5m. GAME_MINOR_8/9/10 give
+#: an eight-, nine- and ten-plus-card known fit (my length plus what partner's
+#: bids have shown, `_partner_length`) its own bar on judgement points plus
+#: partner's shown minimum (`_partner_min`), no fit bonus. Where a rule stops
+#: below game in our minor (Pass of our partscore, or a non-forcing bid of the
+#: minor below five) with that many, bid five of it. GAME_MINOR_DOWN also
+#: takes a 3NT or 5m "To play" back to a partscore below the bar, where the
+#: auction is not game forcing. GAME_MINOR_NT_FIT: with a known fit of this
+#: many, a 3NT "To play" becomes 5m (5m beats 3NT double dummy on 9+ fits).
+GAME_MINOR_8: int | None = 38
+GAME_MINOR_9: int | None = None
+GAME_MINOR_10: int | None = None
+GAME_MINOR_DOWN = True
+#: ...where our side overcalled: False keeps a 3NT (True) or every call (None) as it was.
+GAME_MINOR_DOWN_OVERCALL: bool | None = False
+GAME_MINOR_NT_FIT: int | None = None
+#: The user's idea (2026-11-28): with a known 9- or 10-card minor fit and
+#: MINOR_INVITE_9/10 or more (judgement points plus partner's shown minimum)
+#: where a rule would stop, bid four of the minor, invitational; partner bids
+#: five with MINOR_INVITE_EXTRA points over the minimum its bids showed, else
+#: passes. MINOR_INVITE_CONTESTED: invite when they have bid too.
+MINOR_INVITE_9: int | None = None
+MINOR_INVITE_10: int | None = None
+MINOR_INVITE_EXTRA = 3
+MINOR_INVITE_CONTESTED = True
+MINOR_INVITE_ALERT = "Invitational to five."
+
+
+def _our_minor_fit(ctx: Ctx) -> tuple | None:
+    """(fit length, minor) of our longest known 8+ minor fit, None if there
+    is none, or if a major fit of 8+ is known."""
+    theirs = _their_suits(ctx)
+    lens = {s: ctx.h.len[s] + _partner_length(ctx, s) for s in SUITS}
+    if MINOR_REBID_READ_FIVE and ctx.we_opened and ctx.opener == ctx.pd:
+        x = strain_of(ctx.seq[0])
+        rebids = [c for w, c in ctx.ours[1:] if w == ctx.pd and strain_of(c) == x]
+        if x in MINORS and level_of(ctx.seq[0]) == 1 and rebids and _partner_length(ctx, x) < 5:
+            lens[x] = ctx.h.len[x] + 5       # 1m then 2m: five or six, never four
+    if any(lens[s] >= 8 and _partner_length(ctx, s) for s in MAJORS):
+        return None
+    best = None
+    for m in MINORS:
+        if m in theirs or not _partner_length(ctx, m) or lens[m] < 8:
+            continue
+        if best is None or lens[m] > best[0]:
+            best = (lens[m], m)
+    return best
+
+
+def _my_parity(ctx: Ctx) -> int:
+    if ctx.we_opened:
+        return 0 if ctx.i_am_opener() else 1
+    return 0 if ctx.ours and ctx.ours[0][0] == ctx.me else 1
+
+
+def _minor_game_bar(ctx: Ctx, decision: tuple | None) -> tuple | None:
+    bars = {8: GAME_MINOR_8, 9: GAME_MINOR_9, 10: GAME_MINOR_10}
+    if decision is None or (all(b is None for b in bars.values()) and GAME_MINOR_NT_FIT is None
+                            and MINOR_INVITE_9 is None and MINOR_INVITE_10 is None):
+        return None
+    if ctx.auction.doubled != 'None' or _in_notrump_system(ctx) or _owns_artificial(ctx):
+        return None
+    if MINOR_SHOW_SHORT and _minor_short_answer(ctx):
+        return None                      # the shortness exchange has judged game
+    fit = _our_minor_fit(ctx)
+    if fit is None:
+        return None
+    n, m = fit
+    call, alert = decision
+    five = f"5{m}"
+    hb = ctx.auction.highest_bid
+    ours_high = hb is None or hb[2] in (ctx.me, ctx.pd)
+    if GAME_MINOR_NT_FIT is not None and n >= GAME_MINOR_NT_FIT and call == '3NT' \
+            and alert == TO_PLAY and ctx.ok(five):
+        return five, TO_PLAY
+    invite = _minor_invite(ctx, decision, n, m)
+    if invite:
+        return invite
+    bar = bars[min(n, 10)]
+    if bar is None:
+        return None
+    est = ctx.h.judge + _partner_min(ctx.seq, 1 - _my_parity(ctx), ctx.natural)
+    cur = ctx.current()
+    below = cur is None or rank_of(cur) < rank_of('3NT') or (strain_of(cur) == m and level_of(cur) < 5)
+    if est >= bar and ours_high and below and ctx.ok(five):
+        low = 'forcing' in alert.lower() or 'artificial' in alert.lower()
+        if not low and (call == 'Pass' or (strain_of(call) == m and level_of(call) < 5)):
+            return five, TO_PLAY
+    keep = not ctx.we_opened and (GAME_MINOR_DOWN_OVERCALL is None
+                                  or (GAME_MINOR_DOWN_OVERCALL is False and call == '3NT'))
+    if GAME_MINOR_DOWN and est < bar and alert == TO_PLAY and call in ('3NT', five) \
+            and not keep and not _game_forced(ctx.seq, ctx):
+        last = ctx.partners()[-1] if ctx.partners() else None
+        if last and strain_of(last) == m and hb is not None and hb[2] == ctx.pd:
+            return 'Pass', "No game."
+        low = ctx.cheapest(m)
+        if low and level_of(low) <= 4:
+            return low, natural(m)
+    return None
+
+
+def _minor_invite(ctx: Ctx, decision: tuple, n: int, m: str) -> tuple | None:
+    """Four of our minor, invitational, where a rule would stop below it."""
+    lo = MINOR_INVITE_9 if n == 9 else MINOR_INVITE_10 if n >= 10 else None
+    if lo is None or (ctx.theirs and not MINOR_INVITE_CONTESTED):
+        return None
+    call, alert = decision
+    hb = ctx.auction.highest_bid
+    if hb is not None and hb[2] not in (ctx.me, ctx.pd):
+        return None
+    four = f"4{m}"
+    cur = ctx.current()
+    if not ctx.ok(four) or (cur is not None and rank_of(cur) >= rank_of('3NT')):
+        return None
+    low = 'forcing' in alert.lower() or 'artificial' in alert.lower()
+    if low or not (call == 'Pass' or (strain_of(call) == m and level_of(call) < 4)):
+        return None
+    if ctx.h.judge + _partner_min(ctx.seq, 1 - _my_parity(ctx), ctx.natural) < lo:
+        return None
+    return four, MINOR_INVITE_ALERT
+
+
+def _minor_invite_answer(ctx: Ctx) -> tuple | None:
+    """Partner's 4m raised our minor partscore: five with a maximum."""
+    if MINOR_INVITE_9 is None and MINOR_INVITE_10 is None:
+        return None
+    if len(ctx.seq) < 2 or ctx.ours[-1][0] != ctx.pd or ctx.auction.doubled != 'None':
+        return None
+    if ctx.theirs and not MINOR_INVITE_CONTESTED:
+        return None                      # their bids leave our 4m natural, not an invitation
+    last = ctx.seq[-1]
+    m = strain_of(last)
+    if level_of(last) != 4 or m not in MINORS or not ctx.h.len[m]:
+        return None
+    if not any(strain_of(c) == m and level_of(c) < 4 for c in ctx.seq[:-1]):
+        return None
+    at = max(k for k, (w, c) in enumerate(ctx.calls) if w == ctx.pd and c == last)
+    before = [(w, c) for w, c in ctx.calls[:at] if c not in ('Pass', 'X', 'XX')]
+    if not before or before[-1][0] not in (ctx.me, ctx.pd) or rank_of(before[-1][1]) >= rank_of('3NT'):
+        return None                      # the invitation raised our own partscore
+    if _in_notrump_system(ctx) or _owns_artificial(ctx):
+        return None
+    if ctx.h.judge - _partner_min(ctx.seq, _my_parity(ctx), ctx.natural) >= MINOR_INVITE_EXTRA \
+            and ctx.ok(f"5{m}"):
+        return f"5{m}", TO_PLAY
+    return 'Pass', "Declining the invitation."
+
+
+def _owns_artificial(ctx: Ctx) -> bool:
+    """Has our side made a suit bid that does not show its suit (a cuebid,
+    a transfer, an artificial 2C, new minor forcing)? Then the fit reading is
+    not trusted. `shown_suit` reads new minor forcing (1x 1y 1NT 2m) as clubs
+    or diamonds, so it is checked here."""
+    seq = ctx.seq
+    if (len(seq) >= 4 and level_of(seq[0]) == 1 and strain_of(seq[0]) in SUITS
+            and level_of(seq[1]) == 1 and strain_of(seq[1]) in SUITS and seq[2] == '1NT'
+            and seq[3] == ('2D' if seq[0] == '1C' else '2C')):
+        return True
+    return any(strain_of(c) in SUITS and shown_suit(ctx.seq, i, ctx.natural) != strain_of(c)
+               for i, c in enumerate(ctx.seq))
+
+
 def _agreed(ctx: Ctx, s: str) -> bool:
     """Have both of us bid `s` naturally?"""
     return all(any(w == who and strain_of(c) == s and shown_suit(ctx.seq, i, ctx.natural) == s
@@ -3380,6 +3809,8 @@ def continuation(ctx: Ctx) -> tuple:
                       and plen[s] + mylen[s] >= 8), None)
     elif OVER_1NT_2C and not ctx.we_opened and seq[0] == '2C':
         pmin = OVERCALL_2[0] if p_parity == 0 else 0     # (1NT) 2♣: Cappelletti
+    elif FOURTH_SEAT_FLOOR and ctx.we_opened and p_parity == 0 and _fourth_seat_two(ctx):
+        pmin = max(pmin, FOURTH_SEAT[0])                 # P P P 2x: sound, not weak
     comb = h.judge + pmin
     gf = _game_forced(seq, ctx) and not two
     current = ctx.current()
@@ -3646,9 +4077,16 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
     forced = _opener_over_forcing_response(ctx)
     if forced:
         return forced
+    forced = _opener_over_one_level_response(ctx) or _responder_after_forced_rebid(ctx)
+    if forced:
+        return forced
     natural_2nt = _answer_natural_2nt(ctx)
     if natural_2nt:
         return natural_2nt
+
+    defense = _two_suiter_response(ctx) or _after_two_suiter_double(ctx)
+    if defense:
+        return defense
 
     # Responder's first call over interference.
     if len(seq) == 1 and not ctx.i_am_opener() and level_of(first) == 1:
@@ -4109,6 +4547,13 @@ def _opener_over_forcing_response(ctx: Ctx) -> tuple | None:
         return None
     if ARTIFICIAL_READ and _our_drury(ctx):
         return None
+    # Over their Michaels or Unusual 2NT, responder's two-level call is a
+    # cuebid (artificial, `_unusual_cue_reply` answers it) or a natural,
+    # non-forcing suit (`MICHAELS_DEFENSE`): 1♥ (2♥) 2♠ is a heart raise,
+    # and reading it as spades bid 4♠ doubled for -1,900 (combined PR check,
+    # 2026-11-30).
+    if _two_suiter_spot(ctx) is not None:
+        return None
     y = strain_of(seq[1])
     x = strain_of(seq[0])
     if y not in SUITS or y == x or level_of(seq[1]) != 2:
@@ -4141,6 +4586,120 @@ def _opener_over_forcing_response(ctx: Ctx) -> tuple | None:
     call = ctx.cheapest(x, 2)
     if call and level_of(call) <= 3:
         return call, f"Rebidding {SYM[x]}."
+    return None
+
+
+#: Opener after 1x (y) 1r (P) or 1x (X) 1r (P): responder's new suit at the
+#: one level, by an unpassed hand, is forcing whether or not they came in
+#: (the user's board, 2026-11-28: 1♣ (1♦) 1♥ (P) P on ♠8732 ♥4 ♦AK6
+#: ♣KJ952 opposite ♠QT96 ♥AQ7632 ♦8 ♣A4, played in 1♥ with the 4-4 spade
+#: fit unfound). Only the two-level new suit had a rule
+#: (`_opener_over_forcing_response`); the one-level one fell to
+#: `ai._rebid`, which bids only a fit or a six-card suit and else passes.
+#: Opener rebids as when they are silent: raise a major on four, a one-level
+#: major, notrump balanced (with their suit stopped), rebid a six-card suit,
+#: a lower new suit, else the opening suit. Strength in judgement points.
+#: Over their bid (1x (y) 1r (2z)) partner gets another call, so it is not
+#: forced: left to the existing rules.
+ONE_LEVEL_FORCING = True
+#: ...and while they keep passing, every later call of ours is the one made
+#: when they are silent (`one_suit`): new minor forcing, preferences, game
+#: tries. Notrump only with their suit stopped; else the fallback.
+ONE_LEVEL_RESPONDER = True
+
+
+def _responder_after_forced_rebid(ctx: Ctx) -> tuple | None:
+    """Every later call after 1x (y) 1r (P) z, while they only pass: the
+    calls made when they are silent (`one_suit`), notrump only with their
+    suit stopped and never a bid of their suit; else the fallback."""
+    if not (ONE_LEVEL_FORCING and ONE_LEVEL_RESPONDER) or not ctx.we_opened:
+        return None
+    i = next(k for k, (_, c) in enumerate(ctx.calls) if c != 'Pass')
+    if len(ctx.calls) < i + 6 or len(ctx.seq) > 6:
+        return None
+    (w0, c0), (_, c1), (w2, c2), (_, c3) = ctx.calls[i:i + 4]
+    x, r = strain_of(c0), strain_of(c2)
+    if (w0 not in (ctx.me, ctx.pd) or w2 == w0 or level_of(c0) != 1 or x not in SUITS
+            or c3 != 'Pass' or level_of(c2) != 1 or r not in SUITS
+            or r == x or ctx.passed_hand(w2)):
+        return None
+    if any(w not in (ctx.me, ctx.pd) and c != 'Pass' for w, c in ctx.calls[i + 2:]):
+        return None
+    if c1 == 'X':
+        y = None
+    elif level_of(c1) == 1 and strain_of(c1) in SUITS and strain_of(c1) not in (x, r):
+        y = strain_of(c1)
+    else:
+        return None
+    if ARTIFICIAL_READ and _their_artificial(ctx, i + 1):
+        return None
+    if y and any(strain_of(c) == y for c in ctx.seq):
+        return None
+    d = one_suit(ctx)
+    if not d or not ctx.ok(d[0]):
+        return None
+    if y and strain_of(d[0]) == 'NT' and not ctx.h.stopper(y):
+        return None
+    if y and strain_of(d[0]) == y:
+        return None
+    return d
+
+
+def _opener_over_one_level_response(ctx: Ctx) -> tuple | None:
+    if not ONE_LEVEL_FORCING or not ctx.i_am_opener() or not ctx.we_opened:
+        return None
+    i = next(k for k, (_, c) in enumerate(ctx.calls) if c != 'Pass')
+    if len(ctx.calls) != i + 4:
+        return None
+    (w0, c0), (_, c1), (w2, c2), (_, c3) = ctx.calls[i:]
+    x, r = strain_of(c0), strain_of(c2)
+    if (w0 != ctx.me or w2 != ctx.pd or level_of(c0) != 1 or x not in SUITS
+            or c3 != 'Pass' or level_of(c2) != 1 or r not in SUITS or r == x
+            or ctx.passed_hand(ctx.pd)):
+        return None
+    if c1 == 'X':
+        y = None
+    elif level_of(c1) == 1 and strain_of(c1) in SUITS and strain_of(c1) not in (x, r):
+        y = strain_of(c1)
+    else:
+        return None
+    if ARTIFICIAL_READ and _their_artificial(ctx, i + 1):
+        return None
+    h = ctx.h
+    j = h.judge
+    if r in MAJORS and h.len[r] == 3:
+        return None          # the fallback's three-card raise (measured better)
+    if r in MAJORS and h.len[r] >= 4:
+        if j >= 18 and ctx.ok(f"4{r}"):
+            return f"4{r}", TO_PLAY
+        if j >= 15 and ctx.ok(f"3{r}"):
+            return f"3{r}", f"4+ {SYM[r]} support, invitational."
+        if ctx.ok(f"2{r}"):
+            return f"2{r}", f"4+ {SYM[r]} support."
+    for z in ('H', 'S'):
+        if (z not in (x, y) and SUITS.index(z) > SUITS.index(r) and h.len[z] >= 4
+                and j <= 18 and ctx.ok(f"1{z}")):
+            return f"1{z}", f"4+ {SYM[z]}."
+    stopped = y is None or h.stopper(y)
+    stop = f", {SYM[y]} stopper" if y else ""
+    if h.balanced and stopped:
+        if j <= 14 and ctx.ok('1NT'):
+            return '1NT', f"Minimum, balanced{stop}."
+        if 18 <= j <= 19 and ctx.ok('2NT'):
+            return '2NT', f"Balanced, extra values{stop}."
+    if r in MINORS and h.len[r] >= 4 and ctx.ok(f"2{r}"):
+        return f"2{r}", f"4+ {SYM[r]} support."
+    if h.len[x] >= 6:
+        if j >= 17 and ctx.ok(f"3{x}"):
+            return f"3{x}", f"6+ {SYM[x]}, extra values."
+        if ctx.ok(f"2{x}"):
+            return f"2{x}", f"Rebidding {SYM[x]}."
+    for z in sorted(SUITS, key=lambda s: (h.len[s], SUITS.index(s)), reverse=True):
+        if (z not in (x, y, r) and h.len[z] >= 4 and SUITS.index(z) < SUITS.index(x)
+                and ctx.ok(f"2{z}")):
+            return f"2{z}", f"4+ {SYM[z]}."
+    if ctx.ok(f"2{x}"):
+        return f"2{x}", f"Rebidding {SYM[x]}."
     return None
 
 
@@ -4347,11 +4906,34 @@ JUMP_OVERCALL_GAME = True
 #: so no rule answered either and the fallback passed: 1♠ (2NT) 3♣ P with
 #: ♠AJ543 ♥J42 ♦A74 ♣KT played 3♣ for -200; 5♠ makes (Nov 4 2026).
 UNUSUAL_CUE_REPLY = True
+#: The lower cuebid over Michaels of our minor shows five of the other minor
+#: (1♣ (2♣) 2♥: 5+ ♦), forcing. With no stopper in their hearts opener's 3NT
+#: became 3♦ "To play" (`_fit_over_notrump`) and responder raised it to 4♦,
+#: past 3NT and short of game, with ♣KJT96 opposite ♣A543 unseen (the user's
+#: review of PR #77, 2026-11-30). Opener now raises with three, forcing;
+#: responder with four of our minor bids four of it, the double fit, and
+#: opener bids game in the longer fit (the user: double fits bid game more
+#: aggressively).
+DOUBLE_FIT_CUE = True
+#: After the limit cuebid and their bid (1♥ (2♥) 2♠ (3♣)), opener passes a
+#: minimum and competes only with this many judgement points; partner gets
+#: another call and doubles with four of their suit, else competes at the
+#: three level (the user, 2026-11-30).
+CUE_RAISE_MIN_PASS = True
+#: ...and opener bids game over the double fit only with this many judgement
+#: points, else passes 4♣ (5+ clubs) or corrects to 4♦; None bids game on
+#: any hand. Five of a minor took fewer tricks than the points suggest (the
+#: user's pick, 2026-11-30: "opener 5m only with extras").
+DOUBLE_FIT_GAME_JUDGE: float | None = 14
+CUE_RAISE_COMPETE = 12
 
 
 def _unusual_cues(ctx: Ctx) -> tuple | None:
     """(x, their two suits, the fourth suit, start index) when our 1x opening
     was overcalled with a direct 2NT, their only bid so far."""
+    spot = _two_suiter_spot(ctx)
+    if spot is not None:
+        return spot[:4] if len(ctx.calls) >= spot[3] + 3 else None
     i = next((k for k, (_, c) in enumerate(ctx.calls) if c != 'Pass'), None)
     if i is None or len(ctx.calls) < i + 3:
         return None
@@ -4363,6 +4945,17 @@ def _unusual_cues(ctx: Ctx) -> tuple | None:
     shown = [s for s in SUITS if s != x][:2]
     rest = [s for s in SUITS if s != x and s not in shown]
     return x, shown, rest[0] if rest else None, i
+
+
+def _cue_spot_new(ctx: Ctx) -> bool:
+    """The cuebids over their two-suiter follow bridgebum (`MICHAELS_DEFENSE`)."""
+    return _two_suiter_spot(ctx) is not None
+
+
+def _limit_cue_suit(ctx: Ctx, shown: list) -> str:
+    """Which of their suits responder cuebids for a limit raise: bridgebum's
+    higher one (the only one, after Michaels over a major), before the cheaper."""
+    return shown[-1] if _cue_spot_new(ctx) else shown[0]
 
 
 def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
@@ -4384,9 +4977,9 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
     if not after or after[0][0] != responder:
         return None
     cue = after[0][1]
-    if strain_of(cue) not in shown or level_of(cue) != 3:
+    if strain_of(cue) not in shown or level_of(cue) != 3 and not _cue_spot_new(ctx):
         return None
-    limit = strain_of(cue) == shown[0]
+    limit = strain_of(cue) == _limit_cue_suit(ctx, shown)
     stops = all(h.stopper(s) for s in shown)
 
     def game() -> tuple | None:
@@ -4406,9 +4999,13 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
                 g = game()
                 if g:
                     return g
+            if CUE_RAISE_MIN_PASS and after[1][1] != 'Pass' and h.judge < CUE_RAISE_COMPETE:
+                return 'Pass', "Minimum."
             call = ctx.cheapest(x, 3)
             if call and (level_of(call) == 3 or (level_of(call) == 4 and x in MINORS
                                                     and after[1][1] == 'Pass')):
+                if CUE_RAISE_MIN_PASS and after[1][1] != 'Pass':
+                    return call, f"Competing, {SYM[x]}: a little extra."
                 return call, f"Minimum, {SYM[x]}."
             return 'Pass', "Minimum."
         if rest in MAJORS and h.len[rest] >= 3 and ctx.ok(f"4{rest}"):
@@ -4417,11 +5014,34 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
             return f"4{x}", f"6+ {SYM[x]}. To play."
         if stops and ctx.ok('3NT'):
             return '3NT', f"{SYM[shown[0]]} and {SYM[shown[1]]} stopped."
+        if DOUBLE_FIT_CUE and rest in MINORS and h.len[rest] >= 3:
+            call = ctx.cheapest(rest, 3)
+            if call and level_of(call) == 3:
+                return call, f"3+ {SYM[rest]}. Forcing."
         if x in MAJORS and ctx.ok(f"4{x}"):
             return f"4{x}", TO_PLAY
         if ctx.ok('3NT'):
             return '3NT', TO_PLAY
         return None
+    # Responder, after the lower cuebid and opener's raise of the fourth
+    # suit (1♣ (2♣) 2♥ P 3♦): four of our minor with four of it shows the
+    # double fit, forcing; opener bids game in the longer fit.
+    if DOUBLE_FIT_CUE and not limit and rest in MINORS and x in MINORS:
+        if (not ctx.i_am_opener() and mine == [cue] and len(partners) == 2
+                and partners[1] == f"3{rest}" and len(after) == 4):
+            if h.len[x] >= 4 and ctx.ok(f"4{x}"):
+                return f"4{x}", (f"4+ {SYM[x]}, double fit." if DOUBLE_FIT_GAME_JUDGE is not None
+                                 else f"4+ {SYM[x]}, double fit. Forcing.")
+        if (ctx.i_am_opener() and len(mine) == 2 and mine[1] == f"3{rest}"
+                and partners == [cue, f"4{x}"] and len(after) == 6):
+            if DOUBLE_FIT_GAME_JUDGE is not None and h.judge < DOUBLE_FIT_GAME_JUDGE:
+                if h.len[x] >= 5:
+                    return 'Pass', "Minimum."
+                if ctx.ok(f"4{rest}"):
+                    return f"4{rest}", f"Minimum, {SYM[rest]}."
+            call = f"5{x}" if h.len[x] >= 5 else f"5{rest}"
+            if ctx.ok(call):
+                return call, TO_PLAY
     # Responder, after the limit raise: opener bid game.
     if (not ctx.i_am_opener() and limit and mine == [cue] and len(partners) == 2
             and partners[1] in ('3NT', f"4{x}", f"5{x}") and ctx.ours[-1][0] == ctx.pd):
@@ -4433,7 +5053,162 @@ def _unusual_cue_reply(ctx: Ctx) -> tuple | None:
             g = game()
             if g:
                 return g
+        their = after[1][1]
+        if CUE_RAISE_MIN_PASS and len(partners) == 1 and parse_bid(their):
+            # Opener passed their bid with a minimum: responder decides.
+            s = strain_of(their)
+            if (s in SUITS and h.len[s] >= 4 and level_of(their) <= 3
+                    and ctx.calls[-1][1] == 'Pass' and ctx.ok('X')):
+                return 'X', f"Penalty: 4+ {SYM[s]}."
+            call = ctx.cheapest(x, 3)
+            if call and level_of(call) == 3:
+                return call, f"Competing, {SYM[x]}."
         return 'Pass', "No game."
+    return None
+
+
+#: Our defense to their two-suited overcall straight over our 1x opening,
+#: from bridgebum.com: Michaels (https://www.bridgebum.com/defense_to_michaels.php)
+#: and Unusual 2NT (https://www.bridgebum.com/unusual_vs_unusual.php). The
+#: user's board (2026-11-28): P 1♠ (2♠) X was alerted "Negative: 4+ ♥, 8+
+#: HCP", because `_negative_double` read the Michaels cuebid as a natural
+#: spade overcall and promised the suit the cuebid SHOWED. Over a two-suiter
+#: the double instead shows values and the wish to penalize at least one of
+#: their suits; denying three-card support of a major. The cuebid of their
+#: higher known suit is a limit raise or better; the cuebid of the lower one
+#: (both their suits known) shows five of the fourth suit, forcing; raises
+#: and the fourth suit are natural and non-forcing; four of our suit is
+#: pre-emptive. Before, the only call with values and no fit was a 3NT that
+#: needed a stopper in OUR suit (1♥ (2♥) 3NT "13+ HCP, ♥ stopper").
+MICHAELS_DEFENSE = True
+#: ...the same over their Unusual 2NT, where the cheaper cuebid used to be
+#: the limit raise and the dearer one the fourth suit; bridgebum has them the
+#: other way round, and the double too.
+UNUSUAL_DEFENSE = True
+#: The double's values, in judgement points.
+TWO_SUITER_X_JUDGE = 10
+TWO_SUITER_X_ALERT = "Values, penalty interest in their suits."
+
+
+def _defense_on(ctx: Ctx, two: str) -> bool:
+    return MICHAELS_DEFENSE if two != '2NT' else UNUSUAL_DEFENSE
+
+
+def _two_suiter_spot(ctx: Ctx) -> tuple | None:
+    """(x, their known suits low to high, the fourth suit or None, start
+    index, their call) when our 1x opening was overcalled straight away with
+    Michaels or the Unusual 2NT, and that is still their only bid -- with
+    the defense for it switched on."""
+    i = next((k for k, (_, c) in enumerate(ctx.calls) if c != 'Pass'), None)
+    if i is None or len(ctx.calls) < i + 2:
+        return None
+    (w0, c0), (_, c1) = ctx.calls[i], ctx.calls[i + 1]
+    x = strain_of(c0)
+    if w0 not in (ctx.me, ctx.pd) or level_of(c0) != 1 or x not in SUITS:
+        return None
+    if c1 not in ('2NT', f"2{x}") or not _defense_on(ctx, c1):
+        return None
+    if [c for _, c in ctx.theirs if parse_bid(c)][:1] != [c1]:
+        return None
+    if c1 == '2NT':
+        known = [s for s in SUITS if s != x][:2]
+    elif x in MINORS:
+        known = ['H', 'S']
+    else:
+        known = ['S' if x == 'H' else 'H']
+    rest = [s for s in SUITS if s != x and s not in known]
+    fourth = rest[0] if len(rest) == 1 else None
+    return x, known, fourth, i, c1
+
+
+def _two_suiter_response(ctx: Ctx) -> tuple | None:
+    """Responder's call straight over their two-suiter (bridgebum, above)."""
+    spot = _two_suiter_spot(ctx)
+    if spot is None:
+        return None
+    x, known, fourth, i, two = spot
+    if ctx.i_am_opener() or len(ctx.calls) != i + 2:
+        return None
+    h = ctx.h
+    hcp, sup, need = h.hcp, h.len[x], _cue_support(x)
+    unusual = two == '2NT'
+    limit = ctx.cheapest(known[-1], 2)
+    other = ctx.cheapest(known[0], 2) if len(known) == 2 else None
+    # The cuebid of their lower suit: five of the fourth suit, forcing (game
+    # forcing over the 2NT).
+    gf = 12 if unusual else 10
+    if (other and fourth and h.len[fourth] >= 5 and hcp >= gf and sup < need
+            and level_of(other) <= 3):
+        what = "game forcing" if unusual else "forcing"
+        return other, f"Cuebid: 5+ {SYM[fourth]}, {gf}+ HCP, {what}. Artificial."
+    if limit and sup >= need and hcp >= 10 and level_of(limit) <= 3:
+        return limit, f"Cuebid: {need}+ {SYM[x]}, 10+ HCP. Limit raise or better. Artificial."
+    jump = f"4{x}"
+    if x in MAJORS and ctx.ok(jump) and (sup >= 5 and 4 <= hcp <= 11 or sup == 4 and 4 <= hcp <= 9):
+        return jump, f"4+ {SYM[x]}, under 12 HCP. Pre-emptive."
+    if x in MINORS and ctx.ok(jump) and sup >= 5 and 4 <= hcp <= 9 and ctx.cheapest(x, 2) != jump:
+        return jump, f"5+ {SYM[x]}, under 10 HCP. Pre-emptive."
+    if sup >= (3 if x in MAJORS else need) and 6 <= hcp <= 9:
+        call = ctx.cheapest(x, 2)
+        if call and level_of(call) <= 3:
+            return call, f"{3 if x in MAJORS else need}+ {SYM[x]}, 6-9 HCP. Not forcing."
+    naturals = [fourth] if fourth else [s for s in MINORS if s != x]
+    for s in sorted(naturals, key=lambda s: (-h.len[s], SUITS.index(s))):
+        call = ctx.cheapest(s, 2)
+        if h.len[s] >= 5 and 6 <= hcp <= 9 and call and level_of(call) <= 3:
+            return call, f"5+ {SYM[s]}, 6-9 HCP. Not forcing."
+    # The double: values, no fit for our major, and four or more in a suit
+    # they may hold (their known suits, and over 1M (2M) either minor). Over
+    # our minor it is any hand with values and no other call: a 15 HCP hand
+    # with 3-3 majors passed 1♣ (2♣) (the whole-auction audit, 2026-11-28).
+    maybe = known + ([s for s in MINORS] if not fourth and not unusual else [])
+    if (h.judge >= TWO_SUITER_X_JUDGE and ctx.ok('X')
+            and (x in MINORS or sup <= 2 and any(h.len[s] >= 4 for s in maybe))):
+        return 'X', (f"{TWO_SUITER_X_ALERT[:-1]}, 2 or fewer {SYM[x]}."
+                     if x in MAJORS else TWO_SUITER_X_ALERT)
+    return 'Pass', "Nothing to show."
+
+
+def _after_two_suiter_double(ctx: Ctx) -> tuple | None:
+    """After responder's values double of their two-suiter: 1x (2x) X (bid).
+    Opener doubles their bid with four of it, rebids a six-card suit, else
+    passes for partner; responder, when that comes round, doubles with four
+    of it (three and 12+ HCP), bids a five-card suit of its own, else
+    passes. Partner's penalty double stands."""
+    spot = _two_suiter_spot(ctx)
+    if spot is None:
+        return None
+    x, known, fourth, i, two = spot
+    calls = ctx.calls[i + 2:]
+    if not calls or calls[0][1] != 'X' or calls[0][0] == ctx.calls[i][0]:
+        return None
+    after = [c for _, c in calls[1:]]
+    h = ctx.h
+    if not after or 'XX' in after:
+        return None
+    run = after[0]
+    s = strain_of(run) if parse_bid(run) else None
+    if ctx.i_am_opener() and len(after) == 1:
+        if s in SUITS and s != x and h.len[s] >= 4 and level_of(run) <= 3 and ctx.ok('X'):
+            return 'X', f"Penalty: 4+ {SYM[s]}."
+        if h.len[x] >= 6:
+            call = ctx.cheapest(x, 2)
+            if call and level_of(call) <= 3:
+                return call, f"6+ {SYM[x]}."
+        return 'Pass', "Partner's double showed values."
+    if not ctx.i_am_opener() and len(after) == 3 and after[1:] == ['Pass', 'Pass'] and s in SUITS:
+        if s != x and (h.len[s] >= 4 or h.len[s] >= 3 and h.hcp >= 12) and ctx.ok('X'):
+            return 'X', f"Penalty: 3+ {SYM[s]}."
+        for t in sorted(SUITS, key=lambda t: (-h.len[t], SUITS.index(t))):
+            if t in (x, s) or t in known or h.len[t] < 5:
+                continue
+            call = ctx.cheapest(t, 2)
+            if call and level_of(call) <= 3:
+                return call, f"5+ {SYM[t]}."
+        return 'Pass', "Nothing more to show."
+    if after[1:] and after[-1] == 'Pass' and after[-2:-1] == ['X'] and (
+            ctx.i_am_opener() and len(after) == 5 or not ctx.i_am_opener() and len(after) == 3):
+        return 'Pass', "Partner's double is for penalty."
     return None
 
 
@@ -6597,6 +7372,37 @@ def _cappelletti_choice(pair: str, s: str) -> str:
     return f"Choosing between partner's {pair}." if CAPPELLETTI_CHOICE_ALERT else natural(s)
 
 
+#: (1x) X (2y) P (3z) P (P): I passed freely over their bid, and partner,
+#: the doubler, has passed since. The takeout double was of a bid long
+#: gone, so nothing asks me to answer it, and my pass already said I had no
+#: suit worth naming. `_advance` looked only at the call just made: a pass
+#: there sent the auction back to ai.py's `_advance_double`, which answers
+#: "whatever the level" because a pass "converts the double to penalty" --
+#: true only while partner's X is the call on the table. The user's board
+#: (2026-11-28): 1♣ X 2♠ P 3♦ P P 3♥ on ♠JT6 ♥Q43 ♦AK3 ♣8532, a three-card
+#: suit at the three level after passing, -200.
+#: Measured +0.11, +0.06, +0.02 a board (t +2.55, +1.51, +0.65; seeds
+#: 7M/8M/9M x 20,000 deals, 153-181 auctions changed each). Still bidding a
+#: five-card suit (6+ HCP) changed nothing: such a hand advanced the first
+#: time. False keeps the old answer.
+PASSED_ADVANCER_STANDS = True
+
+
+def _passed_advancer(ctx: Ctx) -> tuple | None:
+    """I passed after partner's takeout double and their bid, and the double
+    is no longer the call on the table."""
+    if not PASSED_ADVANCER_STANDS or ctx.partners() != ['X']:
+        return None
+    k = max(i for i, (w, c) in enumerate(ctx.calls) if w == ctx.pd and c == 'X')
+    if not any(w == ctx.me for w, _ in ctx.calls[k + 1:]):
+        return None                     # my first turn since the double
+    a = ctx.auction
+    if a.doubled == 'X' and a.highest_bid and a.highest_bid[2] not in (ctx.me, ctx.pd) \
+            and not any(parse_bid(c) for _, c in ctx.calls[k + 1:]):
+        return None                     # partner's double still stands
+    return 'Pass', "Passed freely before; partner has passed since."
+
+
 def _advance(ctx: Ctx) -> tuple | None:
     """Partner acted over their opening; this is my first call."""
     h = ctx.h
@@ -6668,6 +7474,9 @@ def _advance(ctx: Ctx) -> tuple | None:
         if h.len[their] >= WEAK_TWO_X_PENALTY and h.top(their, ('A', 'K', 'Q', 'J', '10')) >= 2:
             return 'Pass', f"Penalty: converting partner's double, length in {SYM[their]}."
     if p == 'X':
+        stands = _passed_advancer(ctx)
+        if stands:
+            return stands
         if parse_bid(ctx.calls[-1][1]) and ctx.calls[-1][1] != opening:
             unbid = [s for s in SUITS if s not in theirs]
             if hcp >= 8 and len(unbid) >= 2 and all(h.len[s] >= 4 for s in unbid[-2:]) \

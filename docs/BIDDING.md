@@ -16,10 +16,51 @@ Texas transfers, Smolen, minor-suit Stayman, minor transfers, shortness bids, Ge
 quantitative 4NT over notrump; RKCB 0314 with queen and king asks, DOPI;
 negative (through 3♠), support (through 2♥), responsive and takeout (through
 4♥) doubles, weak jump overcalls, 1NT overcall, Michaels, Unusual 2NT,
-unusual-vs-unusual, leaping minors over weak twos, Cappelletti, Lebensohl,
+unusual-vs-unusual and the defense to Michaels (bridgebum, below), leaping minors over weak twos, Cappelletti, Lebensohl,
 Jordan 2NT. `ai.ai_bid_explained` asks `gib.gib_bid` first; it returns None only
 for contested auctions the notes leave to judgment, where `ai.py`'s previous
 logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
+- **Defense to their two-suiter** (`MICHAELS_DEFENSE`, `UNUSUAL_DEFENSE`, from
+  2026-11-28). Sources: bridgebum's
+  [Defense to Michaels](https://www.bridgebum.com/defense_to_michaels.php) and
+  [Unusual vs. Unusual](https://www.bridgebum.com/unusual_vs_unusual.php), at the
+  user's request. Over 1x (2x Michaels) or 1x (2NT), straight over the opening:
+  the **double shows values** (10+ judgement points) and interest in penalizing
+  one of their suits, never a negative double (over a major it denies three-card
+  support and needs four in a suit they may hold); the cuebid of their **higher**
+  known suit (the only one after Michaels over a major) is a limit raise or
+  better; of the **lower** one, five of the fourth suit (forcing over Michaels,
+  game forcing over 2NT, 12+); raises and new suits at 6-9 HCP are natural and
+  not forcing; four of our major is pre-emptive (4+ trumps, under 12 HCP). The
+  pages say nothing about later rounds, so ours: after the double and their
+  runout opener doubles it with four, rebids six of its own, else passes;
+  responder, when that comes round, doubles with four (three and 12+ HCP) or
+  bids a five-card suit; the double then stands. Before, `_negative_double`
+  read the Michaels cuebid as natural, so P 1♠ (2♠) X was alerted "Negative: 4+
+  ♥" -- the suit the cuebid showed -- and a good hand with no fit passed or bid
+  3NT on a stopper in our own suit. Measured in ROBOT_PROGRESS (11-28).
+  Opener answers the cuebids (`_unusual_cue_reply`); the two-level forcing rule
+  (`_opener_over_forcing_response`) stands aside over their two-suiter, since it
+  read 1♥ (2♥) 2♠ as spades and bid 4♠ doubled (the 2026-11-30 combined check).
+  After the **lower** cuebid over Michaels of our minor (1♣ (2♣) 2♥: 5+ ♦),
+  opener raises the fourth minor with three, forcing; responder with four of
+  our minor bids four of it, the **double fit**, and opener bids five of the
+  longer fit on 14+ judgement points, else passes 4♣ with five clubs or
+  corrects to 4♦ (`DOUBLE_FIT_CUE`, `DOUBLE_FIT_GAME_JUDGE`; the user's design
+  from the PR #77 review, 2026-11-30: double fits bid game more readily).
+  Before, opener's 3NT became 3♦ "To play" (`_fit_over_notrump`) and responder
+  raised it to 4♦ with the 9-card club fit unseen. After the **limit** cuebid
+  and their bid below three of our suit, opener passes a minimum and competes
+  from 12 judgement points (`CUE_RAISE_MIN_PASS`, `CUE_RAISE_COMPETE`);
+  responder then doubles with four of their suit, else competes at the three
+  level. Measured in ROBOT_PROGRESS (11-30).
+- **Responder's one-level new suit is forcing over their overcall or double**
+  (`ONE_LEVEL_FORCING`, `ONE_LEVEL_RESPONDER`, from 2026-11-30): 1x (y) 1r (P)
+  or 1x (X) 1r (P) with an unpassed responder, opener must bid (a raise on four,
+  a one-level major, notrump with their suit stopped, a minor raise, a six-card
+  rebid, a lower new suit, else its own suit). If fourth hand bids over 1r it is
+  not forcing. While they pass, our later calls are the uncontested ones. The
+  user's board: 1♣ (1♦) 1♥ (P) P on ♠8732 ♥4 ♦AK6 ♣KJ952 missed the 4-4 spades.
 - **Measured against the previous system and adopted anyway, by choice.** Over
   400 deals x 4 dealers, head to head: **-6.6 per board, t = -2.99**. Self-play
   declaring-side +33.3 against +65.5; contracts made 45% against 67%; 32%
@@ -37,8 +78,10 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   "Artificial" and is exempt from naming its own suit; `_name_the_suit`
   appends the suit to any other suit bid's alert, so the text still depends on
   the call alone.
-- **Where GIB hands off** (surveyed 2026-10-14, 4,000 random boards, all four
-  seats robots): **14.9% of calls, on 48% of boards**, are made by `ai.py`'s
+- **Where GIB hands off** (surveyed 2026-10-14, rerun 2026-10-26 at 16.2% and
+  2026-11-24 on v0.1.9-alpha at **14.5% of calls, on 49% of boards**; the
+  first run below, 4,000 random boards, all four seats robots): **14.9% of
+  calls, on 48% of boards**, are made by `ai.py`'s
   fallback. 97% of those are second-round-or-later calls in contested
   auctions -- opener's 2nd (22%), responder's 2nd (22%), opener's 3rd+ (17%),
   overcaller's 2nd (14%) -- where the fallback passes 63-96% of the time and
@@ -174,6 +217,13 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   that promised five (a major opening, any overcall) against a second that
   promised four: a doubleton or more one short of the second goes back to
   the first. Seeds 7M-9M, 3,000 each: +0.08, +0.14, +0.10 (ROBOT_PROGRESS).
+- **Preference to 2M over 2NT** (`gib.PREFER_OVER_2NT`, `PREFER_CONTINUE`;
+  the user's board, 2026-11-22: 1♥ 1♠ 2♦ 2NT down one on ♠K9652 ♥Q4 ♦KT5
+  ♣K42). After 1M 1y 2m, an invitational responder with a doubleton in
+  opener's major, no six-card suit and no fit for the minor bids 2M, not
+  2NT; opener passes it (`PREFER_CONTINUE = None`: an 18-point opener's try
+  over the preference reached no game). Seeds 7M-9M, 30,000 each: +0.01,
+  +0.02, +0.01 (ROBOT_PROGRESS).
 - **Preference after a negative double** (`NEG_PREFERENCE`,
   `_negative_doubler_preference`, `_preference_stands`; the user's board,
   2026-11-09: P 1♦ (1♠) X (P) 2♣ passed out on ♠AQ875 ♥9432 ♦AK4 ♣J).
@@ -461,6 +511,20 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     3NT became 3♣, passed with seven hearts, -880). With them: +0.09, +0.29,
     +0.28 a board (t +1.0, +3.9, +4.1), 29, 16, 10 auctions worse instead of
     43, 21, 19. `/mnt/project-files/fit-over-nt-fix/`.
+  - **The invitational minor raise promises four, and opener counts the
+    shortness** (`MINOR_RAISE_FOUR`, `MINOR_RAISE_GAME` 21, the same deal
+    again, 2026-11-28: 1♦ 1♥ 1♠ 3♦ now passed, 5♦ +420). Responder's 3m over
+    1m 1y 1z/2z needs 4+ trumps ("4+ ♦, invitational."; with three, 2NT or
+    preference) and is read as four, so a five-card opener knows of nine.
+    Opener with a singleton or void outside partner's suit counts judgement
+    points + 3 per trump past eight + 3 for a singleton / 5 for a void, and
+    bids 5m on 21+, else passes; 3NT stays the accept with no shortness.
+    Shortness counts only opposite four trumps: in a 5-3 fit the short hand
+    is the long trump hand (the user). Seeds 7M-9M x 10,000: the raise alone
+    +0.03, -0.01, +0.00 (62 better, 46 worse); with the 5m rule +0.03, +0.00,
+    +0.00 (5m on one deal in 30,000, +450; at 18 also a -180). Bidding 5m
+    instead of every MINOR_NO_3NT pass lost (-0.04, +0.02, -0.03; 28 better,
+    56 worse). `/mnt/project-files/minor-game-accept/REPORT.md`.
   - **No 3NT on a minor fit with a short suit** (`MINOR_NO_3NT`,
     `_minor_not_notrump`, the user's deal 2026-11-12: 1♦ 1♥ 1♠ 3♦ 3NT on
     ♠KQJ9 ♥A94 ♦AQT85 ♣4 opposite ♠T ♥KQJ5 ♦KJ42 ♣Q972, -100). Where a rule
@@ -476,6 +540,93 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     +4.0, +4.2; 104 of 115 changed auctions better). A doubleton as short
     (`MINOR_SHORT = 2`): +0.27, +0.36, +0.23 with a third of 331 worse.
     `/mnt/project-files/minor-no-stopper/`.
+  - **The minor-suit game bar by fit length** (study, 2026-11-28; the
+    user asked how 5♣/5♦ came to need 32). It was never measured on its own:
+    `GAME` 32 came from the 2026-10-23 sweep, driven by 3NT. In constructive
+    auctions the rules bid 3NT, not 5m, at `GAME` and `_minor_not_notrump`
+    moves some to 5m; in `continuation` the fit bonus (`FIT_BASE` 10) makes
+    the bar 38, 35 and 32 on judgement points plus partner's minimum for a
+    known 8-, 9- and 10-card fit. Double dummy (the 800 solved deals plus
+    360 fresh sides with 24+ JP and a minor fit, `dd_study.txt`,
+    `dd_extra_study.txt`): over 3m, 5m pays on a 9-card fit from about 27
+    combined JP (24 with a side singleton or void), on 10+ from about 26, and
+    on an 8-card fit not up to 33 (5m makes 33% at 30-33 JP). With a side
+    singleton 5m beats 3NT on every fit length; without one 3NT beats 5m on
+    8- and 9-card fits. Switches, all off: `GAME_MINOR_8/9/10` (raise a
+    non-forcing stop in our minor to 5m at the bar), `GAME_MINOR_DOWN` (a 3NT
+    or 5m "To play" below the bar becomes a partscore when not game forced),
+    `GAME_MINOR_NT_FIT` (3NT becomes 5m on a long known fit). Seeds 7M-9M,
+    5,000 deals: every lower bar loses (9-card 24/27/30: -0.53 to -0.28 a
+    board; 10-card 22/25/28: -0.24 to -0.00; 8-card 24/27/30: -0.88 to
+    -0.25), nearly all of it in contested auctions, half the 8-card losses
+    doubled; 3NT to 5m on 8/9/10 known cards -0.89 to +0.09. Uncontested
+    auctions barely move: the rules there already reach 3NT or stop on what
+    partner's bids showed. Kept looking at: a higher bar on an 8-card fit
+    (`GAME_MINOR_8` 38 with `GAME_MINOR_DOWN`, in effect "no 3NT or 5m on a
+    known 8-card minor fit outside a game force"), 10,000 deals: +0.03,
+    +0.11, +0.19 (t +0.7, +2.8, +4.0; 223 better, 86 worse); 35 +0.01,
+    +0.09, +0.18. Its biggest gain, 1♦ (2♣) 2♦ 5♣ now 3♣; its losses, 3NT
+    after our three-level overcall ((2♦) 3♣ (3♦) 3NT). `shown_suit` reads new
+    minor forcing as natural, so the filter skips 1x 1y 1NT 2m.
+    `/mnt/project-files/minor-game-bar/`.
+  - **No game on a known 8-card minor fit outside a game force** (on, the
+    user's call 2026-11-28): `GAME_MINOR_8` 38 with `GAME_MINOR_DOWN`, and
+    `GAME_MINOR_DOWN_OVERCALL = False` keeps a 3NT where our side overcalled
+    (its biggest loss above). A 3NT or 5m "To play" with a known 8-card minor
+    fit, not game forced, becomes a pass of partner's bid of the minor or the
+    cheapest bid of it. Seeds 7M-9M x 10,000: **+0.04, +0.11, +0.20** a board
+    (t +1.2, +2.9, +4.3; 199 better, 67 worse); excluding every overcalled
+    auction +0.00, +0.11, +0.08.
+  - **The minor games the robots miss** (the user, 2026-11-28): of 101 fresh
+    sides with 28+ JP, a 9+ card minor fit and a side singleton or void, bid
+    from both dealer seats, 5m makes on 142 of 202 auctions and the robots bid
+    it on 18 (`/mnt/project-files/minor-game-bar/missed_games.py`). The most
+    common stop is 1m 1♠ 2m: responder judged on the 3NT bar with no credit
+    for the fit (♠KJ72 ♥J76 ♦K4 ♣KQ74 passed 2♣ opposite ♠Q ♥AQ43 ♦QT9
+    ♣J9862, 5♣ made 12), and opener's accept of 3m became a pass through
+    `MINOR_NO_3NT_PASS` with two singletons (♠Q ♥QJ653 ♦KJT962 ♣A passed
+    1♦ 1♠ 2♦ 3♦, 5♦ made 13). The 8-card stop also read 1m…2m as four cards
+    and cancelled those games. `MINOR_REBID_READ_FIVE` (on) reads it as five:
+    seeds 7M-9M x 10,000 against the stop as shipped, **+0.04, +0.08, +0.18**
+    (t +1.3, +2.4, +4.3; 137 better, 71 worse). Off: `MINOR_REBID_BAR`
+    (responder over 1m 1M 2m with four counts JP + 3 a trump past eight +
+    shortness, 5m at the bar with opener's minimum, 3m with the maximum) at
+    28 +0.00, +0.08, +0.15 and 26 -0.03, +0.01, +0.15, no better than the
+    read alone: 3 points a trump lets a 6-JP responder with five or six
+    diamonds invite or jump to 5m. `MINOR_ACCEPT_BAR` (opener with shortness
+    accepts 3m to 5m on JP + 3 a trump past five + 3 a singleton, 5 a void)
+    at 16 -0.04, +0.02, +0.01 and 18 -0.04, +0.03, +0.00.
+  - **Opener shows the shortness over the 3m invitation** (`MINOR_SHOW_SHORT`,
+    `MINOR_SHOW_MIN` 12, `MINOR_SHOW_ACCEPT` 9; the user's OK 2026-11-28,
+    off): after 1m 1y (two-level rebid) 3m, uncontested and not game forcing,
+    opener with a side singleton or void bids three of it below 3NT ("Short
+    ♥: a singleton or void, game try."); responder counts judgement points
+    less its honours there plus 3 a trump past three, 5m at the accept, else
+    4m. Both user hands reach 5m (1♣ 1♠ 2♣ 3♣ 3♠ 5♣, 1♦ 1♠ 2♦ 3♦ 3♠ 5♦).
+    First run -0.27 to -0.36: responder read natural three-level answers
+    (1♣ 1♥ 2NT 3♣ 3♠, Stayman after 2♣ 2♦ 2NT) as the show; then 2/1 game
+    forces (1♦ 2♣ 2♦ 3♦ 3♠ 4♠ X, -1,300). Closed: +0.01, +0.01, -0.02 (67
+    auctions in 120,000 boards); `MINOR_SHOW_MIN` 14 -0.01, +0.01, +0.02.
+    With responder inviting on the fit count and never jumping
+    (`MINOR_REBID_JUMP = False`, `MINOR_REBID_MIN_JP` 10/12): -0.01, +0.02,
+    -0.02 and -0.00, +0.02, -0.01. The target hands (28+ JP, a 9+ minor fit,
+    a side singleton, no major fit) are 0.5% of deals, so even the whole gap
+    is worth well under a point a board.
+  - **Four of the minor as an invitation** (`MINOR_INVITE_9/10`,
+    `MINOR_INVITE_EXTRA`, `MINOR_INVITE_CONTESTED`; the user's idea,
+    2026-11-28, off): with a known 9- or 10-card minor fit and judgement points
+    plus partner's minimum at the bar where a rule would stop, bid 4m
+    "Invitational to five."; partner bids 5m with MINOR_INVITE_EXTRA points
+    over the minimum its own bids showed, else passes. Measured and left off.
+    In contested auctions (2 seeds x 10,000) every version lost 0.12 to 0.47 a
+    board: partner cannot tell the invitation from the robots' competitive 4m,
+    and accepting those was most of the loss (4♦ to 5♦, 199 auctions,
+    -11,520). Uncontested only, partner reading 4m as the invitation only
+    when they never bid (3 x 10,000, against the 8-card stop on): 9-card 24 /
+    10-card 22 +0.01, -0.00, -0.00 (21 better, 56 worse); 27 / 25 -0.01,
+    -0.00, -0.00 (5 to 11 auctions a seed). Uncontested, the rules have
+    already reached 3NT or stopped on a known minimum; a declined 4m is a
+    trick higher than 3m.
   - **Five logic bugs from the Fable review** (finding 7, 2026-11-12), each
     behind its own switch: a 2♥/2♠ after our Stayman or transfer is the
     natural overcall it was alerted as, Cappelletti only directly over 1NT
@@ -511,6 +662,13 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     takeout ban alone over any game lost on pre-emptive raises (2♥ P 4♥ X,
     then 4♠), -0.05; the fit points in part scores too lost on seed 8
     (`/mnt/project-files/fit-penalty-x/REPORT.md`).
+  - **A lower bar for doubling their game** (`PENALTY_JUDGE_GAME = 16`, on: the
+    user's pick 2026-11-28; `PENALTY_JUDGE_PART` stays None = `PENALTY_JUDGE`;
+    the user's study, 2026-11-28). Seeds 7M-9M (3,000 deals): a game bar of 16
+    +0.80, +0.68, +0.63 a board (t 3.8-5.8), 14 +0.78 mean, 18 +0.44; almost all
+    of it 4♥/4♠ doubled on exactly four trumps. Raising the part-score bar
+    loses: 22 -0.08 mean, 24 -0.46, no part-score double -1.45. Every slice of
+    the part-score doubles pays (`/mnt/project-files/penalty-part-vs-game/REPORT.md`).
   - **The penalty double of 1NT is for balanced hands** (`NT_X_SHAPE = 'two'`;
     the user's deal, 2026-11-13): 1NT P P X with ♠AT865 ♥J ♦AK5 ♣QJT4, partner
     transferred to hearts on 0-5-4-4 (systems on) and 2♥ played on a 5-1 fit.
@@ -912,6 +1070,12 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   user's exact case alone (weak two doubled) +0.04, t = +1.9, 26 auctions;
   over overcalls and three-level pre-empts too +0.26; with one-level majors
   +0.74; majors only +1.22; with `JAM_NEVER_AGAIN` +1.38 (majors only +1.11).
+  A one-level major opener is not a pre-empter: after partner's jump to 4M and
+  their bid over it, it still counts the fit by total tricks (partner's jump
+  shows four or more), so seven of its own compete to 5M (`JAM_OPENER_LOTT`,
+  2026-12-01; fresh deal 117 seed 7M: 1♥ (2♥) 4♥ (4♠) P on ♥AKT9754 ♠-, 4♠
+  made with an overtrick, 5♥ one down). 3 x 2,000 fresh deals: +0.08, 0.00,
+  +0.04 a board (4 auctions, all better).
 - **2NT is advancer's limit raise when the cuebid would pass three of
   partner's suit** (`CUE_2NT`, `_cue_2nt_on`, `_two_nt_raise_reply`; the
   user's Challenge deal 276, 2026-10-28: 1♦ (2♣) 2♦ (3♦) was alerted 10+
@@ -1249,6 +1413,37 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   The same survey's other suggestions are in ROBOT_PROGRESS (11-22); a game
   force with no fit now rebids a six-card suit or raises partner's twice-bid
   suit before the generic 2NT (`gib.GF_NO_FIT_SUITS`, +0.12).
+- **Opener bids game over a pre-emptive raise on judgement points**
+  (`ai.PREEMPT_RAISE_GAME_JUDGE = 16`, 2026-11-24, from the handoff survey
+  rerun; ROADMAP 1.3). In 1x (1y/2y) 3x (P) GIB hands off, and the fallback
+  passed every hand as "No extra values.", a 19-count included. Opener now
+  bids 4M, or 3NT over a minor with their suit stopped and no shortness, on
+  16+ judgement points ("To play, ♠."); the fallback's own 4M there alerts the same.
+  Six sets of 3,000 fresh deals: **+0.11 a board**, ahead on five (judge 18:
+  +0.03). Opener's rebid over a one-level overcall (NT with a stopper, strong
+  rebids) lost -0.05, the overcaller's second five-card suit almost never
+  fires; both are in ROBOT_PROGRESS (11-24).
+- **Opener reopens, and the passed responder answers** (`ai.REOPENING_DOUBLE`,
+  2026-11-24, the handoff survey's biggest family). In 1x (P) P (1y/2y) the
+  fallback always passed. Opener now doubles for takeout on a singleton or
+  void in their suit and 14+ HCP (`REOPENING_X_HCP`), or bids a second
+  five-card suit (14+, a reverse 16+). Partner never leaves the double in:
+  the fallback had passed weak hands ("Fewer than 6 points."), reading only
+  opener's 1x, and that lost -0.04 a board. It raises opener's suit with 3+
+  (a major) or 4+ (a minor), else bids its longest suit, four-card suits up
+  the line (the user's rules). Six sets of 3,000 fresh deals: **+0.05 a
+  board**, no set negative; leaving it in with 5+ of theirs scored +0.03.
+- **Opener's rebid over a one-level overcall** (`ai.OPENER_OVERCALL_REBID`,
+  2026-11-24). In 1x (P) 1y (1z) GIB hands off and the fallback passed every
+  hand. Opener now bids 1NT on 12-14 balanced with their suit stopped, and on
+  16+ unbalanced jumps in a six-card suit or names a new four-card suit (a
+  reverse only on 18+, or 16+ with 5-5; a 16-count's 2♦ reverse over 1♣ was
+  doubled for 2,110). Responder rebids a six-card suit over the 1NT, or shows
+  a second four-card suit below a five-card one, and gives preference to
+  opener's first suit (the user's rules; responder's call is otherwise GIB's
+  "No game." pass, so the rule also runs after that). Break-even: +0.004 a
+  board over nine sets of 3,000 fresh deals; the 18-19 2NT lost (2NT P 3♦ a
+  level too high) and is left out. Kept for the bridge, at the user's pick.
 - **Every lone rebid shows six; a suit doubled and left in is passed**
   (2026-11-04, the user's board 1♦ P P 1♠ X P P 2♠ on ♠AQT82, and the user's
   rules). `REBID_ALONE_SIX_FROM = 2`: with partner silent, repeating my own
@@ -1405,6 +1600,14 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     diamonds or five clubs (2♣ is often three cards). Before, 3♦ had no
     meaning and 10-11 balanced bid 2NT; opener answers it like any
     three-level invitation (3NT on 13+).
+  - `HEART_FIT_RAISE` (2026-11-28, on by the user's pick 11-30): 1♠ 1NT 2♥
+    with four or more hearts raises to 3♥ (invitational) from
+    `HEART_FIT_INVITE` (10) judgement points, bids 4♥ when its points and
+    opener's minimum reach `GAME_MAJOR`, and otherwise passes, never 2NT.
+    Before, the 10-11 HCP hand with fewer than three spades bid 2NT whatever
+    its hearts (the user's board: down two in 2NT on ♠J6 ♥AK74 ♦K94 ♣9653
+    opposite ♠K8754 ♥QJT5 ♦A ♣Q42). 30,000 fresh deals on each of seeds 7M,
+    8M, 9M: +0.01, +0.05, +0.04 a board, t 0.8, 3.6, 4.6.
   - `MINOR_PREF_FOUR`: after 1m 1y 1z, responder's minimum 2m preference needs
     four cards, or three with a side singleton or void; a flatter hand bids 1NT
     (the user's board, 1♦ 1♥ 1♠ 2♦ on ♠T4 ♥AQJT5 ♦543 ♣K75). 3,000 fresh deals
@@ -1658,7 +1861,9 @@ average, not on that board.
     implied 10+).
   - **No pre-empt in fourth seat** (a user caught a weak 2♠ after three
     passes). There a two-level opening shows 11-15 points and six cards, as in
-    standard bridge. Head to head over 289 deals x 4 dealers: +0.22 per board,
+    standard bridge; exactly six, a seven-card suit opens 1M (`FOURTH_SEAT_SIX`,
+    the user, 2026-12-01: P P P 2♥ on ♥AKT9754, fresh deal 117 seed 7M; 3 x
+    2,000 fresh deals 0.00, -0.02, -0.02 on 10 auctions). Head to head over 289 deals x 4 dealers: +0.22 per board,
     t = +1.07, 13 contracts moved — rare, so not detectable, but never worse.
   - **The takeout double is the biggest single win in the file: +2.2 per board
     head to head, t = +1.75** (+9.8 on the inflated declaring-side metric).

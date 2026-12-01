@@ -1106,6 +1106,7 @@ button { touch-action: manipulation; }
 .bt-result { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .bt-contract { font-size: 19px; font-weight: 800; }
 .bt-sub { font-size: 12.5px; color: var(--dim); }
+.bt-par { white-space: nowrap; }
 .bt-sub b { color: var(--text); font-weight: 600; }
 .bt-diff { color: var(--warn); font-size: 24px; font-weight: 800; text-align: right; line-height: 1; white-space: nowrap; }
 .bt-diffs { display: flex; flex-direction: column; gap: 6px; }
@@ -1182,4 +1183,12 @@ button { touch-action: manipulation; }
 @media (hover: hover) and (pointer: fine) {
     .table-screen.bt .bidpad { margin: 16px 0 0; padding: 14px 16px 16px; border: 1px solid var(--felt-line); border-radius: 20px; }
 }
+/* Bidding training on a wide screen (2026-11-28): the page widens to make room
+   for the auction and the bidding box down the right, as at the desktop table. */
+.dk-page:has(.bt-desk) { max-width: 1180px; }
+.dk-page .table-screen.bt:has(.bt-desk) { max-width: none; }
+.bt-desk { width: 100%; }
+.bt-desk .dk-main { max-width: 560px; width: 100%; justify-self: center; }
+.bt-desk .bt-top { display: block; text-align: center; }
+.bt-desk .table-body { padding-top: 0; }
 .bt-reset { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; font-size: 12.5px; color: var(--dim); }

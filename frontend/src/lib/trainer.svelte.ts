@@ -97,9 +97,10 @@ export interface Recap {
    *  they are the same. */
   parting: number | null;
   checks: CallCheck[];
-  /** Strain -> North and South declaring -> N/S tricks double dummy: the
-   *  score uses the real declarer's count, which can be a trick short of partner's. */
-  dd: Record<Strain, Record<'North' | 'South', number>>;
+  /** Strain -> declarer -> the declaring side's tricks double dummy, all four
+   *  seats: the score uses the real declarer's count, which can be a trick short
+   *  of partner's, and E/W's notrump count isn't 13 less N/S's (the lead switches). */
+  dd: Record<Strain, Record<Seat, number>>;
   judge: { you: number; partner: number };
   hcp: { you: number; partner: number };
   /** The longest suit N/S hold together, and its length. */
@@ -226,6 +227,9 @@ export class Trainer {
   log = $state<TrainingLogEntry[]>([]);
   /** Where the score starts in the log (see SavedTraining.scoreFrom). */
   scoreFrom = $state(0);
+  /** Called once a board's recap is ready. App.svelte shares it from here
+   *  (share.ts) when Share results is on; nothing here reaches the network. */
+  onRecap: ((recap: Recap, board: { dealId: number; boardNum: number; calls: CallRecord[] }) => void) | null = null;
 
   auction = $derived.by(() => {
     const a = new AuctionState(this.dealer, this.vulnerability);
@@ -440,7 +444,7 @@ export class Trainer {
       parting,
       checks,
       dd: Object.fromEntries(STRAINS.map((s) =>
-        [s, { North: nsTricks(id, s, 'North'), South: nsTricks(id, s, 'South') }])) as Record<Strain, Record<'North' | 'South', number>>,
+        [s, Object.fromEntries(PLAYERS.map((seat) => [seat, DEALS.get(id)!.tricks[`${s}:${seat}`]]))])) as Record<Strain, Record<Seat, number>>,
       judge: { you: you.judge, partner: partner.judge },
       hcp: { you: you.hcp, partner: partner.hcp },
       fit: { suit: fitSuit, length: you.len[fitSuit] + partner.len[fitSuit] },
@@ -448,5 +452,10 @@ export class Trainer {
     robotScores.set(`${id}:${this.boardNum}`, this.recap.robotScore);
     this.log.push({ deal_id: id, board_num: this.boardNum, score: mine.score, par: par.score, diff: mine.score - par.score });
     this.save();
+    try {
+      this.onRecap?.(this.recap, { dealId: id, boardNum: this.boardNum, calls: $state.snapshot(this.calls) as CallRecord[] });
+    } catch {
+      // Sharing never stops the training.
+    }
   }
 }

@@ -5,7 +5,7 @@
      judgement points you held together, your calls against the robot's, and
      what each strain makes double dummy. -->
 <script lang="ts">
-  import { rankText } from '../components/format';
+  import { parBy, rankText } from '../components/format';
   import { STRAIN_SYMBOLS, SUIT_SYMBOLS, parseBid, type Card, type Seat, type Strain as StrainT, type Suit } from '../engine/card';
   import type { Contract } from '../engine/auction';
   import { GAME, GAME_MAJOR, SLAM } from '../engine/gib';
@@ -19,6 +19,7 @@
   import AuctionGrid from '../components/AuctionGrid.svelte';
   import Sheet from '../components/Sheet.svelte';
   import DdTricks from '../components/DdTricks.svelte';
+  import { viewport } from '../viewport.svelte';
 
   let { trainer }: { trainer: Trainer } = $props();
 
@@ -104,17 +105,7 @@
 <div class="table-screen bt">
   {#if !recap}
     <!-- ── Bidding ─────────────────────────────────────────────────────────── -->
-    <header class="topbar bt-top">
-      <span></span>
-      <div class="topbar-center">
-        <div class="topbar-title">Bidding training · board {trainer.boardNum}</div>
-        <div class="topbar-sub">{trainer.dealer} deals · {VUL[trainer.vulnerability]} · bid only, no play</div>
-      </div>
-      <button class="icon-btn" aria-label="Show the whole auction" onclick={() => (auctionOpen = true)}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
-      </button>
-    </header>
-    <div class="table-body">
+    {#snippet felt()}
       <AuctionFelt calls={trainer.calls} alerts={trainer.liveAlerts} dealer={trainer.dealer}
         turn={auction.isComplete ? null : auction.currentPlayer()} />
       <section class="hand-zone bt-hand-zone">
@@ -125,10 +116,55 @@
         <Fan cards={trainer.hands.South} size="md" label="Your hand" jp />
         <p class="bt-strip">Judgement points: <b>K, Q = 3 · A, J, 10, 9 = 1</b>. Bids show HCP; game is judged on JP.</p>
       </section>
-      {#if !auction.isComplete && auction.currentPlayer() === 'South'}
-        <BidPad {auction} oncall={(call, alert) => trainer.humanBids(call, alert)} />
-      {/if}
-    </div>
+    {/snippet}
+    {@const yourCall = !auction.isComplete && auction.currentPlayer() === 'South'}
+    {#if viewport.wide}
+      <!-- A wide screen: the whole auction and the bidding box down the right,
+           as at the desktop table, so a long auction needs no extra click. -->
+      <div class="dk-grid bt-desk">
+        <div class="dk-main">
+          <header class="topbar bt-top">
+            <div class="topbar-center">
+              <div class="topbar-title">Bidding training · board {trainer.boardNum}</div>
+              <div class="topbar-sub">bid only, no play</div>
+            </div>
+          </header>
+          <div class="table-body">{@render felt()}</div>
+        </div>
+        <aside class="dk-side">
+          <section class="dk-panel">
+            <div class="dk-panel-head">
+              <h2>Auction</h2>
+              <span class="dk-soft">{trainer.dealer} deals · {VUL[trainer.vulnerability]}</span>
+            </div>
+            <AuctionGrid dealer={trainer.dealer} calls={trainer.calls} alerts={trainer.liveAlerts} />
+          </section>
+          {#if yourCall}
+            <section class="dk-panel">
+              <div class="dk-panel-head"><h2>Your call</h2><span class="dk-soft">Click a call to see what it means</span></div>
+              <BidPad {auction} docked oncall={(call, alert) => trainer.humanBids(call, alert)} />
+            </section>
+          {/if}
+        </aside>
+      </div>
+    {:else}
+      <header class="topbar bt-top">
+        <span></span>
+        <div class="topbar-center">
+          <div class="topbar-title">Bidding training · board {trainer.boardNum}</div>
+          <div class="topbar-sub">{trainer.dealer} deals · {VUL[trainer.vulnerability]} · bid only, no play</div>
+        </div>
+        <button class="icon-btn" aria-label="Show the whole auction" onclick={() => (auctionOpen = true)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+        </button>
+      </header>
+      <div class="table-body">
+        {@render felt()}
+        {#if yourCall}
+          <BidPad {auction} oncall={(call, alert) => trainer.humanBids(call, alert)} />
+        {/if}
+      </div>
+    {/if}
 
   {:else}
     <!-- ── Recap: the same screen, the auction over ────────────────────────── -->
@@ -140,8 +176,7 @@
             · {signed(recap.score)}
           </div>
           <div class="bt-sub">
-            {#if recap.contract}{recap.contract.side === 'N/S' ? recap.tricks : 13 - recap.tricks} tricks double dummy · {/if}
-            <b>par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'X' ? 'X' : ''} {recap.par.side}{:else}pass{/if} {signed(recap.par.score)}</b>
+            <b class="bt-par">par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'X' ? 'X' : ''} {parBy(recap.par, recap.dd)}{:else}pass{/if} {signed(recap.par.score)}</b>
           </div>
           <div class="bt-sub">
             Robots bid {@render contractText(recap.robotContract)} ({signed(recap.robotScore)})
@@ -255,8 +290,8 @@
       </section>
 
       <section class="bt-card">
-        <DdTricks tricks={recap.dd} seats={['North', 'South']} par={recap.par} contract={recap.contract} />
-        <p class="bt-note">N/S tricks double dummy by declarer{#if recap.contract && ['North', 'South'].includes(recap.contract.declarer)}; your contract is boxed{/if}.</p>
+        <DdTricks tricks={recap.dd} seats={['North', 'South', 'East', 'West']} par={recap.par} contract={recap.contract} />
+        <p class="bt-note">Tricks double dummy by declarer{#if recap.par.strain}; par is bold{/if}{#if recap.contract}{recap.par.strain ? ',' : ';'} your contract is boxed{/if}.</p>
       </section>
 
       <button class="btn primary full big bt-next" onclick={() => { showEW = false; resetAsk = false; trainer.newBoard(); }}>Next board</button>
@@ -264,7 +299,7 @@
   {/if}
 </div>
 
-<Sheet open={auctionOpen && !recap} title="Auction · board {trainer.boardNum}" onclose={() => (auctionOpen = false)}>
+<Sheet open={auctionOpen && !recap && !viewport.wide} title="Auction · board {trainer.boardNum}" onclose={() => (auctionOpen = false)}>
   <p class="caption">{trainer.dealer} dealt · {VUL[trainer.vulnerability]}. Calls marked ! were alerted: tap one to read it.</p>
   <AuctionGrid dealer={trainer.dealer} calls={trainer.calls} alerts={trainer.liveAlerts} />
 </Sheet>

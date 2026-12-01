@@ -60,7 +60,7 @@ describe('Bidding training', () => {
         expect(Math.max(r.dd[s].North, r.dd[s].South)).toBe(nsTricks(r.dealId, s));
       }
       // The score counts the real declarer's tricks, which the table shows.
-      if (r.contract && (r.contract.declarer === 'North' || r.contract.declarer === 'South')) expect(r.tricks).toBe(r.dd[r.contract.strain][r.contract.declarer as 'North' | 'South']);
+      if (r.contract) expect(r.tricks).toBe(r.dd[r.contract.strain][r.contract.declarer]);
       // Every call South made is looked at.
       expect(r.checks.length).toBe(t.calls.filter(([p]) => p === 'South').length);
       // The robots' auction on the same board, and where the two part.
@@ -209,6 +209,38 @@ describe('Bidding training', () => {
     const html = render(TrainerView, { props: { trainer: t } }).body;
     expect(html).toMatch(/class="[^"]*bt-dd-mine[^"]*">10</);
     expect(html).toContain('your contract is boxed');
+    expect(html).toContain('par is bold');
+  });
+
+  it("shows E/W's own tricks, so par reads right (deal 86, 4♥ E/W -650)", () => {
+    // Reported 2026-11-28: par 4♥ E/W -650 looked wrong beside a N/S-only table
+    // (N/S take 2 in hearts and in notrump, so 3NT+2 -660 looked better). E/W's
+    // notrump count isn't 13 less N/S's: the lead switches, East takes 10, West 9.
+    const t = new Trainer(null, prng(1));
+    t.newBoard(86);
+    while (t.vulnerability !== 'E/W') t.newBoard(86);
+    for (let guard = 0; guard < 10 && !t.recap; guard++) t.humanBids('Pass');
+    const r = t.recap!;
+    expect(r.par).toMatchObject({ level: 4, strain: 'H', side: 'E/W', score: -650 });
+    expect([r.dd.NT.North, r.dd.NT.East, r.dd.NT.West]).toEqual([2, 10, 9]);
+    expect([r.dd.H.East, r.dd.H.West]).toEqual([11, 11]);
+    const html = render(TrainerView, { props: { trainer: t } }).body;
+    for (const seat of ['North', 'South', 'East', 'West']) expect(html).toContain(`>${seat}</span>`);
+  });
+
+  it('names par\'s declarer when only one partner makes it (deal 235, 2NT by North)', () => {
+    // Reported 2026-11-28: "par 2NT N/S +120" beside 2NT by South down one. The
+    // lead switches sides in notrump: North takes 8, South 7, so par is North's.
+    const t = new Trainer(null, prng(1));
+    t.newBoard(235);
+    while (t.vulnerability !== 'None') t.newBoard(235);
+    for (let guard = 0; guard < 10 && !t.recap; guard++) t.humanBids('Pass');
+    const r = t.recap!;
+    expect(r.par).toMatchObject({ level: 2, strain: 'NT', side: 'N/S', score: 120 });
+    expect([r.dd.NT.North, r.dd.NT.South]).toEqual([8, 7]);
+    const html = render(TrainerView, { props: { trainer: t } }).body;
+    expect(html).toMatch(/NT<\/span>.*? by North(<!--\]-->)? \+120/);
+    expect(html).not.toMatch(/N\/S(<!--\]-->)? \+120/);
   });
 
   it('says where a hand falls outside what a call showed', () => {

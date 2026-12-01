@@ -18,6 +18,8 @@ export const NT_AFTER_2C: [number, number] = [22, 24];
 export const STRONG_2C = 22;
 export const WEAK: [number, number] = [5, 10];
 export const FOURTH_SEAT: [number, number] = [11, 15];
+/** The fourth-seat two-bid shows exactly six (2026-12-01). See gib.py. */
+export const FOURTH_SEAT_SIX = true;
 /** A weak two's suit, in judgement points, by vulnerability, and one more in
  *  second seat (the user's call, 2026-10-28). See gib.py. */
 export const WEAK_TWO_SUIT_JP = { fav: 0, equal: 0, unfav: 2 };
@@ -308,7 +310,7 @@ export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Deci
     const alone = (TWO_SUITER_ALONE ? twoSuiterAlone(ctx) : null) ?? afterTwoSuiterAlone(ctx);
     if (alone) return [alone[0], nameTheSuit(alone[0], alone[1])];
   }
-  let decision = decide(ctx);
+  let decision = minorInviteAnswer(ctx) ?? minorShortAnswer(ctx) ?? decide(ctx);
   if (decision) {
     // Systems on over our double of their 1NT: the transfer's suit is
     // not shown until it is completed, so total tricks can't read it.
@@ -328,6 +330,7 @@ export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Deci
   decision = majorOverNotrump(ctx, decision) ?? decision;
   decision = fitOverNotrump(ctx, decision) ?? decision;
   decision = minorNotNotrump(ctx, decision) ?? decision;
+  decision = minorGameBar(ctx, decision) ?? decision;
   if (decision === null) return null;
   if (GF_NO_PASS && decision[0] === 'Pass' && forcedToGame(ctx)) {
     const forced = continuation(ctx);
@@ -404,9 +407,10 @@ function opening(ctx: Ctx): Decision {
   const game = LONG_GAME && LONG_GAME_OPEN ? longGame(ctx, [...SUITS]) : null;
   if (game) return game;
   const best = h.longest();
-  if (fourth && best !== 'C' && h.len[best] >= 6
+  const six = FOURTH_SEAT_SIX ? h.len[best] === 6 : h.len[best] >= 6;
+  if (fourth && best !== 'C' && six
     && FOURTH_SEAT[0] <= h.points && h.points <= FOURTH_SEAT[1] && ctx.ok(`2${best}`)) {
-    return [`2${best}`, `6+ ${SYM[best]}, ${FOURTH_SEAT[0]}-${FOURTH_SEAT[1]} points. Fourth seat.`];
+    return [`2${best}`, `${FOURTH_SEAT_SIX ? '6' : '6+'} ${SYM[best]}, ${FOURTH_SEAT[0]}-${FOURTH_SEAT[1]} points. Fourth seat.`];
   }
   if (opens(h)) {
     const suit = openingSuit(h);
@@ -1096,6 +1100,8 @@ function responderRebid(ctx: Ctx, x: Suit): Decision | null {
       return ['3NT', TO_PLAY];
     }
     if (fit) {
+      const rebid = ol === 2 ? minorRebidFit(ctx, x, lo, hi) : null;
+      if (rebid) return rebid;
       const g = isMajor(x) ? GAME_MAJOR : GAME;
       if (hcp + lo >= g) return isMajor(x) ? [`4${x}`, TO_PLAY] : ['3NT', TO_PLAY];
       if (hcp + hi >= g) return [`3${x}`, 'Invitational.'];
@@ -1134,7 +1140,9 @@ function responderRebid(ctx: Ctx, x: Suit): Decision | null {
     }
     if (hcp + hi >= GAME) {
       if (isMajor(z) && h.len[z] >= 4 && ctx.ok(`3${z}`)) return [`3${z}`, 'Invitational.'];
-      if (h.len[x] >= 3 && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
+      if (MINOR_RAISE_FOUR && isMinor(x) && levelOf(seq[0]) === 1) {
+        if (h.len[x] >= 4 && ctx.ok(`3${x}`)) return [`3${x}`, `4+ ${SYM[x]}, invitational.`];
+      } else if (h.len[x] >= 3 && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
       if (preferOver2nt(ctx, x, y, z)) return [`2${x}`, `Preference to ${SYM[x]}.`];
       if (ctx.ok('2NT')) return ['2NT', 'Invitational.'];
     }
@@ -1252,11 +1260,25 @@ function after1ntResponse(ctx: Ctx, x: Suit, o: string, lo: number, hi: number):
     && h.hcp >= 10 && h.hcp <= 11 && ctx.ok(`3${os}`)) {
     return [`3${os}`, `${need}+ ${SYM[os as Suit]}, 10-11 HCP. Invitational.`];
   }
+  if (HEART_FIT_RAISE && x === 'S' && os === 'H' && h.len.H >= 4) return heartFitRaise(ctx, lo);
   if (h.hcp >= 10 && h.hcp <= 11 && ctx.ok('2NT')) return ['2NT', '10-11 HCP, invitational.'];
   for (const s of SUITS) {
     if (s !== x && s !== os && h.len[s] >= 6 && ctx.ok(`2${s}`)) return [`2${s}`, `6+ ${SYM[s]}, to play.`];
   }
   return ['Pass', "Happy in opener's suit."];
+}
+
+/** gib.py HEART_FIT_RAISE: 1♠-1NT-2♥ with 4+ hearts raises or passes, never 2NT. */
+export const HEART_FIT_RAISE = true;
+export const HEART_FIT_INVITE: number | null = 10;
+
+function heartFitRaise(ctx: Ctx, lo: number): Decision {
+  const h = ctx.h;
+  if (h.judge + lo >= GAME_MAJOR && ctx.ok('4H')) return ['4H', TO_PLAY];
+  if (HEART_FIT_INVITE !== null && h.judge >= HEART_FIT_INVITE && ctx.ok('3H')) {
+    return ['3H', `4+ ${SYM.H}, invitational.`];
+  }
+  return ['Pass', `4+ ${SYM.H}, no game.`];
 }
 
 function afterForcingRebid(ctx: Ctx, x: Suit, y: string | null, z: Suit): Decision {
@@ -1276,6 +1298,106 @@ function afterForcingRebid(ctx: Ctx, x: Suit, y: string | null, z: Suit): Decisi
   if (call && h.len[x] >= 2 && levelOf(call) <= 3) return [call, `Preference to ${SYM[x]}.`];
   if (ctx.ok('2NT')) return ['2NT', 'Weak, no fit.'];
   return continuation(ctx);
+}
+
+/** Responder's invitational raise of opener's minor after opener's new suit
+ *  (1m 1y 1z/2z 3m) promises four, and is read as four (the user's rule,
+ *  2026-11-28). With three, responder bids 2NT or gives preference. */
+export const MINOR_RAISE_FOUR = true;
+/** Opener over that raise, with a singleton or void outside partner's suit:
+ *  judgement points + MINOR_TRUMP_POINTS per trump past eight + SHORT_POINTS;
+ *  five of the minor on MINOR_RAISE_GAME+, else pass. null: the old rule. */
+export const MINOR_RAISE_GAME: number | null = 21;
+export const MINOR_TRUMP_POINTS = 3;
+
+function minorRaiseFour(seq: string[], i: number): boolean {
+  if (!MINOR_RAISE_FOUR || i !== 3 || seq.length < 4) return false;
+  const x = strainOf(seq[0]);
+  const y = strainOf(seq[1]);
+  const z = strainOf(seq[2]);
+  return isMinor(x) && levelOf(seq[0]) === 1 && seq[3] === `3${x}`
+    && levelOf(seq[1]) === 1 && isSuit(y) && isSuit(z) && z !== x && z !== y
+    && (levelOf(seq[2]) === 1 || (levelOf(seq[2]) === 2 && idx(z as Suit) < idx(x as Suit)));
+}
+
+function minorRaiseGame(ctx: Ctx, x: Suit, y: string | null): Decision | null {
+  if (MINOR_RAISE_GAME === null || !minorRaiseFour(ctx.seq, 3) || ctx.theirs.length) return null;
+  const h = ctx.h;
+  const short = SUITS.filter((s) => s !== x && s !== y && h.len[s] <= 1);
+  if (!short.length) return null;
+  const pts = h.judge + MINOR_TRUMP_POINTS * Math.max(0, h.len[x] + 4 - 8)
+    + Math.max(...short.map((s) => SHORT_POINTS[h.len[s]] ?? 0));
+  if (pts >= MINOR_RAISE_GAME && ctx.ok(`5${x}`)) return [`5${x}`, TO_PLAY];
+  return ['Pass', 'Declining the invitation.'];
+}
+
+/** Minor games the robots missed (2026-11-28). See gib.py. */
+export const MINOR_REBID_BAR: number | null = null;
+export const MINOR_REBID_READ_FIVE = true;
+export const MINOR_ACCEPT_BAR: number | null = null;
+export const MINOR_SHORT_POINTS = [5, 3];
+export const MINOR_REBID_JUMP = true;
+export const MINOR_REBID_MIN_JP = 0;
+/** Opener shows the shortness over the invitation (2026-11-28). See gib.py. */
+export const MINOR_SHOW_SHORT = false;
+export const MINOR_SHOW_MIN = 12;
+export const MINOR_SHOW_ACCEPT = 9;
+
+function shortPoints(h: Hand, trump: Suit): number {
+  return SUITS.filter((t) => t !== trump && h.len[t] <= 1)
+    .reduce((n, t) => n + MINOR_SHORT_POINTS[h.len[t]], 0);
+}
+
+function minorRebidFit(ctx: Ctx, x: Suit, lo: number, hi: number): Decision | null {
+  const h = ctx.h;
+  if (MINOR_REBID_BAR === null || !MINORS.includes(x) || h.len[x] < 4 || h.judge < MINOR_REBID_MIN_JP) return null;
+  const mgp = h.judge + 3 * (h.len[x] + 5 - 8) + shortPoints(h, x);
+  if (mgp + lo >= MINOR_REBID_BAR && MINOR_REBID_JUMP) return placed(ctx, [`5${x}`, TO_PLAY]);
+  if (mgp + lo >= MINOR_REBID_BAR && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
+  if (mgp + hi >= MINOR_REBID_BAR && ctx.ok(`3${x}`)) return [`3${x}`, 'Invitational.'];
+  return null;
+}
+
+function minorShortShow(ctx: Ctx, x: Suit, s: Suit): Decision | null {
+  const h = ctx.h;
+  if (!MINOR_SHOW_SHORT || s !== x || !MINORS.includes(x) || ctx.theirs.length || h.judge < MINOR_SHOW_MIN) return null;
+  if (ctx.seq.length !== 4 || !SUITS.includes(strainOf(ctx.seq[2]) as Suit) || levelOf(ctx.seq[2]) > 2
+    || gameForced(ctx.seq, ctx)) return null;
+  const shorts = SUITS.filter((t) => t !== x && h.len[t] <= 1).sort((a, b) => h.len[a] - h.len[b]);
+  for (const t of shorts) {
+    const call = `3${t}`;
+    if (ctx.ok(call) && rankOf(call) < rankOf('3NT')) return [call, `Short ${SYM[t]}: a singleton or void, game try.`];
+  }
+  return null;
+}
+
+/** 1m ... 3m 3t: partner showed shortness in t. Game unless my values sit opposite it. */
+function minorShortAnswer(ctx: Ctx): Decision | null {
+  if (!MINOR_SHOW_SHORT || ctx.theirs.length || ctx.seq.length !== 5 || ctx.iAmOpener()) return null;
+  const o = ctx.seq[2];
+  if (levelOf(ctx.seq[0]) !== 1 || !SUITS.includes(strainOf(o) as Suit) || levelOf(o) > 2
+    || gameForced(ctx.seq.slice(0, 4), ctx)) return null;
+  const n = ctx.ours.length;
+  if (ctx.ours[n - 1][0] !== ctx.pd || ctx.ours[n - 2][0] !== ctx.me) return null;
+  const x = strainOf(ctx.seq[0]) as Suit;
+  const mine = ctx.seq[3], last = ctx.seq[4];
+  const t = strainOf(last) as Suit;
+  if (!MINORS.includes(x) || mine !== `3${x}` || levelOf(last) !== 3 || !SUITS.includes(t) || t === x) return null;
+  const h = ctx.h;
+  const working = h.judge - h.suitJudge(t) + 3 * Math.max(0, h.len[x] - 3);
+  const call = working >= MINOR_SHOW_ACCEPT ? `5${x}` : `4${x}`;
+  return ctx.ok(call) ? [call, TO_PLAY] : null;
+}
+
+function minorAcceptShort(ctx: Ctx, x: Suit, s: Suit): Decision | null {
+  const h = ctx.h;
+  if (MINOR_ACCEPT_BAR === null || s !== x || !MINORS.includes(x)) return null;
+  const short = shortPoints(h, x);
+  if (!short) return null;
+  if (h.judge + 3 * Math.max(0, h.len[x] - 5) + short >= MINOR_ACCEPT_BAR && ctx.ok(`5${x}`)) {
+    return [`5${x}`, TO_PLAY];
+  }
+  return null;
 }
 
 function openerThird(ctx: Ctx, x: Suit): Decision | null {
@@ -1323,6 +1445,10 @@ function openerThird(ctx: Ctx, x: Suit): Decision | null {
   if (levelOf(last) === 3 && isSuit(strainOf(last)) && last !== o
     && !(GF_NO_PASS && forcedToGame(ctx))) {
     const s = strainOf(last) as Suit;
+    const five = minorRaiseGame(ctx, x, y);
+    if (five) return five;
+    const short = minorShortShow(ctx, x, s) ?? minorAcceptShort(ctx, x, s);
+    if (short) return short;
     if (hcp >= 14 || (hcp >= 13 && levelOf(o) === 2)) {
       if (isMajor(s)) return [`4${s}`, TO_PLAY];
       return ['3NT', TO_PLAY];
@@ -1464,10 +1590,44 @@ function strongTwo(ctx: Ctx): Decision {
 
 // ── Weak twos and pre-empts ───────────────────────────────────────────────────
 
+// Partner's fourth-seat two-bid is sound, not a pre-empt (the user, 2026-11-28:
+// P P P 2♥ P, 3♥ read "Pre-emptive raise"). Everyone passed first, so there is
+// no one to pre-empt and I am a passed hand: 3M invites, 4M is game, and the
+// opener accepts on FOURTH_SEAT_ACCEPT judgement points. See gib.py.
+export const FOURTH_SEAT_RAISE = true;
+export const FOURTH_SEAT_ACCEPT = 13;
+export const FOURTH_SEAT_PASS_ALERT = 'Not enough for game opposite a fourth-seat two-bid.';
+// ...and `continuation` counts partner's fourth-seat two-bid as FOURTH_SEAT[0].
+export const FOURTH_SEAT_FLOOR = true;
+
+/** Was our two-level suit opening made after three passes? */
+function fourthSeatTwo(ctx: Ctx): boolean {
+  const first = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  return first === 3 && levelOf(ctx.calls[first][1]) === 2;
+}
+
+/** A passed hand over partner's sound fourth-seat 2M: game, invite, or pass. */
+function fourthSeatRaise(ctx: Ctx, x: Suit): Decision {
+  const h = ctx.h;
+  if (h.len[x] >= 3) {
+    const fit = h.judge + fitBonus(h, x, 6);
+    if (fit + FOURTH_SEAT[0] >= GAME_MAJOR && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
+    if (fit + FOURTH_SEAT[1] >= GAME_MAJOR && ctx.ok(`3${x}`)) return [`3${x}`, `3+ ${SYM[x]}, invitational.`];
+  }
+  return ['Pass', FOURTH_SEAT_PASS_ALERT];
+}
+
 function preempt(ctx: Ctx): Decision {
   const seq = ctx.seq;
   const h = ctx.h;
   const x = strainOf(seq[0]) as Suit;
+  const fourth = FOURTH_SEAT_RAISE && isMajor(x) && fourthSeatTwo(ctx);
+  if (fourth && seq.length === 1) return fourthSeatRaise(ctx, x);
+  if (fourth && seq.length === 2 && seq[1] === `3${x}` && ctx.iAmOpener()) {
+    const value = h.judge + FIT_POINTS * Math.max(0, h.len[x] - 6);
+    if (value >= FOURTH_SEAT_ACCEPT && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
+    return ['Pass', 'Declining the invitation.'];
+  }
   if (seq.length === 1) {
     if (isMajor(x) && h.len[x] >= 2 && h.judge >= 16 && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
     if (isMajor(x) && h.len[x] >= 3 && h.judge <= 15) {
@@ -2618,10 +2778,10 @@ function partnerLength(ctx: Ctx, s: Suit): number {
   const u = UNUSUAL_CUE_REPLY ? unusualCues(ctx) : null;
   for (let i = 0; i < ctx.ours.length; i++) {
     const [who, call] = ctx.ours[i];
-    if (u && i === 1 && (u[1] as string[]).includes(strainOf(call) as string) && levelOf(call) === 3) {
+    if (u && i === 1 && (u[1] as string[]).includes(strainOf(call) as string) && (levelOf(call) === 3 || cueSpotNew(ctx))) {
       // Responder's cuebid over their Unusual 2NT shows no clubs or
       // diamonds: a limit raise of ours, or five of the fourth suit.
-      const limit = strainOf(call) === u[1][0];
+      const limit = strainOf(call) === limitCueSuit(ctx, u[1]);
       if (who !== ctx.me && s === (limit ? u[0] : u[2])) n = Math.max(n, limit ? 3 : 5);
       continue;
     }
@@ -2635,7 +2795,7 @@ function partnerLength(ctx: Ctx, s: Suit): number {
       continue;
     }
     if (n) n += 1;                       // partner bid it again
-    else if (mineFirst !== null) n = 3;  // a raise of my suit
+    else if (mineFirst !== null) n = minorRaiseFour(ctx.seq, i) ? 4 : 3;  // a raise of my suit
     else if (i === 0) {
       const lvl = levelOf(call);
       if (ctx.weOpened) n = lvl === 1 ? (isMajor(s) ? 5 : 3) : lvl === 2 ? 6 : 7;
@@ -2800,6 +2960,7 @@ function jamSpot(ctx: Ctx): string | null {
   if (!isSuit(x) || !JAM_OPENINGS.includes(levelOf(ctx.seq[0])) || ctx.seq[0] === '2C'
     || (isMinor(x) && !JAM_MINORS)) return null;
   if (!ctx.theirs.length && (!JAM_UNCONTESTED || levelOf(ctx.seq[0]) === 1)) return null;
+  if (FOURTH_SEAT_RAISE && ctx.weOpened && fourthSeatTwo(ctx)) return null; // sound, not a pre-empt
   if (!JAM_OVER_BIDS && ctx.theirs.some(([, c]) => c !== 'X')) return null;
   const game = isMajor(x) ? `4${x}` : `5${x}`;
   return ctx.ok(game) ? game : null;
@@ -2823,7 +2984,25 @@ function afterJam(ctx: Ctx): Decision | null {
   const at = ctx.calls.findIndex(([w, c]) => w === jammer && c === ctx.ours[1][1]);
   const before = new Ctx(jammer, [], replay(ctx.auction, at));
   if (ctx.seq[1] !== jamSpot(before)) return null;
+  const lott = jamOpenerLott(ctx);
+  if (lott) return lott;
   return ['Pass', JAM_NEVER_AGAIN ? 'The contract is placed.' : 'Partner placed the contract.'];
+}
+
+/** After partner's jump to game in my one-level major and their bid, the
+ *  opener counts the fit by total tricks (2026-12-01). See gib.py. */
+export const JAM_OPENER_LOTT = true;
+
+function jamOpenerLott(ctx: Ctx): Decision | null {
+  if (!JAM_OPENER_LOTT || !ctx.iAmOpener() || ctx.seq.length !== 2) return null;
+  const x = strainOf(ctx.seq[0]);
+  if (!isMajor(x) || levelOf(ctx.seq[0]) !== 1 || ctx.seq[1] !== `4${x}`) return null;
+  const [who, last] = ctx.calls[ctx.calls.length - 1];
+  if (!parseBid(last) || who === ctx.pd) return null;
+  const total = ctx.h.len[x as Suit] + Math.max(4, partnerLength(ctx, x as Suit));
+  const call = ctx.cheapest(x, 4);
+  if (call && levelOf(call) <= Math.min(LOTT_MAX, total - 6)) return [call, LOTT_ALERT];
+  return null;
 }
 
 function replay(auction: AuctionState, n: number): AuctionState {
@@ -2968,6 +3147,138 @@ function minorNotNotrump(ctx: Ctx, decision: Decision | null): Decision | null {
   return null;
 }
 
+/** The minor-suit game bar by fit length (study, 2026-11-28). See gib.py. */
+export const GAME_MINOR_8: number | null = 38;
+export const GAME_MINOR_9: number | null = null;
+export const GAME_MINOR_10: number | null = null;
+export const GAME_MINOR_DOWN = true;
+export const GAME_MINOR_DOWN_OVERCALL: boolean | null = false;
+export const GAME_MINOR_NT_FIT: number | null = null;
+/** The user's 4m invitation on a 9- or 10-card minor fit (2026-11-28). See gib.py. */
+export const MINOR_INVITE_9: number | null = null;
+export const MINOR_INVITE_10: number | null = null;
+export const MINOR_INVITE_EXTRA = 3;
+export const MINOR_INVITE_CONTESTED = true;
+export const MINOR_INVITE_ALERT = 'Invitational to five.';
+
+/** [fit length, minor] of our longest known 8+ minor fit; null if none, or
+ *  if a major fit of 8+ is known. */
+function ourMinorFit(ctx: Ctx): [number, Suit] | null {
+  const theirs = theirSuits(ctx);
+  const lens: Record<string, number> = {};
+  for (const s of SUITS) lens[s] = ctx.h.len[s] + partnerLength(ctx, s);
+  if (MINOR_REBID_READ_FIVE && ctx.weOpened && ctx.opener === ctx.pd) {
+    const x = strainOf(ctx.seq[0]) as Suit;
+    const rebids = ctx.ours.slice(1).filter(([w, c]) => w === ctx.pd && strainOf(c) === x);
+    if (MINORS.includes(x) && levelOf(ctx.seq[0]) === 1 && rebids.length && partnerLength(ctx, x) < 5) {
+      lens[x] = ctx.h.len[x] + 5;   // 1m then 2m: five or six, never four
+    }
+  }
+  const len = (s: Suit) => lens[s];
+  if (MAJORS.some((s) => len(s) >= 8 && partnerLength(ctx, s))) return null;
+  let best: [number, Suit] | null = null;
+  for (const m of MINORS) {
+    if (theirs.includes(m) || !partnerLength(ctx, m) || len(m) < 8) continue;
+    if (best === null || len(m) > best[0]) best = [len(m), m];
+  }
+  return best;
+}
+
+function myParity(ctx: Ctx): number {
+  if (ctx.weOpened) return ctx.iAmOpener() ? 0 : 1;
+  return ctx.ours.length && ctx.ours[0][0] === ctx.me ? 0 : 1;
+}
+
+/** A suit bid that does not show its suit, or new minor forcing (which
+ *  `shownSuit` reads as natural): the fit reading is not trusted. */
+function ownsArtificial(ctx: Ctx): boolean {
+  const seq = ctx.seq;
+  if (seq.length >= 4 && levelOf(seq[0]) === 1 && SUITS.includes(strainOf(seq[0]) as Suit)
+    && levelOf(seq[1]) === 1 && SUITS.includes(strainOf(seq[1]) as Suit) && seq[2] === '1NT'
+    && seq[3] === (seq[0] === '1C' ? '2D' : '2C')) return true;
+  return seq.some((c, i) => SUITS.includes(strainOf(c) as Suit)
+    && shownSuit(seq, i, ctx.natural) !== strainOf(c));
+}
+
+/** Four of our minor, invitational, where a rule would stop below it. */
+function minorInvite(ctx: Ctx, decision: Decision, n: number, m: Suit): Decision | null {
+  const lo = n === 9 ? MINOR_INVITE_9 : n >= 10 ? MINOR_INVITE_10 : null;
+  if (lo === null || (ctx.theirs.length && !MINOR_INVITE_CONTESTED)) return null;
+  const [call, alert] = decision;
+  const hb = ctx.auction.highestBid;
+  if (hb && hb[2] !== ctx.me && hb[2] !== ctx.pd) return null;
+  const four = `4${m}`;
+  const cur = ctx.current();
+  if (!ctx.ok(four) || (cur !== null && rankOf(cur) >= rankOf('3NT'))) return null;
+  const a = alert.toLowerCase();
+  if (a.includes('forcing') || a.includes('artificial')) return null;
+  if (!(call === 'Pass' || (strainOf(call) === m && levelOf(call) < 4))) return null;
+  if (ctx.h.judge + partnerMin(ctx.seq, 1 - myParity(ctx), ctx.natural) < lo) return null;
+  return [four, MINOR_INVITE_ALERT];
+}
+
+/** Partner's 4m raised our minor partscore: five with a maximum. */
+function minorInviteAnswer(ctx: Ctx): Decision | null {
+  if (MINOR_INVITE_9 === null && MINOR_INVITE_10 === null) return null;
+  if (ctx.seq.length < 2 || ctx.ours[ctx.ours.length - 1][0] !== ctx.pd || ctx.auction.doubled !== 'None') return null;
+  if (ctx.theirs.length && !MINOR_INVITE_CONTESTED) return null;   // their bids leave our 4m natural
+  const last = ctx.seq[ctx.seq.length - 1];
+  const m = strainOf(last) as Suit;
+  if (levelOf(last) !== 4 || !MINORS.includes(m) || !ctx.h.len[m]) return null;
+  if (!ctx.seq.slice(0, -1).some((c) => strainOf(c) === m && levelOf(c) < 4)) return null;
+  let at = -1;
+  ctx.calls.forEach(([w, c], k) => { if (w === ctx.pd && c === last) at = k; });
+  const before = ctx.calls.slice(0, at).filter(([, c]) => c !== 'Pass' && c !== 'X' && c !== 'XX');
+  if (!before.length) return null;
+  const [bw, bc] = before[before.length - 1];
+  if ((bw !== ctx.me && bw !== ctx.pd) || rankOf(bc) >= rankOf('3NT')) return null;
+  if (inNotrumpSystem(ctx) || ownsArtificial(ctx)) return null;
+  if (ctx.h.judge - partnerMin(ctx.seq, myParity(ctx), ctx.natural) >= MINOR_INVITE_EXTRA && ctx.ok(`5${m}`)) {
+    return [`5${m}`, TO_PLAY];
+  }
+  return ['Pass', 'Declining the invitation.'];
+}
+
+function minorGameBar(ctx: Ctx, decision: Decision | null): Decision | null {
+  const bars: Record<number, number | null> = { 8: GAME_MINOR_8, 9: GAME_MINOR_9, 10: GAME_MINOR_10 };
+  if (decision === null || (Object.values(bars).every((b) => b === null) && GAME_MINOR_NT_FIT === null
+    && MINOR_INVITE_9 === null && MINOR_INVITE_10 === null)) return null;
+  if (ctx.auction.doubled !== 'None' || inNotrumpSystem(ctx) || ownsArtificial(ctx)) return null;
+  if (MINOR_SHOW_SHORT && minorShortAnswer(ctx)) return null;   // the shortness exchange has judged game
+  const fit = ourMinorFit(ctx);
+  if (fit === null) return null;
+  const [n, m] = fit;
+  const [call, alert] = decision;
+  const five = `5${m}`;
+  const hb = ctx.auction.highestBid;
+  const oursHigh = !hb || hb[2] === ctx.me || hb[2] === ctx.pd;
+  if (GAME_MINOR_NT_FIT !== null && n >= GAME_MINOR_NT_FIT && call === '3NT'
+    && alert === TO_PLAY && ctx.ok(five)) return [five, TO_PLAY];
+  const invite = minorInvite(ctx, decision, n, m);
+  if (invite) return invite;
+  const bar = bars[Math.min(n, 10)];
+  if (bar === null) return null;
+  const est = ctx.h.judge + partnerMin(ctx.seq, 1 - myParity(ctx), ctx.natural);
+  const cur = ctx.current();
+  const below = cur === null || rankOf(cur) < rankOf('3NT') || (strainOf(cur) === m && levelOf(cur) < 5);
+  if (est >= bar && oursHigh && below && ctx.ok(five)) {
+    const a = alert.toLowerCase();
+    const low = a.includes('forcing') || a.includes('artificial');
+    if (!low && (call === 'Pass' || (strainOf(call) === m && levelOf(call) < 5))) return [five, TO_PLAY];
+  }
+  const keep = !ctx.weOpened && (GAME_MINOR_DOWN_OVERCALL === null
+    || (GAME_MINOR_DOWN_OVERCALL === false && call === '3NT'));
+  if (GAME_MINOR_DOWN && est < bar && alert === TO_PLAY && (call === '3NT' || call === five)
+    && !keep && !gameForced(ctx.seq, ctx)) {
+    const ps = ctx.partners();
+    const last = ps.length ? ps[ps.length - 1] : null;
+    if (last && strainOf(last) === m && hb && hb[2] === ctx.pd) return ['Pass', 'No game.'];
+    const lowCall = ctx.cheapest(m);
+    if (lowCall && levelOf(lowCall) <= 4) return [lowCall, natural(m)];
+  }
+  return null;
+}
+
 /** Have both of us bid `s` naturally? */
 function agreed(ctx: Ctx, s: Suit): boolean {
   return [ctx.me, ctx.pd].every((who) => ctx.ours.some(([w, c], i) =>
@@ -3014,6 +3325,8 @@ function continuation(ctx: Ctx): Decision {
     trump = SUITS.find((s) => p2[s] && m2[s] && p2[s] + m2[s] >= 8) ?? null;
   } else if (OVER_1NT_2C && !ctx.weOpened && seq[0] === '2C') {
     pmin = pParity === 0 ? OVERCALL_2[0] : 0;     // (1NT) 2♣: Cappelletti
+  } else if (FOURTH_SEAT_FLOOR && ctx.weOpened && pParity === 0 && fourthSeatTwo(ctx)) {
+    pmin = Math.max(pmin, FOURTH_SEAT[0]);        // P P P 2x: sound, not weak
   }
   let comb = h.judge + pmin;
   const gf = gameForced(seq, ctx) && !two;
@@ -3249,8 +3562,13 @@ function weOpenedContested(ctx: Ctx): Decision | null {
   if (support) return support;
   const forced = openerOverForcingResponse(ctx);
   if (forced) return forced;
+  const oneLevel = openerOverOneLevelResponse(ctx) ?? responderAfterForcedRebid(ctx);
+  if (oneLevel) return oneLevel;
   const natural2nt = answerNatural2nt(ctx);
   if (natural2nt) return natural2nt;
+
+  const defense = twoSuiterResponse(ctx) ?? afterTwoSuiterDouble(ctx);
+  if (defense) return defense;
 
   if (seq.length === 1 && !ctx.iAmOpener() && levelOf(first) === 1) return respondOverInterference(ctx, x);
 
@@ -3614,6 +3932,8 @@ function openerOverForcingResponse(ctx: Ctx): Decision | null {
   const seq = ctx.seq;
   if (!ctx.iAmOpener() || seq.length !== 2 || ctx.ours[1][0] !== ctx.pd) return null;
   if (ARTIFICIAL_READ && ourDrury(ctx)) return null;
+  // Over their two-suiter, responder's call is a cuebid or natural non-forcing. See gib.py.
+  if (twoSuiterSpot(ctx) !== null) return null;
   const y = strainOf(seq[1]);
   const x = strainOf(seq[0]) as Suit;
   if (!isSuit(y) || y === x || levelOf(seq[1]) !== 2) return null;
@@ -3643,6 +3963,91 @@ function openerOverForcingResponse(ctx: Ctx): Decision | null {
   }
   const call = ctx.cheapest(x, 2);
   if (call && levelOf(call) <= 3) return [call, `Rebidding ${SYM[x]}.`];
+  return null;
+}
+
+/** Opener after 1x (y) 1r (P) or 1x (X) 1r (P): an unpassed responder's
+ *  one-level new suit is forcing whether or not they came in (the user's
+ *  board, 2026-11-28: 1♣ (1♦) 1♥ (P) P missed the 4-4 spade fit). Opener
+ *  rebids as when they are silent; strength in judgement points. Over their
+ *  bid partner gets another call, so it is left to the other rules. */
+export const ONE_LEVEL_FORCING = true;
+/** ...and while they keep passing, every later call of ours is the one made
+ *  when they are silent (`oneSuit`). Notrump only with their suit stopped,
+ *  never a bid of their suit; else the fallback. */
+export const ONE_LEVEL_RESPONDER = true;
+
+function responderAfterForcedRebid(ctx: Ctx): Decision | null {
+  if (!(ONE_LEVEL_FORCING && ONE_LEVEL_RESPONDER) || !ctx.weOpened) return null;
+  const i = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  if (ctx.calls.length < i + 6 || ctx.seq.length > 6) return null;
+  const [[w0, c0], [, c1], [w2, c2], [, c3]] = ctx.calls.slice(i, i + 4);
+  const x = strainOf(c0), r = strainOf(c2);
+  const us = (w: Seat) => w === ctx.me || w === ctx.pd;
+  if (!us(w0) || w2 === w0 || levelOf(c0) !== 1 || !isSuit(x)
+    || c3 !== 'Pass' || levelOf(c2) !== 1 || !isSuit(r) || r === x
+    || ctx.passedHand(w2)) return null;
+  if (ctx.calls.slice(i + 2).some(([w, c]) => !us(w) && c !== 'Pass')) return null;
+  let y: Suit | null;
+  if (c1 === 'X') y = null;
+  else if (levelOf(c1) === 1 && isSuit(strainOf(c1)) && strainOf(c1) !== x && strainOf(c1) !== r) {
+    y = strainOf(c1) as Suit;
+  } else return null;
+  if (ARTIFICIAL_READ && theirArtificial(ctx, i + 1)) return null;
+  if (y && ctx.seq.some((c) => strainOf(c) === y)) return null;
+  const d = oneSuit(ctx);
+  if (!d || !ctx.ok(d[0])) return null;
+  if (y && strainOf(d[0]) === 'NT' && !ctx.h.stopper(y)) return null;
+  if (y && strainOf(d[0]) === y) return null;
+  return d;
+}
+
+function openerOverOneLevelResponse(ctx: Ctx): Decision | null {
+  if (!ONE_LEVEL_FORCING || !ctx.iAmOpener() || !ctx.weOpened) return null;
+  const i = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  if (ctx.calls.length !== i + 4) return null;
+  const [[w0, c0], [, c1], [w2, c2], [, c3]] = ctx.calls.slice(i);
+  const x = strainOf(c0), r = strainOf(c2);
+  if (w0 !== ctx.me || w2 !== ctx.pd || levelOf(c0) !== 1 || !isSuit(x)
+    || c3 !== 'Pass' || levelOf(c2) !== 1 || !isSuit(r) || r === x
+    || ctx.passedHand(ctx.pd)) return null;
+  let y: Suit | null;
+  if (c1 === 'X') y = null;
+  else if (levelOf(c1) === 1 && isSuit(strainOf(c1)) && strainOf(c1) !== x && strainOf(c1) !== r) {
+    y = strainOf(c1) as Suit;
+  } else return null;
+  if (ARTIFICIAL_READ && theirArtificial(ctx, i + 1)) return null;
+  const h = ctx.h;
+  const j = h.judge;
+  const xs = x as Suit, rs = r as Suit;
+  if (isMajor(rs) && h.len[rs] === 3) return null;   // the fallback's three-card raise
+  if (isMajor(rs) && h.len[rs] >= 4) {
+    if (j >= 18 && ctx.ok(`4${rs}`)) return [`4${rs}`, TO_PLAY];
+    if (j >= 15 && ctx.ok(`3${rs}`)) return [`3${rs}`, `4+ ${SYM[rs]} support, invitational.`];
+    if (ctx.ok(`2${rs}`)) return [`2${rs}`, `4+ ${SYM[rs]} support.`];
+  }
+  for (const z of ['H', 'S'] as Suit[]) {
+    if (z !== xs && z !== y && idx(z) > idx(rs) && h.len[z] >= 4 && j <= 18 && ctx.ok(`1${z}`)) {
+      return [`1${z}`, `4+ ${SYM[z]}.`];
+    }
+  }
+  const stopped = y === null || h.stopper(y);
+  const stop = y ? `, ${SYM[y]} stopper` : '';
+  if (h.balanced && stopped) {
+    if (j <= 14 && ctx.ok('1NT')) return ['1NT', `Minimum, balanced${stop}.`];
+    if (j >= 18 && j <= 19 && ctx.ok('2NT')) return ['2NT', `Balanced, extra values${stop}.`];
+  }
+  if (isMinor(rs) && h.len[rs] >= 4 && ctx.ok(`2${rs}`)) return [`2${rs}`, `4+ ${SYM[rs]} support.`];
+  if (h.len[xs] >= 6) {
+    if (j >= 17 && ctx.ok(`3${xs}`)) return [`3${xs}`, `6+ ${SYM[xs]}, extra values.`];
+    if (ctx.ok(`2${xs}`)) return [`2${xs}`, `Rebidding ${SYM[xs]}.`];
+  }
+  for (const z of sortedBy(SUITS, (s) => [h.len[s], idx(s)], true)) {
+    if (z !== xs && z !== y && z !== rs && h.len[z] >= 4 && idx(z) < idx(xs) && ctx.ok(`2${z}`)) {
+      return [`2${z}`, `4+ ${SYM[z]}.`];
+    }
+  }
+  if (ctx.ok(`2${xs}`)) return [`2${xs}`, `Rebidding ${SYM[xs]}.`];
   return null;
 }
 
@@ -3813,10 +4218,22 @@ export const JUMP_OVERCALL_GAME = true;
  * no rule answered either and the fallback passed: 1♠ (2NT) 3♣ P with
  * ♠AJ543 ♥J42 ♦A74 ♣KT played 3♣ for -200; 5♠ makes (Nov 4 2026). */
 export const UNUSUAL_CUE_REPLY = true;
+/** The lower cuebid over Michaels of our minor, five of the other minor:
+ * opener raises with three, forcing; four of our minor shows the double fit;
+ * opener bids game in the longer fit. See gib.py. */
+export const DOUBLE_FIT_CUE = true;
+/** After the limit cuebid and their bid, opener passes a minimum. See gib.py. */
+export const CUE_RAISE_MIN_PASS = true;
+export const CUE_RAISE_COMPETE = 12;
+/** Opener bids game over the double fit only with this many judgement
+ * points; null bids it on any hand. See gib.py. */
+export const DOUBLE_FIT_GAME_JUDGE: number | null = 14;
 
 /** [x, their two suits, the fourth suit, start index] when our 1x opening
  * was overcalled with a direct 2NT, their only bid so far. */
 function unusualCues(ctx: Ctx): [Suit, Suit[], Suit | null, number] | null {
+  const spot = twoSuiterSpot(ctx);
+  if (spot) return ctx.calls.length >= spot[3] + 3 ? [spot[0], spot[1], spot[2], spot[3]] : null;
   const i = ctx.calls.findIndex(([, c]) => c !== 'Pass');
   if (i < 0 || ctx.calls.length < i + 3) return null;
   const [w0, c0] = ctx.calls[i];
@@ -3845,8 +4262,8 @@ function unusualCueReply(ctx: Ctx): Decision | null {
   const responder = ctx.iAmOpener() ? ctx.pd : ctx.me;
   if (!after.length || after[0][0] !== responder) return null;
   const cue = after[0][1];
-  if (!(shown as string[]).includes(strainOf(cue) as string) || levelOf(cue) !== 3) return null;
-  const limit = strainOf(cue) === shown[0];
+  if (!(shown as string[]).includes(strainOf(cue) as string) || (levelOf(cue) !== 3 && !cueSpotNew(ctx))) return null;
+  const limit = strainOf(cue) === limitCueSuit(ctx, shown);
   const stops = shown.every((s) => h.stopper(s));
   const game = (): Decision | null => {
     if (isMajor(x) && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
@@ -3864,8 +4281,10 @@ function unusualCueReply(ctx: Ctx): Decision | null {
         const g = game();
         if (g) return g;
       }
+      if (CUE_RAISE_MIN_PASS && after[1][1] !== 'Pass' && h.judge < CUE_RAISE_COMPETE) return ['Pass', 'Minimum.'];
       const call = ctx.cheapest(x, 3);
       if (call && (levelOf(call) === 3 || (levelOf(call) === 4 && isMinor(x) && after[1][1] === 'Pass'))) {
+        if (CUE_RAISE_MIN_PASS && after[1][1] !== 'Pass') return [call, `Competing, ${SYM[x]}: a little extra.`];
         return [call, `Minimum, ${SYM[x]}.`];
       }
       return ['Pass', 'Minimum.'];
@@ -3875,9 +4294,34 @@ function unusualCueReply(ctx: Ctx): Decision | null {
     }
     if (isMajor(x) && h.len[x] >= 6 && ctx.ok(`4${x}`)) return [`4${x}`, `6+ ${SYM[x]}. To play.`];
     if (stops && ctx.ok('3NT')) return ['3NT', `${SYM[shown[0]]} and ${SYM[shown[1]]} stopped.`];
+    if (DOUBLE_FIT_CUE && isMinor(rest) && h.len[rest as Suit] >= 3) {
+      const call = ctx.cheapest(rest as Suit, 3);
+      if (call && levelOf(call) === 3) return [call, `3+ ${SYM[rest as Suit]}. Forcing.`];
+    }
     if (isMajor(x) && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
     if (ctx.ok('3NT')) return ['3NT', TO_PLAY];
     return null;
+  }
+  // Responder, after the lower cuebid and opener's raise of the fourth suit:
+  // four of our minor with four of it shows the double fit, forcing; opener
+  // bids game in the longer fit.
+  if (DOUBLE_FIT_CUE && !limit && isMinor(rest) && isMinor(x)) {
+    const r = rest as Suit;
+    if (!ctx.iAmOpener() && mine.length === 1 && mine[0] === cue && partners.length === 2
+      && partners[1] === `3${r}` && after.length === 4) {
+      if (h.len[x] >= 4 && ctx.ok(`4${x}`)) {
+        return [`4${x}`, DOUBLE_FIT_GAME_JUDGE !== null ? `4+ ${SYM[x]}, double fit.` : `4+ ${SYM[x]}, double fit. Forcing.`];
+      }
+    }
+    if (ctx.iAmOpener() && mine.length === 2 && mine[1] === `3${r}` && partners.length === 2
+      && partners[0] === cue && partners[1] === `4${x}` && after.length === 6) {
+      if (DOUBLE_FIT_GAME_JUDGE !== null && h.judge < DOUBLE_FIT_GAME_JUDGE) {
+        if (h.len[x] >= 5) return ['Pass', 'Minimum.'];
+        if (ctx.ok(`4${r}`)) return [`4${r}`, `Minimum, ${SYM[r]}.`];
+      }
+      const call = h.len[x] >= 5 ? `5${x}` : `5${r}`;
+      if (ctx.ok(call)) return [call, TO_PLAY];
+    }
   }
   // Responder, after the limit raise: opener bid game.
   if (!ctx.iAmOpener() && limit && mine.length === 1 && mine[0] === cue && partners.length === 2
@@ -3891,9 +4335,162 @@ function unusualCueReply(ctx: Ctx): Decision | null {
       const g = game();
       if (g) return g;
     }
+    const their = after[1][1];
+    if (CUE_RAISE_MIN_PASS && partners.length === 1 && parseBid(their)) {
+      // Opener passed their bid with a minimum: responder decides.
+      const s = strainOf(their);
+      if (isSuit(s) && h.len[s] >= 4 && levelOf(their) <= 3
+        && ctx.calls[ctx.calls.length - 1][1] === 'Pass' && ctx.ok('X')) {
+        return ['X', `Penalty: 4+ ${SYM[s]}.`];
+      }
+      const call = ctx.cheapest(x, 3);
+      if (call && levelOf(call) === 3) return [call, `Competing, ${SYM[x]}.`];
+    }
     return ['Pass', 'No game.'];
   }
   return null;
+}
+
+/** Our defense to their two-suited overcall straight over our 1x opening,
+ * from bridgebum.com: Michaels (https://www.bridgebum.com/defense_to_michaels.php)
+ * and Unusual 2NT (https://www.bridgebum.com/unusual_vs_unusual.php). The
+ * double shows values and the wish to penalize at least one of their suits;
+ * the cuebid of their higher known suit is a limit raise or better; of the
+ * lower one, five of the fourth suit, forcing. gib.py has the full story. */
+export const MICHAELS_DEFENSE = true;
+/** ...the same over their Unusual 2NT. */
+export const UNUSUAL_DEFENSE = true;
+/** The double's values, in judgement points. */
+export const TWO_SUITER_X_JUDGE = 10;
+const TWO_SUITER_X_ALERT = 'Values, penalty interest in their suits.';
+
+function defenseOn(two: string): boolean {
+  return two !== '2NT' ? MICHAELS_DEFENSE : UNUSUAL_DEFENSE;
+}
+
+type TwoSuiterSpot = [Suit, Suit[], Suit | null, number, string];
+
+/** [x, their known suits low to high, the fourth suit, start index, their
+ * call] when our 1x opening was overcalled straight away with Michaels or
+ * the Unusual 2NT, still their only bid, with the defense switched on. */
+function twoSuiterSpot(ctx: Ctx): TwoSuiterSpot | null {
+  const i = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  if (i < 0 || ctx.calls.length < i + 2) return null;
+  const [w0, c0] = ctx.calls[i];
+  const c1 = ctx.calls[i + 1][1];
+  const x = strainOf(c0);
+  if ((w0 !== ctx.me && w0 !== ctx.pd) || levelOf(c0) !== 1 || !isSuit(x)) return null;
+  if ((c1 !== '2NT' && c1 !== `2${x}`) || !defenseOn(c1)) return null;
+  const bids = ctx.theirs.filter(([, c]) => parseBid(c));
+  if (!bids.length || bids[0][1] !== c1) return null;
+  let known: Suit[];
+  if (c1 === '2NT') known = SUITS.filter((s) => s !== x).slice(0, 2);
+  else if (isMinor(x)) known = ['H', 'S'];
+  else known = [x === 'H' ? 'S' : 'H'];
+  const rest = SUITS.filter((s) => s !== x && !known.includes(s));
+  return [x, known, rest.length === 1 ? rest[0] : null, i, c1];
+}
+
+/** Responder's call straight over their two-suiter (bridgebum, above). */
+function twoSuiterResponse(ctx: Ctx): Decision | null {
+  const spot = twoSuiterSpot(ctx);
+  if (!spot) return null;
+  const [x, known, fourth, i, two] = spot;
+  if (ctx.iAmOpener() || ctx.calls.length !== i + 2) return null;
+  const h = ctx.h;
+  const hcp = h.hcp, sup = h.len[x], need = cueSupport(x);
+  const unusual = two === '2NT';
+  const limit = ctx.cheapest(known[known.length - 1], 2);
+  const other = known.length === 2 ? ctx.cheapest(known[0], 2) : null;
+  const gf = unusual ? 12 : 10;
+  if (other && fourth && h.len[fourth] >= 5 && hcp >= gf && sup < need && levelOf(other) <= 3) {
+    const what = unusual ? 'game forcing' : 'forcing';
+    return [other, `Cuebid: 5+ ${SYM[fourth]}, ${gf}+ HCP, ${what}. Artificial.`];
+  }
+  if (limit && sup >= need && hcp >= 10 && levelOf(limit) <= 3) {
+    return [limit, `Cuebid: ${need}+ ${SYM[x]}, 10+ HCP. Limit raise or better. Artificial.`];
+  }
+  const jump = `4${x}`;
+  if (isMajor(x) && ctx.ok(jump) && ((sup >= 5 && hcp >= 4 && hcp <= 11) || (sup === 4 && hcp >= 4 && hcp <= 9))) {
+    return [jump, `4+ ${SYM[x]}, under 12 HCP. Pre-emptive.`];
+  }
+  if (isMinor(x) && ctx.ok(jump) && sup >= 5 && hcp >= 4 && hcp <= 9 && ctx.cheapest(x, 2) !== jump) {
+    return [jump, `5+ ${SYM[x]}, under 10 HCP. Pre-emptive.`];
+  }
+  if (sup >= (isMajor(x) ? 3 : need) && hcp >= 6 && hcp <= 9) {
+    const call = ctx.cheapest(x, 2);
+    if (call && levelOf(call) <= 3) return [call, `${isMajor(x) ? 3 : need}+ ${SYM[x]}, 6-9 HCP. Not forcing.`];
+  }
+  const naturals = fourth ? [fourth] : MINORS.filter((s) => s !== x);
+  const order = [...naturals].sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+  for (const s of order) {
+    const call = ctx.cheapest(s, 2);
+    if (h.len[s] >= 5 && hcp >= 6 && hcp <= 9 && call && levelOf(call) <= 3) {
+      return [call, `5+ ${SYM[s]}, 6-9 HCP. Not forcing.`];
+    }
+  }
+  const maybe = [...known, ...(!fourth && !unusual ? MINORS : [])];
+  if (h.judge >= TWO_SUITER_X_JUDGE && ctx.ok('X')
+    && (isMinor(x) || (sup <= 2 && maybe.some((s) => h.len[s] >= 4)))) {
+    return ['X', isMajor(x) ? `${TWO_SUITER_X_ALERT.slice(0, -1)}, 2 or fewer ${SYM[x]}.` : TWO_SUITER_X_ALERT];
+  }
+  return ['Pass', 'Nothing to show.'];
+}
+
+/** After responder's values double of their two-suiter: 1x (2x) X (bid).
+ * Opener doubles their bid with four of it, rebids a six-card suit, else
+ * passes; responder, when that comes round, doubles with four of it (three
+ * and 12+ HCP), bids a five-card suit of its own, else passes. Partner's
+ * penalty double stands. */
+function afterTwoSuiterDouble(ctx: Ctx): Decision | null {
+  const spot = twoSuiterSpot(ctx);
+  if (!spot) return null;
+  const [x, known, , i] = spot;
+  const calls = ctx.calls.slice(i + 2);
+  if (!calls.length || calls[0][1] !== 'X' || calls[0][0] === ctx.calls[i][0]) return null;
+  const after = calls.slice(1).map(([, c]) => c);
+  const h = ctx.h;
+  if (!after.length || after.includes('XX')) return null;
+  const run = after[0];
+  const s = parseBid(run) ? strainOf(run) : null;
+  if (ctx.iAmOpener() && after.length === 1) {
+    if (s && isSuit(s) && s !== x && h.len[s] >= 4 && levelOf(run) <= 3 && ctx.ok('X')) {
+      return ['X', `Penalty: 4+ ${SYM[s]}.`];
+    }
+    if (h.len[x] >= 6) {
+      const call = ctx.cheapest(x, 2);
+      if (call && levelOf(call) <= 3) return [call, `6+ ${SYM[x]}.`];
+    }
+    return ['Pass', "Partner's double showed values."];
+  }
+  if (!ctx.iAmOpener() && after.length === 3 && after[1] === 'Pass' && after[2] === 'Pass' && s && isSuit(s)) {
+    if (s !== x && (h.len[s] >= 4 || (h.len[s] >= 3 && h.hcp >= 12)) && ctx.ok('X')) {
+      return ['X', `Penalty: 3+ ${SYM[s]}.`];
+    }
+    const order = [...SUITS].sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+    for (const t of order) {
+      if (t === x || t === s || known.includes(t) || h.len[t] < 5) continue;
+      const call = ctx.cheapest(t, 2);
+      if (call && levelOf(call) <= 3) return [call, `5+ ${SYM[t]}.`];
+    }
+    return ['Pass', 'Nothing more to show.'];
+  }
+  if (after.length >= 2 && after[after.length - 1] === 'Pass' && after[after.length - 2] === 'X'
+    && ((ctx.iAmOpener() && after.length === 5) || (!ctx.iAmOpener() && after.length === 3))) {
+    return ['Pass', "Partner's double is for penalty."];
+  }
+  return null;
+}
+
+/** The cuebids over their two-suiter follow bridgebum (`MICHAELS_DEFENSE`). */
+function cueSpotNew(ctx: Ctx): boolean {
+  return twoSuiterSpot(ctx) !== null;
+}
+
+/** Which of their suits responder cuebids for a limit raise: bridgebum's
+ * higher one (the only one, after Michaels over a major), before the cheaper. */
+function limitCueSuit(ctx: Ctx, shown: Suit[]): Suit {
+  return cueSpotNew(ctx) ? shown[shown.length - 1] : shown[0];
 }
 
 function responderPassed(ctx: Ctx): boolean {
@@ -5863,6 +6460,8 @@ function advance(ctx: Ctx): Decision | null {
     }
   }
   if (p === 'X') {
+    const stands = passedAdvancer(ctx);
+    if (stands) return stands;
     const lastCall = ctx.calls[ctx.calls.length - 1];
     if (parseBid(lastCall[1]) && lastCall[1] !== opening) {
       const unbid = SUITS.filter((s) => !theirs.includes(s));
@@ -5931,6 +6530,26 @@ function advance(ctx: Ctx): Decision | null {
  *  2♠ doubled -300 on a 4-3 fit; 1NT makes. TAKEOUT_1NT_HCP high-card
  *  points, a stopper, no four-card unbid major, no five-card unbid suit and
  *  no four-card suit to name below 1NT. False keeps the suit answer. */
+/** (1x) X (2y) P (3z) P (P): I passed freely over their bid and partner,
+ *  the doubler, has passed since. Nothing asks me to answer a double of a bid
+ *  long gone (the user's board, 2026-11-28: 1♣ X 2♠ P 3♦ P P 3♥ on a
+ *  three-card suit, -200). Measured +0.11, +0.06, +0.02 a board (t +2.55,
+ *  +1.51, +0.65; seeds 7M/8M/9M x 20,000 deals). False keeps the old answer. */
+export const PASSED_ADVANCER_STANDS: boolean = true;
+
+function passedAdvancer(ctx: Ctx): Decision | null {
+  const partners = ctx.partners();
+  if (!PASSED_ADVANCER_STANDS || partners.length !== 1 || partners[0] !== 'X') return null;
+  let k = -1;
+  ctx.calls.forEach(([w, c], i) => { if (w === ctx.pd && c === 'X') k = i; });
+  const since = ctx.calls.slice(k + 1);
+  if (!since.some(([w]) => w === ctx.me)) return null;          // my first turn since the double
+  const hb = ctx.auction.highestBid;
+  if (ctx.auction.doubled === 'X' && hb && hb[2] !== ctx.me && hb[2] !== ctx.pd
+      && !since.some(([, c]) => parseBid(c))) return null;        // partner's double still stands
+  return ['Pass', 'Passed freely before; partner has passed since.'];
+}
+
 export const TAKEOUT_1NT_ADVANCE = true;
 export const TAKEOUT_1NT_HCP: [number, number] = [6, 10];
 /** Only when every unbid suit is three cards or fewer: the hand that would

@@ -1,10 +1,70 @@
 # Changelog
 
-Releases are tagged on main, and the tag matches the version in
-`frontend/package.json` and `server/package.json` (`v0.1.0-alpha` is
-0.1.0-alpha). Until 1.0 the robots' bidding and play change from release to release; every change and
+Each version is the one in `frontend/package.json` and `server/package.json`
+(`v0.1.0-alpha` is 0.1.0-alpha), and a date is the day it merged to main.
+There are no GitHub releases: the early ones pointed at the retired homelab
+and were deleted in November 2026, so main itself, deployed to
+https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the robots' bidding and play change from release to release; every change and
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
+
+## v0.1.10-alpha (unreleased)
+
+The approved bidding changes from the Nov 24-28 boards, anonymous board
+sharing, visitor counts, and bidding training's tricks table by declarer.
+
+**The site**
+- Finished solo, challenge and training boards are shared anonymously (cards,
+  calls, play and scores; no name, id or alert text) to a Cloudflare D1
+  database, to learn from everyone's play. On by default, with a one-time
+  line on the home screen and a Settings switch to turn it off. A daily
+  public report of the shared boards is linked from Settings and How to play
+  ([docs/SHARED_BOARDS.md](docs/SHARED_BOARDS.md)).
+- Visitor counts with Workers Analytics Engine: page loads, tables created
+  and table connections, with no cookies and no address.
+- One build: the solo-only site and the beta mode are gone; `npm run build`
+  is the site with Play with friends. A test (MP10) checks that solo,
+  challenge and training make no network calls during play.
+- Bidding training on a wide screen shows the whole auction and the bidding
+  box down the right.
+- Bidding training's tricks table has East and West rows too, says that par
+  is bold, and names par's declarer when only one partner makes it in
+  notrump ("par 2NT by North").
+
+**The robots' bidding** (every figure in
+[docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md))
+- A pass over partner's call stands: a hand that passed freely doesn't come
+  back in a round later with a new suit or notrump answering a call that no
+  longer stands (`STOOD_PASS`), and an advancer who passed freely doesn't
+  answer partner's stale takeout double (`PASSED_ADVANCER_STANDS`).
+- Defense to their Michaels and Unusual 2NT from bridgebum: double shows
+  values (10+ judgement points) with penalty interest in their suits; opener
+  reads responder's cuebid (1♥ (2♥) 2♠) as a heart raise, never spades.
+  After the lower cuebid over Michaels of our minor (1♣ (2♣) 2♥, five
+  diamonds), opener raises the fourth minor with three and the double fit is
+  found; five of the minor on 14+ judgement points. After the limit cuebid
+  and their bid, opener passes a minimum.
+- Penalty doubles of their game from 16 judgement points (part scores keep
+  their bar).
+- Responder's one-level new suit is forcing over their overcall or double,
+  and later calls follow the uncontested system while they pass.
+- Opener bids game over partner's pre-emptive raise in competition on 16+
+  judgement points; opener reopens 1x (P) P (1y) with a takeout double, and
+  the passed responder answers it; opener rebids over a one-level overcall
+  after partner's response.
+- Over a fourth-seat two-bid, 3M invites (it isn't a pre-emptive raise). The
+  fourth-seat two-bid shows exactly six; with seven, open 1M.
+- After partner's jump to game in our one-level major and their bid over it,
+  opener with seven trumps (11 together) competes to five.
+- The invitational minor raise after opener's new suit promises four; opener
+  bids five of the minor on shortness and 21+ points.
+- No game on a known 8-card minor fit outside a game force; the 8-card stop
+  reads opener's 1m...2m rebid as five.
+- 1♠ 1NT 2♥ with four hearts: responder raises to 3♥ from 10 judgement
+  points, bids 4♥ with game values, or passes, never 2NT.
+- All of these together, against all off on 3 x 1,000 fresh deals: +1.89,
+  +1.05 and +1.52 a board. Card play is unchanged; mistakes added up per side
+  are in [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
 ## v0.1.9-alpha (unreleased)
 
@@ -57,6 +117,11 @@ away a board to 2.12 for the declaring side, 0.41 for the opening lead and
 Thirteen approved bidding changes from the Nov 19-21 boards, one bidding fix,
 and the tricks table split by declarer.
 
+- Multiplayer tables moved to Cloudflare (PR #74, merged 2026-11-18): a
+  Worker and a Durable Object per table at
+  https://bridge.second-highest.workers.dev, deployed from main. When the
+  free plan's daily allowance runs out, a table says it is resting and when
+  it is back, in your time.
 - Bidding training's recap and History show double dummy tricks a row per
   declarer, with your contract's cell boxed, so 5♣ by South reads South's
   tricks, not North's.
@@ -315,7 +380,8 @@ The first tagged release: everything up to and including PR #62.
 - Hand history with a card-by-card replayer, double dummy marks on every card
   (the Rust solver as WebAssembly), and LIN export and import.
 - Multiplayer beta at bridge.ettamei.com: two to four people, robots in the
-  other seats.
+  other seats (both addresses since retired: the game is at
+  https://bridge.second-highest.workers.dev from v0.1.9-alpha).
 
 **The robots**
 - GIB 2/1 bidding, with the competitive rules from the championship study

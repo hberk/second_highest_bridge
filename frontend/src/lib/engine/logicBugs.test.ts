@@ -53,9 +53,15 @@ test('the fit rule never lands on Stayman over 1NT', () => {
   expect(bid(south, 'North', ['1NT', 'Pass']).call).toBe('3NT');
 });
 // tests/test_gib.py: MINOR_NO_3NT (the user's deal, 2026-11-12).
-test('no 3NT on a minor fit with a singleton: pass the invitation', () => {
+// Since 2026-11-28 the 3D raise promises four and this hand bids 5D
+// (MINOR_RAISE_FOUR, MINOR_RAISE_GAME); a minimum with the singleton passes.
+test('no 3NT on a minor fit with a singleton: 5D, or pass a minimum', () => {
   const south = 'KS QS JS 9S AH 9H 4H AD QD 10D 8D 5D 4C';
-  expect(bid(south, 'South', ['1D', 'Pass', '1H', 'Pass', '1S', 'Pass', '3D', 'Pass']).call).toBe('Pass');
+  const calls = ['1D', 'Pass', '1H', 'Pass', '1S', 'Pass', '3D', 'Pass'];
+  expect(bid(south, 'South', calls).call).toBe('5D');
+  expect(bid('KS QS 8S 7S AH 9H 4H AD QD 10D 8D 5D 4C', 'South', calls).call).toBe('Pass');
+  expect(bid('10S KH QH JH 5H KD JD 4D 2D QC 9C 7C 2C', 'South', calls.slice(0, 6))).toEqual(
+    { call: '3D', why: '4+ ♦, invitational.' });
 });
 test('no pass of a game force: 5C with a void', () => {
   const south = 'QS 9S 8S 7S JH 9H 6H 5H 4H 10C 6C 4C 2C';

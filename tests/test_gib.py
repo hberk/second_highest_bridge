@@ -36,6 +36,24 @@ def bid(cards: str, *calls: str, dealer: str = 'North') -> tuple:
     return ai.ai_bid_explained(auction.current_player(), hand(cards), auction)
 
 
+def test_minor_raise_four_and_five_of_the_minor():
+    # The user's board (2026-11-28): 1♦ 1♥ 1♠ 3♦ passed on ♠KQJ9 ♥A94 ♦AQT85
+    # ♣4 opposite ♠T ♥KQJ5 ♦KJ42 ♣Q972, 5♦ +420. The raise promises four
+    # (MINOR_RAISE_FOUR) and opener counts 15 + 3 (ninth trump) + 3
+    # (singleton) = 21 for game (MINOR_RAISE_GAME).
+    south = 'KS QS JS 9S AH 9H 4H AD QD 10D 8D 5D 4C'
+    north = '10S KH QH JH 5H KD JD 4D 2D QC 9C 7C 2C'
+    three = '10S 8S KH QH JH 5H KD JD 4D QC 9C 7C 2C'
+    calls = ('Pass', '1D', 'Pass', '1H', 'Pass', '1S', 'Pass')
+    assert bid(north, *calls, dealer='East') == ('3D', '4+ ♦, invitational.')
+    assert bid(three, *calls, dealer='East')[0] != '3D'
+    assert bid(south, *calls, '3D', 'Pass', dealer='East') == ('5D', 'To play, ♦.')
+    weaker = 'KS QS 8S 7S AH 9H 4H AD QD 10D 8D 5D 4C'      # 11 + 3 + 3 = 17
+    assert bid(weaker, *calls, '3D', 'Pass', dealer='East') == ('Pass', 'Declining the invitation.')
+    flat = 'KS QS JS 9S AH 9H AD QD 10D 8D 5D 4C 3C'         # no shortness: 3NT
+    assert bid(flat, *calls, '3D', 'Pass', dealer='East')[0] == '3NT'
+
+
 def test_spades_first_with_five_five_majors():
     # The user's board (2026-11-22): 1♦ 1♥ 3♦ 3NT down one on ♠QT732 ♥KT832
     # ♦J ♣A6 opposite ♠A ♥A74 ♦AKQ974 ♣T97. With SPADES_FIRST_55, 1♠ then 3♥
@@ -2199,8 +2217,9 @@ def test_long_trumps_count_toward_the_penalty_double():
     half a point short of PENALTY_JUDGE. 4♠ takes seven tricks. The fifth
     trump now counts PENALTY_TRUMP_JP."""
     hands = {s: hand(t) for s, t in _D30.items()}
-    saved = ai.PENALTY_TRUMP_JP
+    saved = ai.PENALTY_TRUMP_JP, ai.PENALTY_JUDGE_GAME
     try:
+        ai.PENALTY_JUDGE_GAME = None     # the bar of 20 the deal was played at
         for jp in (None, 4):
             ai.PENALTY_TRUMP_JP = jp
             auction = AuctionState(dealer='South', vulnerability='Both')
@@ -2211,7 +2230,28 @@ def test_long_trumps_count_toward_the_penalty_double():
             call, why = ai.ai_bid_explained('West', hands['West'], auction)
             assert call == ('X' if jp else 'Pass'), (jp, call, why)
     finally:
-        ai.PENALTY_TRUMP_JP = saved
+        ai.PENALTY_TRUMP_JP, ai.PENALTY_JUDGE_GAME = saved
+
+
+def test_penalty_bars_split_part_score_and_game():
+    """The study of 2026-11-28: PENALTY_JUDGE_PART and PENALTY_JUDGE_GAME set
+    separate bars. Deal 30 without the trump-length points is West's 19.5
+    against their 4♠ game: only the game bar moves it."""
+    hands = {s: hand(t) for s, t in _D30.items()}
+    saved = ai.PENALTY_TRUMP_JP, ai.PENALTY_JUDGE_PART, ai.PENALTY_JUDGE_GAME
+    try:
+        for part, game, want in ((None, None, 'Pass'), (19, None, 'Pass'),
+                                 (None, 19, 'X'), (99, 19, 'X')):
+            ai.PENALTY_TRUMP_JP, ai.PENALTY_JUDGE_PART, ai.PENALTY_JUDGE_GAME = None, part, game
+            auction = AuctionState(dealer='South', vulnerability='Both')
+            for call in ('Pass', 'Pass', '1S', '2H', '2S', '4H', '4S', 'Pass', 'Pass'):
+                p = auction.current_player()
+                ai.ai_bid_explained(p, hands[p], auction)
+                auction.apply_call(p, call)
+            call, why = ai.ai_bid_explained('West', hands['West'], auction)
+            assert call == want, (part, game, call, why)
+    finally:
+        ai.PENALTY_TRUMP_JP, ai.PENALTY_JUDGE_PART, ai.PENALTY_JUDGE_GAME = saved
 
 
 def test_no_competing_past_the_six_level():
@@ -2251,15 +2291,17 @@ def test_advancer_bids_game_over_a_three_level_takeout_double():
 def test_cuebids_over_their_unusual_2nt_are_answered():
     """The user's board, 2026-11-04: Pass 1♠ (2NT) 3♣ (Pass), and North
     passed the artificial limit raise, -200 in 3♣. Opener now signs off in
-    the major with a minimum, and answers the game-forcing cuebid with game."""
+    the major with a minimum, and answers the game-forcing cuebid with game.
+    Since 2026-11-28 (bridgebum's unusual vs unusual, `UNUSUAL_DEFENSE`) the
+    dearer cuebid, 3♦, is the limit raise and 3♣ the game force."""
     north = 'AS JS 5S 4S 3S JH 4H 2H AD 7D 4D KC 10C'
-    call, why = bid(north, 'Pass', '1S', '2NT', '3C', 'Pass', dealer='West')
-    assert call == '3S', (call, why)
     call, why = bid(north, 'Pass', '1S', '2NT', '3D', 'Pass', dealer='West')
+    assert call == '3S', (call, why)
+    call, why = bid(north, 'Pass', '1S', '2NT', '3C', 'Pass', dealer='West')
     assert call == '4H', (call, why)       # 5+ hearts opposite three
     # Responder, after opener's sign-off: game with 13+.
     south = 'KS 10S 8S AH QH 10H 9H 8H AD JD 5D 9C 2C'
-    call, why = bid(south, 'Pass', '1S', '2NT', '3C', 'Pass', '3S', 'Pass', dealer='West')
+    call, why = bid(south, 'Pass', '1S', '2NT', '3D', 'Pass', '3S', 'Pass', dealer='West')
     assert call == '4S', (call, why)
 
 
@@ -2560,10 +2602,18 @@ def test_fit_over_3nt_never_lands_on_stayman():
 
 def test_no_3nt_on_a_minor_fit_with_a_singleton():
     """The user's deal (2026-11-12): 1♦ 1♥ 1♠ 3♦ with a singleton club. 3NT
-    went down; pass partner's invitation instead."""
+    went down; no 3NT. Since 2026-11-28 the raise promises four and this hand
+    bids 5♦ (MINOR_RAISE_GAME); a minimum with the singleton still passes."""
     south = 'KS QS JS 9S AH 9H 4H AD QD 10D 8D 5D 4C'
     call, _ = bid(south, '1D', 'Pass', '1H', 'Pass', '1S', 'Pass', '3D', 'Pass', dealer='South')
-    assert call == 'Pass', call
+    assert call == '5D', call
+    saved = gib.MINOR_RAISE_GAME
+    try:
+        gib.MINOR_RAISE_GAME = None
+        call, _ = bid(south, '1D', 'Pass', '1H', 'Pass', '1S', 'Pass', '3D', 'Pass', dealer='South')
+        assert call == 'Pass', call
+    finally:
+        gib.MINOR_RAISE_GAME = saved
 
 
 def test_no_pass_of_a_game_force_with_a_void():
@@ -2815,8 +2865,9 @@ def test_a_raise_of_a_suit_i_showed_first_is_not_support():
     # Michaels: 1♠ (2♠) P (3♥) P 4♥ by the Michaels bidder.
     why = _alert('East', '1S', '2S', 'Pass', '3H', 'Pass', call='4H')
     assert why and 'support' not in why and why.startswith('♥ agreed'), why
-    # The negative double over Michaels showed spades; so did a natural 1♥.
-    assert _alert('South', '1H', '2H', 'X', '3D', '3S', 'Pass', call='4S') == "♠ agreed, game values."
+    # The double of Michaels shows values, no suit (MICHAELS_DEFENSE), so 4♠
+    # raises opener's spades; a natural 1♥ showed its suit.
+    assert _alert('South', '1H', '2H', 'X', '3D', '3S', 'Pass', call='4S') == "3+ ♠ support, game values."
     assert _alert('South', '1C', 'Pass', '1D', 'Pass', '1H', 'X', '2H', 'Pass',
                   call='4H') == "♥ agreed, game values."
 
@@ -2832,7 +2883,7 @@ def test_which_calls_show_a_suit_without_naming_it():
     assert ai._call_shows(calls('North', '1H', '2NT'), 1) == {'C', 'D'}
     assert ai._call_shows(calls('North', '1C', '1H', 'X'), 2) == {'S'}
     assert ai._call_shows(calls('North', '1C', '1D', 'X'), 2) == {'H', 'S'}
-    assert ai._call_shows(calls('North', '1H', '2H', 'X'), 2) == {'S'}
+    assert ai._call_shows(calls('North', '1H', '2H', 'X'), 2) == set()     # values over Michaels
     assert ai._call_shows(calls('North', 'Pass', 'Pass', '1H', 'Pass', '2C'), 4) == {'H'}
     # Natural calls show nothing hidden: an overcall, a response, an
     # unpassed 2♣, and a double after our side has bid twice.
@@ -2855,3 +2906,255 @@ def test_game_force_without_a_fit_rebids_a_six_card_suit():
     # 1♦ P 2♣ P 2♠ P: six clubs rebid before the generic 2NT (GF_NO_FIT_SUITS).
     call, why = bid('9S AH KH 9H 2H KD 7D KC QC JC 9C 4C 2C', '1D', 'Pass', '2C', 'Pass', '2S', 'Pass')
     assert (call, why) == ('3C', '6+ ♣. Game forcing.'), (call, why)
+
+
+def test_opener_bids_game_over_a_preemptive_raise_with_judgement_points():
+    # The handoff survey (2026-11-24): 1x (2y) 3x (P) passed every hand as
+    # "No extra values." PREEMPT_RAISE_GAME_JUDGE: game on 16+ judgement points.
+    rich = 'QS JS 9S KH QH 10H 8H 6H 10D 8D KC QC 2C'
+    assert bid(rich, '1H', '2D', '3H', 'Pass') == ('4H', 'To play, ♥.')
+    aces = 'AS 10S 8S KH QH JH 8H 5H AD 10D 10C 6C 2C'
+    assert bid(aces, '1H', '2D', '3H', 'Pass')[0] == 'Pass'
+    minor = 'KS 9S KH 10H 5H 2H QD 4D 3D AC QC 9C 7C'
+    assert bid(minor, '1C', '2S', '3C', 'Pass') == ('3NT', 'To play.')
+
+
+def test_opener_reopens_and_the_passed_responder_answers():
+    # The handoff survey (2026-11-24): 1x (P) P (1y) ? never reopened, and once
+    # it did the passed responder left the double in on weak hands.
+    assert bid('JS AH KH 10H 5H AD JD 7D 2D QC 9C 8C 6C', '1D', 'Pass', 'Pass', '1S') == (
+        'X', 'Reopening: short in ♠, 14+ HCP.')
+    assert bid('KS QS KH JH 4H 3H 2H JD AC KC 8C 7C 3C', '1H', 'Pass', 'Pass', '1S') == (
+        '2C', '5+ ♥, 5+ ♣, 14+ HCP.')
+    # Partner raises opener's suit first, else bids four-card suits up the line.
+    assert bid('KS 6S 5S JH 10H 9H 4H QD 9D 6D 8C 6C 5C', '1S', 'Pass', 'Pass', '2D', 'X', 'Pass') == (
+        '2S', '3+ ♠ support, answering the double.')
+    assert bid('QS 9S 8S 2S 5H 4H 3H 2H QD 8D 3D 8C 6C', '1D', 'Pass', 'Pass', '2C', 'X', 'Pass') == (
+        '2H', 'Longest suit other than theirs, ♥. Answering the double.')
+
+
+def test_opener_rebids_over_a_one_level_overcall_and_responder_follows():
+    # The handoff survey (2026-11-24): 1x (P) 1y (1z) ? always passed.
+    assert bid('AS 4S 3S JH 4H AD KD 7D 5D 3D JC 3C 2C', '1D', 'Pass', '1H', '1S') == (
+        '1NT', '12-14 HCP, balanced, a stopper in their suit.')
+    assert bid('KS 9S 3S AH AD QD 10D 5D 3D KC 10C 7C 6C', '1D', 'Pass', '1H', '1S') == (
+        '2C', '4+ ♣, 16+ HCP.')
+    # No reverse on 16 with 5-4: 1♣ P 1♥ (1♠) 2♦ went for 2,110.
+    assert bid('7S 4S AH 4H AD KD 9D 8D KC QC 9C 4C 2C', '1C', 'Pass', '1H', '1S')[0] == 'Pass'
+    # Responder over the 1NT: a six-card suit, or a second four-card suit.
+    assert bid('KS QS 3S 8H 4H 2H QD JD 6D 5D 3D 2D JC', '1C', 'Pass', '1D', '1H', '1NT', 'Pass') == (
+        '2D', '6+ ♦. Rebidding my own suit.')
+    assert bid('2S KH JH 10H 9H 5H AD QD 10D 3D JC 10C 4C', '1D', 'Pass', '1H', '1S', '1NT', 'Pass') == (
+        '2D', '5+ ♥, 4+ ♦.')
+
+
+def test_raise_of_fourth_seat_two_bid_invites():
+    # The user's board (2026-11-28): P P P 2♥ P and South's 3♥ read
+    # "Pre-emptive raise". Everyone passed first, so 2♥ is sound (11-15) and
+    # I am a passed hand: 3♥ invites, 4♥ is game, a weak hand passes.
+    calls = ('Pass', 'Pass', 'Pass', '2H', 'Pass')
+    assert bid('KS 8S 4S 2S 9H 7H 3H QD 8D 5D 2D 9C 3C', *calls, dealer='East')[0] == 'Pass'
+    assert bid('KS QS 4S KH 9H 7H 3H QD 8D 5D 2D 9C 3C', *calls, dealer='East') == \
+        ('3H', '3+ ♥, invitational.')
+    assert bid('KS QS 4S KH 10H 9H 7H 3H QD 8D 5D 3C 2C', *calls, dealer='East') == \
+        ('4H', 'To play, ♥.')
+    # The opener accepts on judgement points, not on HCP.
+    accept, decline = 'KS 5S KH QH 10H 9H 8H 3H QD 4D 7C 5C 2C', 'AS 5S KH QH JH 9H 8H 3H KD 4D 7C 5C 2C'
+    assert bid(accept, *calls, '3H', 'Pass', dealer='East')[0] == '4H'
+    assert bid(decline, *calls, '3H', 'Pass', dealer='East')[0] == 'Pass'
+    # A weak two is still raised pre-emptively.
+    assert bid('KS 8S 4S 2S 9H 7H 3H QD 8D 5D 2D 9C 3C', '2H', 'Pass') == \
+        ('3H', '3+ ♥, pre-emptive raise.')
+
+
+def test_passed_advancer_does_not_answer_a_stale_double():
+    # The user's board (2026-11-28): 1♣ X 2♠ P 3♦ P P 3♥ on ♠JT6 ♥Q43 ♦AK3
+    # ♣8532, -200. North passed freely over 2♠ and South, the doubler, passed
+    # 3♦: the double of 1♣ asks nothing any more (PASSED_ADVANCER_STANDS).
+    north = 'JS 10S 6S QH 4H 3H AD KD 3D 8C 5C 3C 2C'
+    calls = ('1C', 'X', '2S', 'Pass', '3D', 'Pass', 'Pass')
+    assert bid(north, *calls, dealer='East')[0] == 'Pass'
+    assert bid(north, '1C', 'X', '2S', dealer='East')[0] == 'Pass'
+    saved = gib.PASSED_ADVANCER_STANDS, ai.STOOD_PASS
+    try:
+        # Either switch alone stops the 3H (ai.STOOD_PASS 'fit' covers this
+        # board too); with both off it comes back.
+        gib.PASSED_ADVANCER_STANDS = False
+        assert bid(north, *calls, dealer='East')[0] == 'Pass'
+        ai.STOOD_PASS = None
+        assert bid(north, *calls, dealer='East')[0] == '3H'
+    finally:
+        gib.PASSED_ADVANCER_STANDS, ai.STOOD_PASS = saved
+
+
+def test_defense_to_michaels_and_unusual_2nt_follows_bridgebum():
+    """The user's board (2026-11-28): P 1♠ (2♠) X was alerted "Negative: 4+
+    ♥, 8+ HCP", reading the Michaels cuebid as natural spades. Bridgebum's
+    defense (https://www.bridgebum.com/defense_to_michaels.php and
+    https://www.bridgebum.com/unusual_vs_unusual.php): the double shows
+    values and penalty interest; the cuebid of their higher known suit is a
+    limit raise; of the lower one, five of the fourth suit."""
+    saved = gib.MICHAELS_DEFENSE, gib.UNUSUAL_DEFENSE
+    try:
+        gib.MICHAELS_DEFENSE = gib.UNUSUAL_DEFENSE = True
+        south = '2S KH JH 9H 4H AD QD 6D 3D KC 8C 5C 2C'
+        call, why = bid(south, 'Pass', '1S', '2S', dealer='West')
+        assert call == 'X' and why.startswith('Values') and '♥' not in why, why
+        # 13 HCP, two spades, three hearts: it used to pass ("Nothing to show").
+        assert bid('2S 3S KH JH 9H AD QD 6D 3D KC 8C 5C 2C', 'Pass', '1S', '2S', dealer='West')[0] == 'X'
+        # A strong hand always has a call (the whole-auction audit,
+        # 2026-11-28: 15 HCP passed 1♥ (2♥)): the double without a fit...
+        assert bid('AS QS KH JH AD QD 6D 3D KC 8C 5C 2C 3C', 'Pass', '1H', '2H', dealer='West')[0] == 'X'
+        assert bid('AS QS 3S KH JH 2H AD QD 6D KC 8C 5C 2C', 'Pass', '1C', '2C', dealer='West')[0] == 'X'
+        # ...the cuebid with one.
+        assert bid('AS QS 3S KH JH 2H AD QD 6D KC 8C 5C 2C', 'Pass', '1H', '2H', dealer='West')[0] == '2S'
+        # Limit raise: the cuebid of their known suit (hearts over 1♠).
+        assert bid('2S 3S QS KH JH AD QD 6D 3D KC 8C 5C 2C', 'Pass', '1S', '2S', dealer='West')[0] == '3H'
+        # Over 1♦ (2♦ both majors) the higher major is the raise.
+        assert bid('2S 3S QS KH JH AD QD 6D 3D KC 8C 5C 2C', 'Pass', '1D', '2D', dealer='West')[0] == '2S'
+        # Over 1♥ (2NT): 3♣ is game forcing with five spades, 3♦ the raise.
+        assert bid('KS QS 10S 4S 3S 4H AD QD 6D 3D KC 8C 5C', 'Pass', '1H', '2NT', dealer='West')[0] == '3C'
+        assert bid('KS QS 10S 4H 3H 2H AD QD 6D 3D KC 8C 5C', 'Pass', '1H', '2NT', dealer='West')[0] == '3D'
+        north = 'AH KH JH 9H 4H AS 5S KD 6D 3D 8C 5C 2C'
+        assert bid(north, 'Pass', '1H', '2NT', '3D', 'Pass', dealer='West') == ('3H', 'Minimum, ♥.')
+        # Follow-ups: opener doubles their run-out with four, responder with
+        # three and 12+ once it comes round; then the double stands.
+        assert bid('AS KS JS 9S 4S QH 10H 9H 5H KD 6D 3D 8C', 'Pass', '1S', '2S', 'X', '3H',
+                   dealer='West') == ('X', 'Penalty: 4+ ♥.')
+        assert bid(south, 'Pass', '1S', '2S', 'X', '3H', 'Pass', 'Pass', dealer='West') == \
+            ('X', 'Penalty: 3+ ♥.')
+        assert bid('AS KS JS 9S 4S 3S QH 10H KD 6D 3D 8C 7C', 'Pass', '1S', '2S', 'X', '3H',
+                   'Pass', 'Pass', 'X', 'Pass', dealer='West')[0] == 'Pass'
+        calls = [(PLAYERS[(PLAYERS.index('West') + k) % 4], c)
+                 for k, c in enumerate(('Pass', '1H', '2H', 'X'))]
+        assert ai._call_shows(calls, 3) == set()
+    finally:
+        gib.MICHAELS_DEFENSE, gib.UNUSUAL_DEFENSE = saved
+
+
+# ── No game on a known 8-card minor fit outside a game force (GAME_MINOR_8) ───
+
+def test_no_3nt_on_an_eight_card_minor_fit():
+    """1♦ 1♠ 2♥ 3♦: the fit is eight and nothing forces game, so opener
+    passes 3♦ instead of bidding 3NT (fresh deal 2144, seed 7M: +510)."""
+    north = 'KS 2S KH QH 8H 6H AD KD 9D 7D 6D JC 9C'
+    auction = ('1D', 'Pass', '1S', 'Pass', '2H', 'Pass', '3D', 'Pass')
+    call, _ = bid(north, *auction, dealer='North')
+    assert call == 'Pass', call
+    saved = gib.GAME_MINOR_DOWN
+    gib.GAME_MINOR_DOWN = False
+    try:
+        call, _ = bid(north, *auction, dealer='North')
+    finally:
+        gib.GAME_MINOR_DOWN = saved
+    assert call == '3NT', call
+
+
+def test_rebid_minor_reads_five_for_the_stop():
+    """1♣ 1♠ 2♣: opener's rebid shows five or six clubs, so with four the fit
+    is nine and the 8-card stop leaves game alone (MINOR_REBID_READ_FIVE)."""
+    south = 'KS JS 7S 2S JH 7H 6H KD 4D KC QC 7C 4C'
+    saved = (gib.MINOR_REBID_BAR, gib.MINOR_REBID_READ_FIVE)
+    try:
+        gib.MINOR_REBID_BAR = 28
+        call, _ = bid(south, '1C', 'Pass', '1S', 'Pass', '2C', 'Pass', dealer='North')
+        assert call == '5C', call
+        gib.MINOR_REBID_READ_FIVE = False
+        call, _ = bid(south, '1C', 'Pass', '1S', 'Pass', '2C', 'Pass', dealer='North')
+        assert call != '5C', call
+    finally:
+        gib.MINOR_REBID_BAR, gib.MINOR_REBID_READ_FIVE = saved
+
+
+def test_unpassed_responders_one_level_suit_forces_opener_over_their_overcall():
+    # The user's board (2026-11-28): 1♣ (1♦) 1♥ (P) was passed out on
+    # ♠8732 ♥4 ♦AK6 ♣KJ952; the 1♦ overcall does not take away the force.
+    east = '8S 7S 3S 2S 4H AD KD 6D KC JC 9C 5C 2C'
+    west = 'QS 10S 9S 6S AH QH 7H 6H 3H 2H 8D AC 4C'
+    saved = gib.ONE_LEVEL_FORCING
+    try:
+        gib.ONE_LEVEL_FORCING = False
+        assert bid(east, '1C', '1D', '1H', 'Pass', dealer='East')[0] == 'Pass'
+        gib.ONE_LEVEL_FORCING = True
+        assert bid(east, '1C', '1D', '1H', 'Pass', dealer='East') == ('1S', '4+ ♠.')
+        assert bid(west, '1C', '1D', '1H', 'Pass', '1S', 'Pass', dealer='East')[0] == '2S'
+        # Over a takeout double too.
+        assert bid(east, '1C', 'X', '1H', 'Pass', dealer='East')[0] == '1S'
+        # Fourth hand bid over 1♥: partner gets another call, opener may pass.
+        assert bid(east, '1C', '1D', '1H', '2D', dealer='East')[0] != '1S'
+        # A passed responder's new suit is not forcing.
+        assert bid(east, 'Pass', 'Pass', '1C', '1D', '1H', 'Pass', dealer='West')[0] in (
+            'Pass', '1S')
+    finally:
+        gib.ONE_LEVEL_FORCING = saved
+
+
+def test_opener_reads_the_cuebid_over_michaels_as_a_raise():
+    # Combined PR check (2026-11-30, fresh deal 952 seed 9M): 1♥ (2♥ Michaels)
+    # 2♠ is responder's limit raise of hearts, but opener's two-level forcing
+    # rule read it as spades and bid 4♠, doubled, -1,900.
+    north = 'KS QS 3S KH 10H 8H 4H 2H 8D KC QC 10C 9C'
+    assert bid(north, 'Pass', '1H', '2H', '2S', 'Pass', dealer='West') == ('4H', 'To play, ♥.')
+    south = 'AS 9S 6S 8H 7H 5H 3H 2H KD 10D AC JC 6C'
+    assert bid(south, '1H', '2H', '2S', 'Pass', dealer='South') == ('3H', 'Minimum, ♥.')
+
+
+def test_double_fit_after_the_lower_cuebid_over_michaels():
+    # The user's review of PR #77 (2026-11-30): 1♣ (2♣) 2♥ (5+ ♦, forcing)
+    # P 3♦ "To play" P 4♦ P P, with ♣KJT96 opposite ♣A543 unseen. Opener
+    # raises with three, forcing; responder's 4♣ shows the double fit;
+    # opener bids game in the longer fit.
+    opener = 'AS 9S 6S 8H 7H KD QD 2D KC 10C 9C JC 6C'
+    responder = 'KS 8S 2S 6H AD JD 9D 8D 7D AC 5C 4C 3C'
+    calls = ('1C', '2C', '2H', 'Pass')
+    assert bid(opener, *calls, dealer='North') == ('3D', '3+ ♦. Forcing.')
+    calls += ('3D', 'Pass')
+    assert bid(responder, *calls, dealer='North') == ('4C', '4+ ♣, double fit.')
+    calls += ('4C', 'Pass')
+    assert bid(opener, *calls, dealer='North') == ('5C', 'To play, ♣.')        # 14 JP
+    # Game only with extras (DOUBLE_FIT_GAME_JUDGE): a minimum passes 4♣
+    # with five clubs, else corrects to the 5-3 diamond fit.
+    assert bid('AS 9S 6S 8H 7H KD QD 2D 3D KC 10C 9C 6C', *calls, dealer='North') == (
+        '4D', 'Minimum, ♦.')
+    assert bid('QS 9S 6S 8H 7H KD 3D 2D KC 10C 9C JC 6C', *calls, dealer='North') == (
+        'Pass', 'Minimum.')
+    saved = gib.DOUBLE_FIT_CUE
+    try:
+        gib.DOUBLE_FIT_CUE = False
+        assert bid(opener, '1C', '2C', '2H', 'Pass', dealer='North')[0] == '3D'
+        assert bid(responder, '1C', '2C', '2H', 'Pass', '3D', 'Pass', dealer='North')[0] == '4D'
+    finally:
+        gib.DOUBLE_FIT_CUE = saved
+
+
+def test_opener_passes_a_minimum_over_their_bid_after_the_cuebid_raise():
+    # The user (2026-11-30): 1♥ (2♥) 2♠ (3♣) with a minimum, pass; partner
+    # gets another call. 3♥ shows a little extra.
+    minimum = 'QS 4S 3S AH 10H 8H 4H 2H 8D KC 8C 7C 2C'
+    assert bid(minimum, '1H', '2H', '2S', '3C', dealer='South') == ('Pass', 'Minimum.')
+    assert bid(minimum, '1H', '2H', '2S', 'Pass', dealer='South') == ('3H', 'Minimum, ♥.')
+    extra = 'KS 4S 3S AH QH 8H 4H 2H 8D KC QC 7C 2C'          # 13 JP
+    assert bid(extra, '1H', '2H', '2S', '3C', dealer='South') == ('3H', 'Competing, ♥: a little extra.')
+    responder = 'KS 9S 6S 8S 5H 3H 2H AD 10D 9D 6D 7C 2C'
+    assert bid(responder, '1H', '2H', '2S', '3C', 'Pass', 'Pass', dealer='South') == (
+        '3H', 'Competing, ♥.')
+    holding = 'KS 9S 6S 5H 3H 2H AD 10D 9D QC 10C 9C 2C'
+    assert bid(holding, '1H', '2H', '2S', '3C', 'Pass', 'Pass', dealer='South') == (
+        'X', 'Penalty: 4+ ♣.')
+
+
+def test_fourth_seat_two_bid_is_six_and_opener_competes_after_the_jump():
+    # Fresh deal 117 seed 7M (the user, 2026-12-01): P P P 2♥ on seven hearts,
+    # West passed with four trumps, and 1♥ (2♥) 4♥ (4♠) P let 4♠ make.
+    seven = 'AH KH 10H 9H 7H 5H 4H KD QD 10D 7D 7C 2C'
+    six = 'AH KH 10H 9H 7H 5H KD QD 10D 7D 2D 7C 2C'
+    assert bid(seven, 'Pass', 'Pass', 'Pass', dealer='West')[0] == '1H'
+    assert bid(six, 'Pass', 'Pass', 'Pass', dealer='West') == ('2H', '6 ♥, 11-15 points. Fourth seat.')
+    # West's 6 judgement points and four trumps stay short of an invitation.
+    west = 'AS 10S 8S 8H 6H 3H 2H JD 9D 6D 5D AC 10C'
+    calls = ('Pass', 'Pass', 'Pass', '2H', 'Pass')
+    assert bid(west, *calls, dealer='South') == (
+        'Pass', 'Not enough for game opposite a fourth-seat two-bid.')
+    # After partner's jump to 4♥ and their 4♠, seven trumps compete to 5♥.
+    assert bid(seven, '1H', '2H', '4H', '4S', dealer='West')[0] == '5H'
+    assert bid(six, '1H', '2H', '4H', '4S', dealer='West') == ('Pass', 'Partner placed the contract.')

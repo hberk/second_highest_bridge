@@ -13,6 +13,14 @@ bid, and get a yes on the bridge before writing code. Don't open a PR for a
 robot change or a UI change until the user has seen the results (or a phone
 screenshot) and said so.
 
+**Out of date (noted 2026-11-24).** This list stopped at 2026-10-28. Since
+then the work has followed the boards the user plays (v0.1.1 to v0.1.9-alpha,
+CHANGELOG), and 0.2 and 0.3 below are done: the challenge losses were rerun
+(ROBOT_PROGRESS) and B7's doubles shipped. The open items are re-ranked in
+[REQUIREMENTS.md](REQUIREMENTS.md#the-order-to-build); rewrite this file from
+there when the user confirms that order. "Online play" below is built
+(MULTIPLAYER_PLAN).
+
 ## Now (2026-10-26)
 
 The robots lose 240.8 points a board in the auction and 20.7 in the play
@@ -106,10 +114,11 @@ worked example to copy):
   above responder's suit** (64; fallback bids 42 times, passes 22). Check
   support doubles here: GIB plays them through 2♥, so a support double may
   already apply to some of these.
-- [ ] **1.3 `1x (2y) 3x (P) ?` and `1x (1y) 3x (P) ?`: opener after
-  partner's raise over interference** (97 + 53, nearly all passes). Probably
-  fine if GIB's jump raise in competition is pre-emptive. Confirm against
-  the notes, and if so record it as covered instead of adding a branch.
+- [x] **1.3 `1x (2y) 3x (P) ?` and `1x (1y) 3x (P) ?`: opener after
+  partner's raise over interference.** GIB's jump raise here is pre-emptive,
+  but the fallback passed every hand, 19-counts included. Opener now bids
+  game on 16+ judgement points (`PREEMPT_RAISE_GAME_JUDGE`, 2026-11-24,
+  +0.11 a board over six sets of 3,000 fresh deals).
 - [ ] **1.4 The overcaller's second call** (14% of handoffs), e.g.
   `(1x) 1y (X) 2y (P) ?` and `(1x) 1y (X) P (2z) ?`. Survey `hands` first;
   no bug is known yet.
@@ -117,8 +126,10 @@ worked example to copy):
   `(1♦) 1NT (2♠) ?`. Today that falls back to `ai.py`. **User decides**
   whether they play anything here (a double for Stayman, Lebensohl as over a
   1NT opening, or nothing).
-- [ ] **1.6 Re-run the survey** after 1.1-1.4 and update the numbers in
-  BIDDING.md.
+- [x] **1.6 Re-run the survey.** 2026-11-24 on v0.1.9-alpha: 14.5% of
+  calls, on 49% of boards (BIDDING.md). The gap map of calls no rule defines
+  (2026-11-21, `/mnt/project-files/undefined-followups/`) ranks the same
+  handoffs by IMPs lost, and is the better tool for choosing the next fix.
 
 Out of scope: do **not** "fix" GIB toward the old measured system. The user
 chose GIB knowing it scores worse here (see BIDDING.md).

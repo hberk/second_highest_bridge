@@ -1,11 +1,16 @@
 # Multiplayer: the build plan
 
+Status, 2026-11-28: **one build.** The solo-only build (no tables, Cloudflare
+Web Analytics) is gone; `npm run build` is the site, with Play with friends,
+and `--mode beta`, `.env.beta`, `build:beta`, `dev:beta` and `dist-beta/` are
+removed. Mentions of the beta and Pages builds below are history.
+
 Status, 2026-11-22: **the homelab is retired.** Cloudflare
 (`https://bridge.second-highest.workers.dev`, M7) is the only host, for solo
 play and tables alike. main no longer publishes `bridge-*` releases, and
 `server/deploy.sh`, `server/fetch-logs.sh` and `server/pull/` are deleted.
 `server/` stays: Cloudflare runs its `Tables` and `Store`, and its Node server
-is the local dev server (`npm run dev:beta`), the socket tests and the bench.
+is the local dev server (`npm run dev` in both), the socket tests and the bench.
 The homelab sections below are history.
 
 Status, 2026-11-18: **M7 built** (`server/cf/`, [below](#m7-built-2026-11-18)):
@@ -837,6 +842,22 @@ GitHub environment `cloudflare` that only main may use.
   even when its wording isn't recognised (the first unrecognised error is
   marked in the log). A proxy's 503 page in front of the homelab doesn't read
   as resting.
+- **Visitor counts** (2026-11-19, `server/cf/src/visits.ts`): Cloudflare Web
+  Analytics needs a domain on the account, which workers.dev isn't, so the
+  Worker writes to Workers Analytics Engine (dataset `bridge_visits`, free on
+  Workers Free: 100,000 points written and 10,000 queries a day, kept three
+  months). One point per page load (the Cloudflare build's `sendBeacon` to
+  `POST /visit`, `VITE_VISITS=1`, so crawlers and link previews don't count
+  and the page stays a static asset that loads while resting), per table
+  created and per socket opened to a table. A point holds the event, the
+  country, an outside referrer's host and a day's visitor mark (16 bits of
+  SHA-256 of day, address and browser): no cookies, no address. Read them
+  with Actions > **Visitor counts** > Run workflow, or `npm run visitors` in
+  `server/cf`; both need `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics
+  Read) beside the deploy secrets.
+- **Shared boards** (2026-11-28, `server/cf/src/boards.ts`): finished solo,
+  challenge and training boards, anonymous, into the D1 database
+  `bridge_boards`; see [SHARED_BOARDS.md](SHARED_BOARDS.md).
 - **Not done yet:** reading the
   game log out (each table's log stays in its own object, so
   `fetch-logs.sh` doesn't reach it; Workers Logs has the console output);
@@ -857,7 +878,7 @@ GitHub environment `cloudflare` that only main may use.
 | MP7 | A departed player's seat can go to a robot and come back | P1 | `core.test.ts`, Playwright |
 | MP8 | Finished table boards appear in each player's History and LIN export | P1 | `core.test.ts` LIN round trip |
 | MP9 | Joining needs only a link and a name | P1 | Playwright |
-| MP10 | Solo and Challenge make no network calls | P0 | CSP; a test that a solo board opens no socket |
+| MP10 | Solo, Challenge and Bidding training send nothing during play. On Cloudflare the page sends one anonymous visit beacon when it loads, and, once a board is over and only with Share results on, that board's anonymous record ([SHARED_BOARDS.md](SHARED_BOARDS.md)); nothing else (user, 2026-11-28) | P0 | CSP; `frontend/src/lib/offline.test.ts`: free, challenge and training boards with every network API trapped; the sharing hooks fire once per board, only after it is over, with no name or typed text; `App.svelte` shares only on the live site and with the setting on; and a list of every call site in `src/` (besides the two beacons, the only one a solo screen reaches is Review the deal loading the solver's own `.wasm` from the site) |
 
 ## Security checklist
 
