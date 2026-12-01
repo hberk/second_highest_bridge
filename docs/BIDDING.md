@@ -540,6 +540,17 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     +4.0, +4.2; 104 of 115 changed auctions better). A doubleton as short
     (`MINOR_SHORT = 2`): +0.27, +0.36, +0.23 with a third of 331 worse.
     `/mnt/project-files/minor-no-stopper/`.
+  - **The cuebidder's five of partner's minor** (`CUE_MINOR_GAME` 17,
+    `CUE_MINOR_GAME_SHORT`; the user's board 2026-12-01: 1♦ (2♣) P (2♦) P
+    (3♣) P P with ♠Q ♥QT ♦KQJ874 ♣AKT6, 19 JP; 5♣ makes 12). After our
+    minor overcall, my cuebid and partner's sign-off in the minor,
+    `_cuebid_raise_reply` bid 3NT on 13+ and `_minor_not_notrump` turned it
+    into a pass of 3m because of the singleton: the guard undid a game the
+    hand had already judged opposite a minimum. Now 17+ JP with a singleton
+    or void bids 5m; without one 3NT stays. Seeds 7M-9M x 2,000: +0.01, 0.00,
+    +0.01, 3 auctions in 24,000 boards. 5m on every game-going hand lost
+    (13 JP: -0.39 on seed 9M; it replaced making 3NTs).
+    `/mnt/project-files/cue-minor-game/`.
   - **The minor-suit game bar by fit length** (study, 2026-11-28; the
     user asked how 5♣/5♦ came to need 32). It was never measured on its own:
     `GAME` 32 came from the 2026-10-23 sweep, driven by 3NT. In constructive

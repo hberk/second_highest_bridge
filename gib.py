@@ -4840,7 +4840,7 @@ CUE_REPLY_OWN_REBID = True
 #: of partner's 3m, so a big hand stopped in a partscore (the user's board,
 #: 2026-12-01: 1♦ (2♣) P (2♦) P (3♣) P, East ♠Q ♥QT ♦KQJ874 ♣AKT6 passed;
 #: 5♣ makes 12 tricks). None keeps the old path.
-CUE_MINOR_GAME: int | None = None
+CUE_MINOR_GAME: int | None = 17
 #: ...only with a singleton or void, the hands `_minor_not_notrump` would
 #: pass; without one, 3NT stays (it measured better than 5m there).
 CUE_MINOR_GAME_SHORT = True

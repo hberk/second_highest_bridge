@@ -4160,7 +4160,7 @@ function twoNtRaiseReply(ctx: Ctx): Decision | null {
 export const CUE_REPLY_OWN_REBID = true;
 /** I cuebid partner's minor overcall, partner signed off in it: five of the
  *  minor on this many judgement points; null keeps 3NT. See gib.py. */
-export const CUE_MINOR_GAME: number | null = null;
+export const CUE_MINOR_GAME: number | null = 17;
 /** ...only with a singleton or void, the hands the 3NT guard would pass. */
 export const CUE_MINOR_GAME_SHORT = true;
 
