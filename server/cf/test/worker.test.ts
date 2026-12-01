@@ -292,6 +292,9 @@ describe('the Cloudflare table server', () => {
     const s = await serve();
     expect((await createTable(s.url, { origin: 'https://evil.example' })).status).toBe(403);
     expect((await createTable(s.url, {})).status).toBe(403);
+    expect((await createTable(s.url, { origin: 'null', 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    // Firefox: Origin "null" on the site's own POST (no-referrer policy), same-origin.
+    expect((await createTable(s.url, { origin: 'null', 'sec-fetch-site': 'same-origin' })).status).toBe(201);
     const { body } = await createTable(s.url);
     await expect(Client.open(s.port, body.id!, 'https://evil.example')).rejects.toThrow('HTTP 403');
     await expect(Client.open(s.port, 'B'.repeat(22))).rejects.toThrow('HTTP 404');

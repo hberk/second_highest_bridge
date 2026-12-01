@@ -12,7 +12,8 @@ boards alike.
 Once a board is over, never during play: a solo or challenge board when its
 last trick is done or it passes out, a training board when its recap appears.
 `App.svelte` hands it to `share.ts`, which sends it with `navigator.sendBeacon`
-to `POST /boards` on the site's own origin, together with any board an
+to `POST /boards` on the site's own origin (Firefox sends `Origin: null` there, because of the
+site's `Referrer-Policy: no-referrer`, so the Worker also takes `Sec-Fetch-Site: same-origin`), together with any board an
 earlier send couldn't deliver (kept in `localStorage` under `shb-share-queue`,
 at most 40). Only the live site sends (`npm run site` sets `VITE_SHARE=1`;
 local dev and the tests never do), and only while Settings > **Share finished

@@ -45,7 +45,12 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     const count = (event: VisitEvent, referrer = '') => ctx.waitUntil(recordVisit(env.VISITS, event, req, referrer));
     const path = new URL(req.url).pathname;
     const origins = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
-    const originOk = origins.includes(req.headers.get('origin') ?? '');
+    // Firefox sends Origin "null" on the site's own POSTs (sendBeacon, fetch), as the
+    // spec says for a page whose Referrer-Policy is no-referrer (_headers), so a
+    // same-origin Sec-Fetch-Site counts as the site too.
+    const origin = req.headers.get('origin') ?? '';
+    const originOk = origins.includes(origin)
+      || (origin === 'null' && req.headers.get('sec-fetch-site') === 'same-origin');
     const ip = limitKey(req.headers.get('cf-connecting-ip') ?? '');
     const table = (id: string) => env.TABLES.get(env.TABLES.idFromName(id));
 

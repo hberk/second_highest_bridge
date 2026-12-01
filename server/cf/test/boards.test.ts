@@ -123,19 +123,22 @@ describe('the Worker stores a batch in D1', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const post = (body: string, origin = ORIGIN) => fetch(`${url}/boards`, { method: 'POST', headers: { origin }, body });
+  const post = (body: string, origin = ORIGIN, site?: string) => fetch(`${url}/boards`,
+    { method: 'POST', headers: { origin, ...(site ? { 'sec-fetch-site': site } : {}) }, body });
 
   it('stores what the app sends, ignores other sites, and limits an address', async () => {
     const res = await post(JSON.stringify({ boards: [solo()] }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ stored: 1, refused: [] });
     expect((await post(JSON.stringify({ boards: [solo()] }), 'https://evil.example')).status).toBe(204);
+    // Firefox's beacon: Origin "null" under the site's no-referrer policy, but same-origin.
+    expect((await post(JSON.stringify({ boards: [solo()] }), 'null', 'cross-site')).status).toBe(204);
+    expect((await post(JSON.stringify({ boards: [solo()] }), 'null', 'same-origin')).status).toBe(200);
     const rows = await (await fetch(`${url}/dev/boards`)).json() as BoardRow[];
-    expect(rows.length).toBe(1);
+    expect(rows.length).toBe(2);
     expect(rows[0]).toMatchObject({ mode: 'solo', contract: '1S', tricks: 13 });
     expect(rows[0].day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(JSON.stringify(rows)).not.toContain('127.0.0.1');
-    expect((await post('{}')).status).toBe(200);
     expect((await post('{}')).status).toBe(200);
     expect((await post('{}')).status).toBe(429);
     expect((await fetch(`${url}/boards`)).status).toBe(404);
