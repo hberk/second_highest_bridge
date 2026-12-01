@@ -1,7 +1,7 @@
 {
   "name": "second-highest-bridge-server",
   "private": true,
-  "version": "0.1.10-alpha",
+  "version": "0.1.11-alpha",
   "type": "module",
   "description": "The table core behind HTTP and WebSockets for Node, for local development and tests; server/cf shares its Tables and Store.",
   "engines": { "node": ">=24" },

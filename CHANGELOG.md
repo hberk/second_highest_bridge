@@ -8,7 +8,28 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
-## v0.1.10-alpha (unreleased)
+## v0.1.11-alpha (unreleased)
+
+Opponent-aware bidding, and board sharing and new tables from Firefox.
+
+**The site**
+- Firefox sends `Origin: null` on the site's own requests (the site's
+  no-referrer policy), so its finished boards were dropped and it couldn't
+  create a table with friends. The Worker now takes a same-origin request
+  with a null Origin.
+
+**The robots' bidding** (every figure in
+[docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md))
+- Partner's bids are read with the opponents' in view: a bid of their suit
+  is a cuebid that raises partner, and after their bid over our opening the
+  splinter, Jacoby 2NT and fourth-suit-forcing conventions are off.
+- An advancer who passed partner's two-suiter stays passed; a short hand runs
+  from partner's doubled suit to its own seven-card suit; a passed partner
+  with four trumps competes to three over their two-level bid.
+- All of these together, against all off on 3 x 1,000 fresh deals: +0.25,
+  +0.71 and +0.56 a board.
+
+## v0.1.10-alpha (2026-12-01)
 
 The approved bidding changes from the Nov 24-28 boards, anonymous board
 sharing, visitor counts, and bidding training's tricks table by declarer.

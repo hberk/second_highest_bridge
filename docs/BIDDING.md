@@ -1710,6 +1710,23 @@ average, not on that board.
   pre-emptive spade bid it was alerted as, not a cue showing hearts. Fresh
   deals 3 x 3,000: -0.03, +0.01, +0.03 a board (t -1.85, +0.29, +1.87), 23
   auctions changed (8 better, 14 worse), noise; on so the alerts stay true.
+- **Our bids are read with the opponents' in view** (`gib.INTERFERENCE_READ`,
+  2026-12-01; the user: "I don't get why we ever ignore the opponents").
+  `Ctx.seq` holds our side's bids only, so the readers of what partner showed
+  (`shown_suit`, `_shown_lengths`, `agreed_trump`) took 1♥ (2NT) 3♠ (X) for
+  "1♥ 3♠", a splinter (seed 9M deal 935, 3♠X -1,100 on seven hearts). Now a
+  bid of a suit they showed first is a cuebid, raising partner's last natural
+  suit (1♥ (2♣) 3♣ is heart support); once they bid over our opening, the
+  splinter, Jacoby 2NT and fourth-suit-forcing conventions are off and those
+  calls are natural; their cuebid of our suit isn't their suit. Fresh deals
+  3 x 1,000: +0.69, +0.65, +0.19 a board. With it: a short hand runs from
+  partner's doubled suit to its own seven-card suit, never past four
+  (`MISFIT_RUN` 7); an advancer who passed partner's two-suiter stays passed
+  (`ADVANCE_FIRST_ONLY`, deal 16, +0.57, +0.20, +0.11); a passed partner
+  with four trumps competes to three over their two-level bid
+  (`FOURTH_SEAT_COMPETE`, deal 894). All four on: +0.25, +0.71, +0.56
+  (`/mnt/project-files/opp-aware-dec1/RESULTS.md`). Doubling their five-level
+  save over our game (`ai.SAVE_DOUBLE`) measured -0.09, +0.01, +0.03 and is off.
 
 ## The previous system (`ai.USE_GIB = False`)
 
