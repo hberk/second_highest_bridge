@@ -1337,8 +1337,18 @@ function competeCap(player: Seat, auction: AuctionState, decision: Decision): De
   const bid = parseBid(decision[0]);
   const hb = auction.highestBid;
   if (COMPETE_MAX === null || !bid || !hb || PARTNERSHIP[hb[2]] === PARTNERSHIP[player]) return decision;
-  return bid[0] > COMPETE_MAX ? ['Pass', COMPETE_CAP_ALERT.replace('{}', String(COMPETE_MAX))] : decision;
+  if (bid[0] > COMPETE_MAX) return ['Pass', COMPETE_CAP_ALERT.replace('{}', String(COMPETE_MAX))];
+  if (SIX_OVER_FIVE && bid[0] === 6 && hb[0] === 5 && bid[1] !== 'NT'
+      && !auction.calls.some(([w, c]) => PARTNERSHIP[w] === PARTNERSHIP[player] && (c === '4NT' || c === '5NT'))) {
+    return ['Pass', SIX_OVER_FIVE_ALERT];
+  }
+  return decision;
 }
+
+/** No six of a suit over their five-level bid (the user's board, 2026-12-01),
+ *  except after our 4NT or 5NT, where six is the slam. See ai.py. */
+export const SIX_OVER_FIVE = true;
+export const SIX_OVER_FIVE_ALERT = 'No six over their five-level bid.';
 
 /** What this function said on each auction object, by call index. Left out,
  *  `alerts` is the robots' alerts for the calls since made (`_robot_alerts`
