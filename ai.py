@@ -1650,6 +1650,7 @@ def ai_bid_explained(player: str, hand: list[Card], auction: AuctionState,
                 or _penalty_or_base(player, hand, auction, alerts))
     decision = _compete_cap(player, auction, decision)
     decision = _stood_pass(player, auction, decision) or decision
+    decision = _game_save_double(player, hand, auction, decision)
     if SHOWN_FIRST_AGREED:
         decision = decision[0], _agreed_not_support(player, auction, decision[0], decision[1])
     auction.__dict__.setdefault('_robot_said', {})[len(auction.calls)] = decision
@@ -1774,6 +1775,49 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
         if SIX_OVER_FIVE == 'all' or (5, bid[1]) in mine:
             return 'Pass', SIX_OVER_FIVE_ALERT
     return decision
+
+
+#: Double their five-level bid over our game (the user, 2026-12-01: "5
+#: level and above doubles don't have to be off length, they can be off
+#: doubt and needing to protect a game swing"). The penalty double needs
+#: 4+ trumps, so a save over our game went undoubled. When our side has bid
+#: game (or higher) and they outbid it at five or more, a pass becomes a
+#: double: 'any' always, 'qt' with GAME_SAVE_X_QT+ quick tricks outside
+#: their suit. None is the old behaviour.
+GAME_SAVE_X: str | None = None
+GAME_SAVE_X_QT = 1.0
+GAME_SAVE_X_ALERT = "Penalty. Their save over our game."
+
+
+def _quick_tricks(cards: list) -> float:
+    r = [c.rank for c in cards]
+    if 'A' in r and 'K' in r:
+        return 2.0
+    if 'A' in r and 'Q' in r:
+        return 1.5
+    if 'A' in r:
+        return 1.0
+    if 'K' in r and 'Q' in r:
+        return 1.0
+    if 'K' in r and len(r) >= 2:
+        return 0.5
+    return 0.0
+
+
+def _game_save_double(player: str, hand: list, auction: AuctionState, decision: tuple) -> tuple:
+    hb = auction.highest_bid
+    if (not GAME_SAVE_X or decision[0] != 'Pass' or not hb or hb[0] < 5
+            or PARTNERSHIP[hb[2]] == PARTNERSHIP[player] or auction.doubled != 'None'
+            or 'X' not in auction.legal_calls()):
+        return decision
+    ours = [c for w, c in auction.calls if PARTNERSHIP[w] == PARTNERSHIP[player] and parse_bid(c)]
+    if not any(gib._is_game_bid(c) or parse_bid(c)[0] >= 5 for c in ours):
+        return decision
+    if GAME_SAVE_X == 'qt':
+        qt = sum(_quick_tricks([c for c in hand if c.suit == s]) for s in SUITS if s != hb[1])
+        if qt < GAME_SAVE_X_QT:
+            return decision
+    return 'X', GAME_SAVE_X_ALERT
 
 
 #: Six of our suit over their five-level bid (the user's board, 2026-12-01:
