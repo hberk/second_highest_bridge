@@ -6859,8 +6859,7 @@ def they_opened(ctx: Ctx) -> tuple | None:
     cue = _answer_cuebid(ctx)
     if cue:
         return cue
-    if partners and not mine and not (ADVANCE_FIRST_ONLY and partners[0] != 'X'
-                                      and _passed_since_partner(ctx)):
+    if partners and not mine:
         return _advance(ctx)
     if mine and not partners and _defend_was_weak(ctx, mine[0]):
         return 'Pass', "Already described: weak."
@@ -7593,8 +7592,11 @@ def _passed_advancer(ctx: Ctx) -> tuple | None:
 #: Michaels) 3♥ P 4♠ P P, and South, who had passed "No fit to compete",
 #: was sent back to it and bid 5♥ vulnerable on ♥98, 3 HCP, because its
 #: free-bid check reads only the last call, East's pass). Once I have
-#: passed over partner's action, the later rounds read the whole auction
-#: (`continuation`). False: the old re-entry.
+#: passed partner's two suits, the choice stays passed: partner may bid
+#: again, I don't. Only the two-suiter branch: sending every later round on
+#: to the other rules let ai.py read the hand afresh as a first response
+#: (1♥ 2♦ 3♥ P 4♥ P P, "5♦, 3+ support", and a run to 6♥). False: the old
+#: re-entry.
 ADVANCE_FIRST_ONLY = True
 
 
@@ -7646,6 +7648,8 @@ def _advance(ctx: Ctx) -> tuple | None:
                 else ('Pass', "No room.")
         return None
     two = _two_suits_shown(ctx, p, opening)
+    if two and ADVANCE_FIRST_ONLY and _passed_since_partner(ctx):
+        return 'Pass', "No fit to compete."
     if two:
         a, b = two
         if b is None:

@@ -5970,8 +5970,7 @@ function theyOpened(ctx: Ctx): Decision | null {
   if (relay) return relay;
   const cue = answerCuebid(ctx);
   if (cue) return cue;
-  if (partners.length && !mine.length
-    && !(ADVANCE_FIRST_ONLY && partners[0] !== 'X' && passedSincePartner(ctx))) return advance(ctx);
+  if (partners.length && !mine.length) return advance(ctx);
   if (mine.length && !partners.length && defendWasWeak(ctx, mine[0])) return ['Pass', 'Already described: weak.'];
   return cuebidRaiseReply(ctx);
 }
@@ -6568,8 +6567,7 @@ function cappellettiChoice(pair: string, s: Suit): string {
   return CAPPELLETTI_CHOICE_ALERT ? `Choosing between partner's ${pair}.` : natural(s);
 }
 
-/** `advance` is advancer's first call only: once I have passed over
- *  partner's action, the later rounds read the whole auction. */
+/** Once I have passed partner's two suits, the choice stays passed. See gib.py. */
 export const ADVANCE_FIRST_ONLY = true;
 
 /** Have I called (passed) since partner's first bid or double? */
@@ -6620,6 +6618,7 @@ function advance(ctx: Ctx): Decision | null {
     return null;
   }
   const two = twoSuitsShown(ctx, p, opening);
+  if (two && ADVANCE_FIRST_ONLY && passedSincePartner(ctx)) return ['Pass', 'No fit to compete.'];
   if (two) {
     const [a, b] = two;
     let choice: Suit;
