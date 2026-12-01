@@ -2205,7 +2205,7 @@ function answerAsk(ctx: Ctx): Decision | null {
   return null;
 }
 
-function quantitative(prior: string[]): boolean {
+export function quantitative(prior: string[]): boolean {
   return prior.length > 0 && ['1NT', '2NT', '3NT'].includes(prior[prior.length - 1])
     && !prior.slice(-1).some((c) => isSuit(strainOf(c)));
 }
@@ -2391,6 +2391,10 @@ function partnerMin(seq: string[], parity: number, natural = false): number {
   return best;
 }
 
+/** A cuebid raise of partner's suit counts the support its alert promises (3+,
+ *  or `cueSupport` for responder's raise of our opening), not 4. See gib.py. */
+export const CUE_RAISE_SUPPORT = true;
+
 function shownLengths(seq: string[], parity: number, natural = false,
   contest: Contest | null = null): Record<Suit, number> {
   const lengths: Record<Suit, number> = { C: 0, D: 0, H: 0, S: 0 };
@@ -2404,6 +2408,10 @@ function shownLengths(seq: string[], parity: number, natural = false,
     }
     let base = i === 0 && isMajor(s) ? 5 : 4;
     if (i === 0 && isMinor(s)) base = 3;
+    if (CUE_RAISE_SUPPORT && contest && contest[1].has(i)) {
+      // A cuebid raise promises what its alert says (see gib.py).
+      base = i === 1 && contest[0] !== null ? cueSupport(s as Suit) : 3;
+    }
     if (['2D', '2H', '2S'].includes(seq[i]) && i === 0) base = 6;
     if (levelOf(seq[i]) >= 3 && i === 0) base = 7;
     lengths[s] = Math.max(lengths[s], base + (times >= 2 ? 1 : 0));
@@ -6733,9 +6741,11 @@ function advance(ctx: Ctx): Decision | null {
  *  2026-12-01: "limit raises shouldn't exist over a preempt"). Game in a
  *  major with 2+ trumps on WJO_GAME_JUDGE+ judgement points, 3NT balanced
  *  with their suit stopped on as many, otherwise a pre-emptive raise to three
- *  with 3+ trumps and 6+ HCP; no cuebid, 2NT or notrump invitation. See gib.py. */
+ *  with 3+ trumps and 6+ judgement points; no cuebid, 2NT or notrump invitation. See gib.py. */
 export const WJO_PLACE: boolean = true;
 export const WJO_GAME_JUDGE: number = 14;
+/** ...the pre-emptive raise to three counts 6+ judgement points, not HCP. false: HCP. */
+export const WJO_RAISE_JP = true;
 
 function placeOverWjo(ctx: Ctx, x: Suit, their: string | null | undefined): Decision | null {
   const h = ctx.h;
@@ -6744,7 +6754,7 @@ function placeOverWjo(ctx: Ctx, x: Suit, their: string | null | undefined): Deci
   if (h.judge >= WJO_GAME_JUDGE && h.balanced && isSuit(their) && h.stopper(their) && ctx.ok('3NT')) {
     return ['3NT', TO_PLAY];
   }
-  if (h.len[x] >= 3 && h.hcp >= 6) {
+  if (h.len[x] >= 3 && (WJO_RAISE_JP ? h.judge : h.hcp) >= 6) {
     const call = ctx.cheapest(x, 2);
     if (call && levelOf(call) === 3) return [call, `3+ ${SYM[x]}, pre-emptive raise.`];
   }

@@ -9,7 +9,7 @@ import {
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
-import { advanceRaiseGuard, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
+import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
 // meanings.ts imports this module; its functions are only called, never at load.
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
@@ -1338,17 +1338,34 @@ function competeCap(player: Seat, auction: AuctionState, decision: Decision): De
   const hb = auction.highestBid;
   if (COMPETE_MAX === null || !bid || !hb || PARTNERSHIP[hb[2]] === PARTNERSHIP[player]) return decision;
   if (bid[0] > COMPETE_MAX) return ['Pass', COMPETE_CAP_ALERT.replace('{}', String(COMPETE_MAX))];
-  if (SIX_OVER_FIVE && bid[0] === 6 && hb[0] === 5 && bid[1] !== 'NT'
-      && !auction.calls.some(([w, c]) => PARTNERSHIP[w] === PARTNERSHIP[player] && (c === '4NT' || c === '5NT'))) {
+  if (SIX_OVER_FIVE && bid[0] === 6 && hb[0] === 5 && bid[1] !== 'NT' && !ourKeycardAsk(player, auction)) {
+    if (SIX_OVER_FIVE_X && auction.doubled === 'None' && auction.legalCalls().includes('X')) {
+      return ['X', SIX_OVER_FIVE_X_ALERT];
+    }
     return ['Pass', SIX_OVER_FIVE_ALERT];
   }
   return decision;
+}
+
+/** Has our side asked for keycards (4NT with a suit agreed)? See ai.py. */
+function ourKeycardAsk(player: Seat, auction: AuctionState): boolean {
+  const ours = auction.calls.filter(([w, c]) => PARTNERSHIP[w] === PARTNERSHIP[player] && c !== 'Pass')
+    .map(([, c]) => c);
+  if (!SIX_OVER_FIVE_ASK) return ours.some((c) => c === '4NT' || c === '5NT');
+  const contest = INTERFERENCE_READ ? auctionContest(auction.calls, player) : null;
+  return ours.some((c, i) => c === '4NT' && agreedTrump(ours.slice(0, i), false, contest) !== null
+    && !quantitative(ours.slice(0, i)));
 }
 
 /** No six of a suit over their five-level bid (the user's board, 2026-12-01),
  *  except after our 4NT or 5NT, where six is the slam. See ai.py. */
 export const SIX_OVER_FIVE = true;
 export const SIX_OVER_FIVE_ALERT = 'No six over their five-level bid.';
+/** Only a keycard ask makes the six a slam (see ai.py). false: any 4NT or 5NT. */
+export const SIX_OVER_FIVE_ASK = true;
+/** The six we don't bid becomes a penalty double of their undoubled five (see ai.py). */
+export const SIX_OVER_FIVE_X = true;
+export const SIX_OVER_FIVE_X_ALERT = 'Penalty: no six over their five-level bid.';
 
 /** What this function said on each auction object, by call index. Left out,
  *  `alerts` is the robots' alerts for the calls since made (`_robot_alerts`

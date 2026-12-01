@@ -35,3 +35,14 @@ test('four trumps compete over a fourth-seat minor', () => {
   expect(bid('East', 'Both', '4S 3S QH 6H 3H AD 6D 4D 2D AC 9C 8C 6C', calls)).toEqual(['3D', '4+ ♦, competing.']);
   expect(bid('East', 'Both', '4S 3S QH 6H 3H 2H AD 6D 4D AC 9C 8C 6C', calls)[0]).toBe('Pass');
 });
+
+// PR #79 review fixes (tests/test_opp_aware.py, tests/test_bidding_rebids.py).
+test('a weak jump overcall is raised on judgement points', () => {
+  expect(bid('North', 'None', 'QS 9S 8S 7S 6S 4S KH 7H 3H 8D 5D 4D 2C', ['1C', '2H', 'Pass']))
+    .toEqual(['3H', '3+ ♥, pre-emptive raise.']);
+});
+
+test('no six over their five: a penalty double instead', () => {
+  expect(bid('East', 'None', 'AH QH AD QD 8D 7D JC 8C 7C 6C 5C 3C 2C',
+    ['1C', '1H', '2C', '4S', '5C', 'Pass', 'Pass', '5S'])).toEqual(['X', 'Penalty: no six over their five-level bid.']);
+});

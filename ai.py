@@ -1806,10 +1806,23 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
     if bid[0] > COMPETE_MAX:
         return 'Pass', COMPETE_CAP_ALERT.format(COMPETE_MAX)
     if (SIX_OVER_FIVE and bid[0] == 6 and hb[0] == 5 and bid[1] != 'NT'
-            and not any(c in ('4NT', '5NT') for w, c in auction.calls
-                        if PARTNERSHIP[w] == PARTNERSHIP[player])):
+            and not _our_keycard_ask(player, auction)):
+        if SIX_OVER_FIVE_X and auction.doubled == 'None' and 'X' in auction.legal_calls():
+            return 'X', SIX_OVER_FIVE_X_ALERT
         return 'Pass', SIX_OVER_FIVE_ALERT
     return decision
+
+
+def _our_keycard_ask(player: str, auction: AuctionState) -> bool:
+    """Has our side asked for keycards (a 4NT with a suit agreed, read with the
+    opponents' bids in view)? Then a six is the slam, not competition. Without
+    SIX_OVER_FIVE_ASK, any 4NT or 5NT of ours counts, natural ones too."""
+    ours = [c for w, c in auction.calls if PARTNERSHIP[w] == PARTNERSHIP[player] and c != 'Pass']
+    if not SIX_OVER_FIVE_ASK:
+        return any(c in ('4NT', '5NT') for c in ours)
+    contest = gib.auction_contest(auction.calls, player) if gib.INTERFERENCE_READ else None
+    return any(c == '4NT' and gib.agreed_trump(ours[:i], False, contest) is not None
+               and not gib._quantitative(ours[:i]) for i, c in enumerate(ours))
 
 
 #: No six of a suit over their five-level bid (the user's board, 2026-12-01:
@@ -1825,6 +1838,13 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
 #: False is the old behaviour (bid by the count, capped by COMPETE_MAX).
 SIX_OVER_FIVE = True
 SIX_OVER_FIVE_ALERT = "No six over their five-level bid."
+#: Only a keycard ask (4NT with a suit agreed) makes the six a slam; a
+#: natural or two-suited 4NT doesn't (PR #79 review). False: any 4NT or 5NT.
+SIX_OVER_FIVE_ASK = True
+#: The six we don't bid becomes a penalty double of their undoubled five,
+#: not a pass that lets their save play undoubled (PR #79 review).
+SIX_OVER_FIVE_X = True
+SIX_OVER_FIVE_X_ALERT = "Penalty: no six over their five-level bid."
 
 
 #: A pass over partner's call still stands (the user's rule, 2026-11-28:

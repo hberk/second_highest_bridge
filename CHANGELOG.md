@@ -37,8 +37,8 @@ tables from Firefox.
   (3♣) P P, where 5♣ made 12 tricks).
 - Over partner's weak jump overcall the advancer places the contract: game
   in a major on two or more trumps and 14+ judgement points, 3NT balanced
-  with a stopper, otherwise a pre-emptive raise to three; no cuebid or 2NT
-  invitation (1♠ (3♥) P 3♠ was a cuebid that ended in 4♥ down one).
+  with a stopper on as many, otherwise a pre-emptive raise to three on 6+
+  judgement points; no cuebid or 2NT invitation ((1♠) 3♥ (P) 3♠ was a cuebid that ended in 4♥ down one).
 
 **The robots' card play**
 - A bidding promise the cards prove false is dropped from declarer's count of

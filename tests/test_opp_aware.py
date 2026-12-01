@@ -116,3 +116,41 @@ def test_four_trumps_compete_over_a_fourth_seat_minor():
         assert bid(south, calls, 'East', 'Both')[0] == 'Pass'
     finally:
         gib.FOURTH_SEAT_COMPETE = True
+
+
+def test_cuebid_raise_counts_the_support_it_promises():
+    # PR #79 review: 1♥ (2♣) 3♣ is "3+ ♥"; opener counted four.
+    a = after('1H 2C 3C Pass', 'South')
+    ctx = gib.Ctx('South', hand('AS 4S KH QH 9H 8H 7H KD 6D 5D JC 9C 3C'), a)
+    assert gib._shown_lengths(ctx.seq, 1, ctx.natural, ctx.contest)['H'] == 3
+    a = after('1D 2C 3C Pass', 'South')       # 1♦'s cuebid raise needs four
+    ctx = gib.Ctx('South', hand('AS 4S KH QH 9H 8D 7D KD 6D 5D JC 9C 3C'), a)
+    assert gib._shown_lengths(ctx.seq, 1, ctx.natural, ctx.contest)['D'] == 4
+    gib.CUE_RAISE_SUPPORT = False
+    try:
+        a = after('1H 2C 3C Pass', 'South')
+        ctx = gib.Ctx('South', hand('AS 4S KH QH 9H 8H 7H KD 6D 5D JC 9C 3C'), a)
+        assert gib._shown_lengths(ctx.seq, 1, ctx.natural, ctx.contest)['H'] == 4
+    finally:
+        gib.CUE_RAISE_SUPPORT = True
+
+
+def test_raise_of_a_weak_jump_overcall_counts_judgement_points():
+    # 5 HCP, 7 judgement points (six spades): the pre-emptive raise.
+    north = 'QS 9S 8S 7S 6S 4S KH 7H 3H 8D 5D 4D 2C'
+    assert bid(north, '1C 2H Pass', 'North') == ('3H', '3+ ♥, pre-emptive raise.')
+    gib.WJO_RAISE_JP = False
+    try:
+        assert bid(north, '1C 2H Pass', 'North')[0] == 'Pass'
+    finally:
+        gib.WJO_RAISE_JP = True
+
+
+def test_only_a_keycard_ask_makes_six_the_slam():
+    assert ai._our_keycard_ask('South', after('1H Pass 2NT Pass 4H Pass 4NT 5D', 'South'))
+    assert not ai._our_keycard_ask('South', after('1S 4H 4NT 5H', 'South'))   # two places
+    ai.SIX_OVER_FIVE_ASK = False
+    try:
+        assert ai._our_keycard_ask('South', after('1S 4H 4NT 5H', 'South'))
+    finally:
+        ai.SIX_OVER_FIVE_ASK = True

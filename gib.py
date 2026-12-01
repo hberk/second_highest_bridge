@@ -2708,6 +2708,13 @@ def _partner_min(seq: list[str], partner_index_parity: int, natural: bool = Fals
     return best
 
 
+#: A cuebid raise of partner's suit (INTERFERENCE_READ) counts the support
+#: its alert promises (3+, or `_cue_support` for responder's raise of our
+#: opening), not the 4 a natural new-suit bid counts: 1♥ (2♣) 3♣ is "3+ ♥",
+#: and opener counted four (PR #79 review). False: 4.
+CUE_RAISE_SUPPORT = True
+
+
 def _shown_lengths(seq: list[str], parity: int, natural: bool = False,
                    contest: tuple | None = None) -> dict:
     lengths = {s: 0 for s in SUITS}
@@ -2722,6 +2729,10 @@ def _shown_lengths(seq: list[str], parity: int, natural: bool = False,
         base = 5 if (i == 0 and s in MAJORS) else 4
         if i == 0 and s in MINORS:
             base = 3
+        if CUE_RAISE_SUPPORT and contest and i in contest[1]:
+            # A cuebid raise promises what its alert says: responder's raise
+            # of our opening `_cue_support`, any other 3.
+            base = _cue_support(s) if (i == 1 and contest[0] is not None) else 3
         if seq[i] in ('2D', '2H', '2S') and i == 0:
             base = 6
         if level_of(seq[i]) >= 3 and i == 0:
@@ -7772,9 +7783,12 @@ def _advance(ctx: Ctx) -> tuple | None:
 #: `preempt` answers partner's pre-empt opening: game in a major with 2+
 #: trumps on WJO_GAME_JUDGE+ judgement points, 3NT balanced with their suit
 #: stopped on as many, otherwise a pre-emptive raise to three with 3+ trumps
-#: and 6+ HCP, otherwise no cuebid, no 2NT and no notrump invitation.
+#: and 6+ judgement points, otherwise no cuebid, no 2NT and no notrump invitation.
 WJO_PLACE = True
 WJO_GAME_JUDGE = 14
+#: ...the pre-emptive raise to three counts 6+ judgement points, not HCP (the
+#: user's rule: judgement points, not HCP). False: 6+ HCP.
+WJO_RAISE_JP = True
 
 
 def _place_over_wjo(ctx: Ctx, x: str, their: str | None) -> tuple | None:
@@ -7785,7 +7799,7 @@ def _place_over_wjo(ctx: Ctx, x: str, their: str | None) -> tuple | None:
     if (h.judge >= WJO_GAME_JUDGE and h.balanced and their in SUITS and h.stopper(their)
             and ctx.ok('3NT')):
         return '3NT', TO_PLAY
-    if h.len[x] >= 3 and h.hcp >= 6:
+    if h.len[x] >= 3 and (h.judge if WJO_RAISE_JP else h.hcp) >= 6:
         call = ctx.cheapest(x, 2)
         if call and level_of(call) == 3:
             return call, f"3+ {SYM[x]}, pre-emptive raise."

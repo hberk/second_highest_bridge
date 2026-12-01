@@ -1297,7 +1297,7 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   Scripts and scores: the project's `agreed-suit/` folder.
 - **No limit raise over partner's weak jump overcall** (`gib.WJO_PLACE`,
   `_place_over_wjo`; the user's rule, 2026-12-01: "limit raises shouldn't
-  exist over a preempt", 1♠ (3♥) P 3♠ on ♠A54 ♥A84 ♦Q5 ♣QJ954 cue-bid a
+  exist over a preempt", (1♠) 3♥ (P) 3♠ on ♠A54 ♥A84 ♦Q5 ♣QJ954 cue-bid a
   limit raise, 4♥ one down). `_advance` treated every suit overcall alike and
   cue-bid on 3+ support and 10+ HCP. Now the advancer places the contract as
   `preempt` answers a pre-empt opening: 4M on 2+ trumps and WJO_GAME_JUDGE
