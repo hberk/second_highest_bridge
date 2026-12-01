@@ -2257,11 +2257,18 @@ def test_penalty_bars_split_part_score_and_game():
 def test_no_competing_past_the_six_level():
     """Without the jam the deal ran P P 1♠ 2♥ 2♠ 3♥ 3♠ 4♥ 4♠ 5♥ 5♠ 6♥ 6♠ 7♥:
     each side void in the other's suit counted 13 tricks. Over their bid
-    nobody now goes past six."""
+    nobody now goes past six (with ai.SIX_OVER_FIVE off: on, it stops at
+    5♠ doubled)."""
     hands = {s: hand(t) for s, t in _D30.items()}
-    saved = gib.JAM_OVERCALL_VUL
+    saved = gib.JAM_OVERCALL_VUL, ai.SIX_OVER_FIVE
     try:
         gib.JAM_OVERCALL_VUL = None
+        auction = AuctionState(dealer='South', vulnerability='E/W')
+        while not auction.is_complete:
+            p = auction.current_player()
+            auction.apply_call(p, ai.ai_bid(p, hands[p], auction))
+        assert auction.get_contract()['level'] == 5, auction.calls
+        ai.SIX_OVER_FIVE = False
         auction = AuctionState(dealer='South', vulnerability='E/W')
         while not auction.is_complete:
             p = auction.current_player()
@@ -2271,7 +2278,7 @@ def test_no_competing_past_the_six_level():
         assert '7H' not in calls and auction.get_contract()['level'] == 6, calls
         assert ai.COMPETE_CAP_ALERT.format(6) in ai._robot_alerts(auction).values()
     finally:
-        gib.JAM_OVERCALL_VUL = saved
+        gib.JAM_OVERCALL_VUL, ai.SIX_OVER_FIVE = saved
 
 
 def test_advancer_bids_game_over_a_three_level_takeout_double():
