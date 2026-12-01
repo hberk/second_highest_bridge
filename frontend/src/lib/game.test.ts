@@ -192,7 +192,9 @@ describe('table flow', () => {
     // Every board is logged, passed-out ones included, each deal once.
     expect(game.challengeLog.length).toBe(25);
     expect(new Set(game.challengeLog.map((r) => r.deal_id)).size).toBe(25);
-  });
+    // 25 whole boards of robot play: 61-62 s on CI twice (Nov 30, Dec 1)
+    // against the 60 s default, so it gets its own limit.
+  }, 180_000);
 
   it('grades a challenge board that passes out', () => {
     // Find a library deal the robots pass out when South passes too.
