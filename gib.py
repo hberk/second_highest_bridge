@@ -40,6 +40,9 @@ NT_AFTER_2C = (22, 24)        # 2C-2D-2NT
 STRONG_2C = 22                # 2C: strong, artificial, 22+ HCP
 WEAK = (5, 10)                # weak twos and pre-empts
 FOURTH_SEAT = (11, 15)        # a fourth-seat two-bid is sound (house, user's call)
+#: The fourth-seat two-bid shows exactly six (the user, 2026-12-01: with seven,
+#: open 1M). Fresh deal 117 seed 7M opened P P P 2♥ on ♥AKT9754. False: 6+.
+FOURTH_SEAT_SIX = True
 #: A weak two's suit, in judgement points (the user's call, 2026-10-28):
 #: GIB's "two of the top three" means little when the second-highest card
 #: wins. None at favourable or equal, 2 at unfavourable, one more in second
@@ -476,10 +479,11 @@ def opening(ctx: Ctx) -> tuple:
     if game:
         return game
     best = h.longest()
-    if (fourth and best != 'C' and h.len[best] >= 6
+    six = h.len[best] == 6 if FOURTH_SEAT_SIX else h.len[best] >= 6
+    if (fourth and best != 'C' and six
             and FOURTH_SEAT[0] <= h.points <= FOURTH_SEAT[1] and ctx.ok(f"2{best}")):
-        return f"2{best}", (f"6+ {SYM[best]}, {FOURTH_SEAT[0]}-{FOURTH_SEAT[1]} "
-                            f"points. Fourth seat.")
+        return f"2{best}", (f"{'6' if FOURTH_SEAT_SIX else '6+'} {SYM[best]}, "
+                            f"{FOURTH_SEAT[0]}-{FOURTH_SEAT[1]} points. Fourth seat.")
     if _opens(h):
         suit = opening_suit(h)
         return f"1{suit}", one_level_alert(suit)
@@ -1871,6 +1875,13 @@ def strong_two(ctx: Ctx) -> tuple:
 #: FIT_POINTS for each trump past the six shown. False: the old raise.
 FOURTH_SEAT_RAISE = True
 FOURTH_SEAT_ACCEPT = 13
+#: The raise counts the fit: FIT_POINTS a trump past FOURTH_SEAT_FIT_BASE
+#: together (partner shows six), and VOID_POINTS for a void. The general
+#: `_fit_bonus` starts at ten trumps, so four trumps opposite six counted
+#: nothing (the user, 2026-12-01: "fit bonus should definitely matter").
+#: None: `_fit_bonus`.
+FOURTH_SEAT_FIT_BASE: int | None = None
+FOURTH_SEAT_PASS_ALERT = "Not enough for game opposite a fourth-seat two-bid."
 #: ...and wherever `continuation` judges the level later (they compete, say),
 #: partner's fourth-seat two-bid counts FOURTH_SEAT[0] points, not a weak
 #: two's 5. False: the old floor.
@@ -1887,12 +1898,18 @@ def _fourth_seat_raise(ctx: Ctx, x: str) -> tuple:
     """A passed hand over partner's sound fourth-seat 2M: game, invite, or pass."""
     h = ctx.h
     if h.len[x] >= 3:
-        fit = h.judge + _fit_bonus(h, x, 6)
+        if FOURTH_SEAT_FIT_BASE is None:
+            bonus = _fit_bonus(h, x, 6)
+        else:
+            bonus = FIT_POINTS * max(0, h.len[x] + 6 - FOURTH_SEAT_FIT_BASE)
+            if any(h.len[s] == 0 for s in SUITS if s != x):
+                bonus += VOID_POINTS
+        fit = h.judge + bonus
         if fit + FOURTH_SEAT[0] >= GAME_MAJOR and ctx.ok(f"4{x}"):
             return f"4{x}", TO_PLAY
         if fit + FOURTH_SEAT[1] >= GAME_MAJOR and ctx.ok(f"3{x}"):
             return f"3{x}", f"3+ {SYM[x]}, invitational."
-    return 'Pass', "No game opposite a fourth-seat opening."
+    return 'Pass', FOURTH_SEAT_PASS_ALERT
 
 
 def preempt(ctx: Ctx) -> tuple:
@@ -3397,7 +3414,36 @@ def _after_jam(ctx: Ctx) -> tuple | None:
     at = ctx.calls.index(ctx.ours[1])
     before = Ctx(jammer, [], _replay(ctx.auction, at))
     if ctx.seq[1] == _jam_spot(before):
+        lott = _jam_opener_lott(ctx)
+        if lott:
+            return lott
         return 'Pass', "The contract is placed." if JAM_NEVER_AGAIN else "Partner placed the contract."
+    return None
+
+
+#: After partner's jump to game in my one-level major and their bid over it,
+#: the opener still counts the fit by total tricks: the jump shows four or
+#: more, so with seven of my own (11 together) I compete to the five level,
+#: never past LOTT_MAX. The jump describes partner's hand; it does not place
+#: the contract for a one-level opener, whose length is still unknown. Fresh
+#: deal 117 seed 7M: 1♥ (2♥) 4♥ (4♠) P on ♥AKT9754 ♠-, 4♠ made with an
+#: overtrick where 5♥ was one down (the user, 2026-12-01). False: pass.
+JAM_OPENER_LOTT = True
+
+
+def _jam_opener_lott(ctx: Ctx) -> tuple | None:
+    if not JAM_OPENER_LOTT or not ctx.i_am_opener() or len(ctx.seq) != 2:
+        return None
+    x = strain_of(ctx.seq[0])
+    if x not in MAJORS or level_of(ctx.seq[0]) != 1 or ctx.seq[1] != f"4{x}":
+        return None
+    last = ctx.calls[-1][1]
+    if not parse_bid(last) or ctx.calls[-1][0] == ctx.pd:
+        return None
+    total = ctx.h.len[x] + max(4, _partner_length(ctx, x))
+    call = ctx.cheapest(x, 4)
+    if call and level_of(call) <= min(LOTT_MAX, total - 6):
+        return call, LOTT_ALERT
     return None
 
 

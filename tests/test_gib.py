@@ -3141,3 +3141,20 @@ def test_opener_passes_a_minimum_over_their_bid_after_the_cuebid_raise():
     holding = 'KS 9S 6S 5H 3H 2H AD 10D 9D QC 10C 9C 2C'
     assert bid(holding, '1H', '2H', '2S', '3C', 'Pass', 'Pass', dealer='South') == (
         'X', 'Penalty: 4+ ♣.')
+
+
+def test_fourth_seat_two_bid_is_six_and_the_fit_counts():
+    # Fresh deal 117 seed 7M (the user, 2026-12-01): P P P 2♥ on seven hearts,
+    # West passed with four trumps, and 1♥ (2♥) 4♥ (4♠) P let 4♠ make.
+    seven = 'AH KH 10H 9H 7H 5H 4H KD QD 10D 7D 7C 2C'
+    six = 'AH KH 10H 9H 7H 5H KD QD 10D 7D 2D 7C 2C'
+    assert bid(seven, 'Pass', 'Pass', 'Pass', dealer='West')[0] == '1H'
+    assert bid(six, 'Pass', 'Pass', 'Pass', dealer='West') == ('2H', '6 ♥, 11-15 points. Fourth seat.')
+    # West's 6 judgement points and four trumps stay short of an invitation.
+    west = 'AS 10S 8S 8H 6H 3H 2H JD 9D 6D 5D AC 10C'
+    calls = ('Pass', 'Pass', 'Pass', '2H', 'Pass')
+    assert bid(west, *calls, dealer='South') == (
+        'Pass', 'Not enough for game opposite a fourth-seat two-bid.')
+    # After partner's jump to 4♥ and their 4♠, seven trumps compete to 5♥.
+    assert bid(seven, '1H', '2H', '4H', '4S', dealer='West')[0] == '5H'
+    assert bid(six, '1H', '2H', '4H', '4S', dealer='West') == ('Pass', 'Partner placed the contract.')

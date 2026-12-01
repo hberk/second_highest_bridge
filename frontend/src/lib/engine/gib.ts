@@ -18,6 +18,8 @@ export const NT_AFTER_2C: [number, number] = [22, 24];
 export const STRONG_2C = 22;
 export const WEAK: [number, number] = [5, 10];
 export const FOURTH_SEAT: [number, number] = [11, 15];
+/** The fourth-seat two-bid shows exactly six (2026-12-01). See gib.py. */
+export const FOURTH_SEAT_SIX = true;
 /** A weak two's suit, in judgement points, by vulnerability, and one more in
  *  second seat (the user's call, 2026-10-28). See gib.py. */
 export const WEAK_TWO_SUIT_JP = { fav: 0, equal: 0, unfav: 2 };
@@ -405,9 +407,10 @@ function opening(ctx: Ctx): Decision {
   const game = LONG_GAME && LONG_GAME_OPEN ? longGame(ctx, [...SUITS]) : null;
   if (game) return game;
   const best = h.longest();
-  if (fourth && best !== 'C' && h.len[best] >= 6
+  const six = FOURTH_SEAT_SIX ? h.len[best] === 6 : h.len[best] >= 6;
+  if (fourth && best !== 'C' && six
     && FOURTH_SEAT[0] <= h.points && h.points <= FOURTH_SEAT[1] && ctx.ok(`2${best}`)) {
-    return [`2${best}`, `6+ ${SYM[best]}, ${FOURTH_SEAT[0]}-${FOURTH_SEAT[1]} points. Fourth seat.`];
+    return [`2${best}`, `${FOURTH_SEAT_SIX ? '6' : '6+'} ${SYM[best]}, ${FOURTH_SEAT[0]}-${FOURTH_SEAT[1]} points. Fourth seat.`];
   }
   if (opens(h)) {
     const suit = openingSuit(h);
@@ -1593,6 +1596,9 @@ function strongTwo(ctx: Ctx): Decision {
 // opener accepts on FOURTH_SEAT_ACCEPT judgement points. See gib.py.
 export const FOURTH_SEAT_RAISE = true;
 export const FOURTH_SEAT_ACCEPT = 13;
+/** The raise counts the fit from FOURTH_SEAT_FIT_BASE trumps (2026-12-01). See gib.py. */
+export const FOURTH_SEAT_FIT_BASE: number | null = null;
+export const FOURTH_SEAT_PASS_ALERT = 'Not enough for game opposite a fourth-seat two-bid.';
 // ...and `continuation` counts partner's fourth-seat two-bid as FOURTH_SEAT[0].
 export const FOURTH_SEAT_FLOOR = true;
 
@@ -1606,11 +1612,17 @@ function fourthSeatTwo(ctx: Ctx): boolean {
 function fourthSeatRaise(ctx: Ctx, x: Suit): Decision {
   const h = ctx.h;
   if (h.len[x] >= 3) {
-    const fit = h.judge + fitBonus(h, x, 6);
+    let bonus: number;
+    if (FOURTH_SEAT_FIT_BASE === null) bonus = fitBonus(h, x, 6);
+    else {
+      bonus = FIT_POINTS * Math.max(0, h.len[x] + 6 - FOURTH_SEAT_FIT_BASE);
+      if (SUITS.some((s) => s !== x && h.len[s] === 0)) bonus += VOID_POINTS;
+    }
+    const fit = h.judge + bonus;
     if (fit + FOURTH_SEAT[0] >= GAME_MAJOR && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
     if (fit + FOURTH_SEAT[1] >= GAME_MAJOR && ctx.ok(`3${x}`)) return [`3${x}`, `3+ ${SYM[x]}, invitational.`];
   }
-  return ['Pass', 'No game opposite a fourth-seat opening.'];
+  return ['Pass', FOURTH_SEAT_PASS_ALERT];
 }
 
 function preempt(ctx: Ctx): Decision {
@@ -2980,7 +2992,25 @@ function afterJam(ctx: Ctx): Decision | null {
   const at = ctx.calls.findIndex(([w, c]) => w === jammer && c === ctx.ours[1][1]);
   const before = new Ctx(jammer, [], replay(ctx.auction, at));
   if (ctx.seq[1] !== jamSpot(before)) return null;
+  const lott = jamOpenerLott(ctx);
+  if (lott) return lott;
   return ['Pass', JAM_NEVER_AGAIN ? 'The contract is placed.' : 'Partner placed the contract.'];
+}
+
+/** After partner's jump to game in my one-level major and their bid, the
+ *  opener counts the fit by total tricks (2026-12-01). See gib.py. */
+export const JAM_OPENER_LOTT = true;
+
+function jamOpenerLott(ctx: Ctx): Decision | null {
+  if (!JAM_OPENER_LOTT || !ctx.iAmOpener() || ctx.seq.length !== 2) return null;
+  const x = strainOf(ctx.seq[0]);
+  if (!isMajor(x) || levelOf(ctx.seq[0]) !== 1 || ctx.seq[1] !== `4${x}`) return null;
+  const [who, last] = ctx.calls[ctx.calls.length - 1];
+  if (!parseBid(last) || who === ctx.pd) return null;
+  const total = ctx.h.len[x as Suit] + Math.max(4, partnerLength(ctx, x as Suit));
+  const call = ctx.cheapest(x, 4);
+  if (call && levelOf(call) <= Math.min(LOTT_MAX, total - 6)) return [call, LOTT_ALERT];
+  return null;
 }
 
 function replay(auction: AuctionState, n: number): AuctionState {

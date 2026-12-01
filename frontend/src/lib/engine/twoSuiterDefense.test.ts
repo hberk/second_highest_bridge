@@ -49,3 +49,17 @@ test('opener passes a minimum over their bid after the cuebid raise, as in the P
   expect(bid('KS 9S 6S 8S 5H 3H 2H AD 10D 9D 6D 7C 2C', ['1H', '2H', '2S', '3C', 'Pass', 'Pass'], 'South')).toEqual(['3H', 'Competing, ♥.']);
   expect(bid('KS 9S 6S 5H 3H 2H AD 10D 9D QC 10C 9C 2C', ['1H', '2H', '2S', '3C', 'Pass', 'Pass'], 'South')).toEqual(['X', 'Penalty: 4+ ♣.']);
 });
+
+// tests/test_gib.py: the fourth-seat two-bid shows six, the raise counts the
+// fit, and opener competes to 5M on 11 trumps after partner's jump (2026-12-01).
+test('fourth-seat two-bid and the jump to game, as in the Python engine', () => {
+  const seven = 'AH KH 10H 9H 7H 5H 4H KD QD 10D 7D 7C 2C';
+  const six = 'AH KH 10H 9H 7H 5H KD QD 10D 7D 2D 7C 2C';
+  expect(bid(seven, ['Pass', 'Pass', 'Pass'])[0]).toBe('1H');
+  expect(bid(six, ['Pass', 'Pass', 'Pass'])).toEqual(['2H', '6 ♥, 11-15 points. Fourth seat.']);
+  const calls = ['Pass', 'Pass', 'Pass', '2H', 'Pass'];
+  expect(bid('AS 10S 8S 8H 6H 3H 2H JD 9D 6D 5D AC 10C', calls, 'South')).toEqual(
+    ['Pass', 'Not enough for game opposite a fourth-seat two-bid.']);
+  expect(bid(seven, ['1H', '2H', '4H', '4S'])[0]).toBe('5H');
+  expect(bid(six, ['1H', '2H', '4H', '4S'])).toEqual(['Pass', 'Partner placed the contract.']);
+});
