@@ -1146,6 +1146,7 @@ export function aiBidExplained(player: Seat, hand: Card[], auction: AuctionState
     ?? penaltyOrBase(player, hand, auction, known);
   let capped = competeCap(player, auction, decision);
   capped = stoodPass(player, auction, capped) ?? capped;
+  capped = saveDouble(player, auction, capped) ?? capped;
   if (SHOWN_FIRST_AGREED) capped = [capped[0], agreedNotSupport(player, auction, capped[0], capped[1])];
   if (!robotSaid.has(auction)) robotSaid.set(auction, new Map());
   robotSaid.get(auction)!.set(auction.calls.length, capped);
@@ -1308,6 +1309,29 @@ function stoodPass(player: Seat, auction: AuctionState, decision: Decision): Dec
  *  alone. See ai.py. */
 export const COMPETE_MAX: number | null = 6;
 export const COMPETE_CAP_ALERT = 'Not past the {} level in competition.';
+
+/** Their five-level save over our constructive major game is doubled, not
+ *  outbid. See ai.py. false: bid on as before. */
+export const SAVE_DOUBLE: boolean = false;
+const SAVE_DOUBLE_ALERT = 'Penalty: their save over our game.';
+
+function saveDouble(player: Seat, auction: AuctionState, decision: Decision): Decision | null {
+  const bid = parseBid(decision[0]);
+  const hb = auction.highestBid;
+  if (!SAVE_DOUBLE || !bid || bid[0] !== 5 || (bid[1] !== 'H' && bid[1] !== 'S') || !hb) return null;
+  if (PARTNERSHIP[hb[2]] === PARTNERSHIP[player] || hb[0] !== 5 || auction.doubled !== 'None') return null;
+  const ours = auction.calls.filter(([w, c]) => PARTNERSHIP[w] === PARTNERSHIP[player] && c !== 'Pass');
+  const game = ours.findIndex(([, c]) => c === `4${bid[1]}`);
+  if (game < 0 || new Set(ours.slice(0, game + 1).map(([w]) => w)).size < 2 || game < 2) return null;
+  const at = auction.calls.findIndex(([w, c]) => c === `4${bid[1]}` && PARTNERSHIP[w] === PARTNERSHIP[player]);
+  let prev = -1;
+  for (let i = 0; i < at; i++) {
+    if (PARTNERSHIP[auction.calls[i][0]] === PARTNERSHIP[player] && auction.calls[i][1] !== 'Pass') prev = i;
+  }
+  if (auction.calls.slice(prev + 1, at).some(([, c]) => c !== 'Pass')) return null; // competing
+  if (!auction.legalCalls().includes('X')) return null;
+  return ['X', SAVE_DOUBLE_ALERT];
+}
 
 function competeCap(player: Seat, auction: AuctionState, decision: Decision): Decision {
   const bid = parseBid(decision[0]);

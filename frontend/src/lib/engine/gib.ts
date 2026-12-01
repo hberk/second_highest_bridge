@@ -280,6 +280,17 @@ export class Ctx {
     return this.naturalMemo;
   }
 
+  private contestMemo: Contest | null | undefined = undefined;
+
+  /** What the opponents' bids change in reading ours (INTERFERENCE_READ):
+   *  `auctionContest` for this side, cached. */
+  get contest(): Contest | null {
+    if (this.contestMemo === undefined) {
+      this.contestMemo = INTERFERENCE_READ ? auctionContest(this.calls, this.me) : null;
+    }
+    return this.contestMemo;
+  }
+
   current(): string | null {
     const hb = this.auction.highestBid;
     return hb ? `${hb[0]}${hb[1]}` : null;
@@ -1607,6 +1618,22 @@ function fourthSeatTwo(ctx: Ctx): boolean {
 }
 
 /** A passed hand over partner's sound fourth-seat 2M: game, invite, or pass. */
+/** ...and over their two-level bid, a passed partner with four trumps
+ *  competes to three of the suit. false: pass as before. */
+export const FOURTH_SEAT_COMPETE = true;
+
+function fourthSeatCompete(ctx: Ctx): Decision | null {
+  if (!FOURTH_SEAT_COMPETE || ctx.iAmOpener() || ctx.mine().length || !fourthSeatTwo(ctx)) return null;
+  const x = strainOf(ctx.seq[0]);
+  const hb = ctx.auction.highestBid;
+  if (ctx.seq.length !== 1 || !isSuit(x) || !hb || hb[2] === ctx.me || hb[2] === ctx.pd || hb[0] !== 2) {
+    return null;
+  }
+  const call = ctx.cheapest(x, 3);
+  if (ctx.h.len[x] >= 4 && call && levelOf(call) === 3) return [call, `4+ ${SYM[x]}, competing.`];
+  return null;
+}
+
 function fourthSeatRaise(ctx: Ctx, x: Suit): Decision {
   const h = ctx.h;
   if (h.len[x] >= 3) {
@@ -1943,11 +1970,125 @@ function ntOpenerThird(ctx: Ctx, base: number, seq: string[], lo: number, hi: nu
 
 // ── Slam conventions ──────────────────────────────────────────────────────────
 
-export function shownSuit(seq: string[], i: number, natural = false): string | null {
+/** Our calls are read with the opponents' bids in view (the user, 2026-12-01):
+ *  a bid of a suit they showed first is a cuebid; once they have bid over our
+ *  opening, splinters, Jacoby 2NT and its rebids and fourth suit forcing are
+ *  off; their cuebid of our suit is not their suit; a two-suiter's own cuebid
+ *  is not its suit. gib.py has the deal. */
+export const INTERFERENCE_READ = true;
+
+/** [cut, cues, [drop, add]]: see `auctionContest`. */
+export type Contest = [number | null, Map<number, string | null>, [Suit[], Suit[]]];
+
+/** The suits call k shows, read from the whole auction before it: `shown`
+ *  maps each side (true for the side of calls[0][0]'s partnership) to the
+ *  suits it has shown so far. */
+function sideShows(calls: Rec[], k: number, shown: Map<boolean, Set<string>>): Set<string> {
+  const [who, call] = calls[k];
+  const s = strainOf(call);
+  const side = (w: Seat) => w === who || w === PARTNERS[who];
+  const bids: number[] = [];
+  calls.slice(0, k).forEach(([, c], j) => { if (parseBid(c)) bids.push(j); });
+  if (call === '2NT' && bids.length === 1 && !side(calls[bids[0]][0])
+    && levelOf(calls[bids[0]][1]) === 1 && isSuit(strainOf(calls[bids[0]][1]))
+    && (k === bids[0] + 1 || k === bids[0] + 3)) {
+    const o = strainOf(calls[bids[0]][1]);
+    return new Set(SUITS.filter((x) => x !== o).slice(0, 2));   // the unusual 2NT
+  }
+  if (!isSuit(s)) return new Set();
+  if (!bids.some((j) => !side(calls[j][0]))) {
+    // Our auction is uncontested so far: the system reads it.
+    const seq = [...bids.map((j) => calls[j][1]), call];
+    const t = shownSuit(seq, seq.length - 1);
+    return t ? new Set([t]) : new Set();
+  }
+  const f = bids[0];
+  const [opener, opening] = calls[f];
+  if (!side(opener) && bids.length === 1 && (k === f + 1 || k === f + 3) && parseBid(opening)
+    && levelOf(opening) === 1) {
+    const their = strainOf(opening);
+    if (call === `2${their}` && isSuit(their)) {                  // Michaels
+      return isMinor(their) ? new Set(['H', 'S']) : new Set([their === 'H' ? 'S' : 'H']);
+    }
+  }
+  const firstSide = (w: Seat) => w === calls[0][0] || w === PARTNERS[calls[0][0]];
+  const mine = shown.get(firstSide(who))!;
+  const theirs = shown.get(!firstSide(who))!;
+  if (theirs.has(s!) && !mine.has(s!)) return new Set();         // a cuebid
+  return new Set([s!]);
+}
+
+/** [cut, cues, theirs] for my side: `cut` the index in our bids (`Ctx.seq`)
+ *  of the first one made after the opponents bid over our opening, or null;
+ *  `cues` maps the indices of our bids that are cuebids of their suits to the
+ *  suit the cuebid raises (partner's last natural suit), or null; then a
+ *  pair (drop, add) for `theirSuits`: the strains their bids named only as
+ *  cuebids of our suits, and the suits their two-suiters showed. */
+export function auctionContest(calls: Rec[], me: Seat): Contest {
+  const side = (w: Seat) => w === me || w === PARTNERS[me];
+  const shown = new Map<boolean, Set<string>>([[true, new Set()], [false, new Set()]]);
+  const first = calls.length ? calls[0][0] : me;
+  const firstSide = (w: Seat) => w === first || w === PARTNERS[first];
+  let cut: number | null = null;
+  const cues = new Map<number, string | null>();
+  const last = new Map<Seat, string>();
+  let n = 0;
+  let theyBid = false;
+  let weOpened: boolean | null = null;
+  const cueStrains = new Set<string>();
+  const naturalStrains = new Set<string>();
+  const twoSuits = new Set<string>();
+  calls.forEach(([w, c], k) => {
+    if (c === 'Pass') return;
+    if (weOpened === null && parseBid(c)) weOpened = side(w);
+    const t = sideShows(calls, k, shown);
+    if (!side(w)) {
+      const s = strainOf(c);
+      if (isSuit(s) && t.size === 0 && shown.get(firstSide(me))!.has(s)) cueStrains.add(s);
+      else if (s !== null && t.has(s)) naturalStrains.add(s);
+      if (isTwoSuiterCall(calls, k)) for (const x of t) twoSuits.add(x);
+    }
+    for (const x of t) shown.get(firstSide(w))!.add(x);
+    const sc = strainOf(c);
+    if (sc !== null && t.has(sc)) last.set(w, sc);
+    else if (t.size === 1) last.set(w, [...t][0]);
+    if (side(w)) {
+      if (isSuit(sc) && t.size === 0 && shown.get(!firstSide(w))!.has(sc) && theyBid) {
+        cues.set(n, last.get(PARTNERS[w]) ?? null);
+      }
+      if (cut === null && theyBid && weOpened && n >= 1) cut = n;
+      n++;
+    } else if (parseBid(c)) {
+      theyBid = true;
+    }
+  });
+  const drop = SUITS.filter((x) => cueStrains.has(x) && !naturalStrains.has(x));
+  const add = SUITS.filter((x) => twoSuits.has(x));
+  return [cut, cues, [drop, add]];
+}
+
+/** Is call k a Michaels cuebid or an unusual 2NT straight over (or in the
+ *  pass-out seat after) the other side's one-level suit opening? */
+function isTwoSuiterCall(calls: Rec[], k: number): boolean {
+  const [who, call] = calls[k];
+  const bids: number[] = [];
+  calls.slice(0, k).forEach(([, c], j) => { if (parseBid(c)) bids.push(j); });
+  if (bids.length !== 1 || calls[bids[0]][0] === who || calls[bids[0]][0] === PARTNERS[who]
+    || (k !== bids[0] + 1 && k !== bids[0] + 3)) return false;
+  const opening = calls[bids[0]][1];
+  const their = strainOf(opening);
+  return levelOf(opening) === 1 && isSuit(their) && (call === '2NT' || call === `2${their}`);
+}
+
+export function shownSuit(seq: string[], i: number, natural = false,
+  contest: Contest | null = null): string | null {
   const call = seq[i];
   const s = strainOf(call);
+  if (contest && contest[1].has(i)) return contest[1].get(i)!;    // a cuebid, raising partner's
+  const after = contest !== null && contest[0] !== null && i >= contest[0];
   if (s === null || s === 'NT') {
-    if (i === 1 && call === '2NT' && isMajor(strainOf(seq[0])) && levelOf(seq[0]) === 1 && !natural) {
+    if (i === 1 && call === '2NT' && isMajor(strainOf(seq[0])) && levelOf(seq[0]) === 1 && !natural
+      && !after) {
       return strainOf(seq[0]);
     }
     return null;
@@ -1978,22 +2119,23 @@ export function shownSuit(seq: string[], i: number, natural = false): string | n
   if (strong && i === 1 && call === '2D') return null;
   if (i === 1 && levelOf(first) === 1 && isMajor(strainOf(first))) {
     const x = strainOf(first) as Suit;
-    if (isSplinter(x, call)) return x;
+    if (isSplinter(x, call) && !after) return x;
   }
   if (i === 2 && seq[1] === '2NT' && isMajor(strainOf(first)) && levelOf(first) === 1
-    && !natural) return null;
+    && !natural && !(contest && contest[0] !== null && contest[0] <= 1)) return null;
   if (i === 3 && seq.length > 3
-    && new Set(seq.slice(0, 4).map(strainOf).filter((t) => isSuit(t))).size === 4) {
+    && new Set(seq.slice(0, 4).map(strainOf).filter((t) => isSuit(t))).size === 4 && !after) {
     return null;
   }
   return s;
 }
 
-export function agreedTrump(seq: string[], natural = false): string | null {
+export function agreedTrump(seq: string[], natural = false,
+  contest: Contest | null = null): string | null {
   const shown: [Set<string>, Set<string>] = [new Set(), new Set()];
   let agreed: string | null = null;
   for (let i = 0; i < seq.length; i++) {
-    const s = shownSuit(seq, i, natural);
+    const s = shownSuit(seq, i, natural, contest);
     if (s === null) continue;
     const side = i % 2;
     if (shown[1 - side].has(s)) agreed = s;
@@ -2008,7 +2150,7 @@ function answerAsk(ctx: Ctx): Decision | null {
   const h = ctx.h;
   const last = seq[seq.length - 1];
   const prior = seq.slice(0, -1);
-  let trump = agreedTrump(prior, ctx.natural);
+  let trump = agreedTrump(prior, ctx.natural, ctx.contest);
   if (last === '4NT' && trump && !quantitative(prior)) {
     const t = trump as Suit;
     const lastCall = ctx.calls[ctx.calls.length - 1];
@@ -2038,7 +2180,7 @@ function answerAsk(ctx: Ctx): Decision | null {
   }
   if (prior.length >= 2 && (prior[prior.length - 1] === '5C' || prior[prior.length - 1] === '5D')
     && askedRkcb(prior.slice(0, -1), ctx.natural)) {
-    trump = agreedTrump(prior.slice(0, -2), ctx.natural);
+    trump = agreedTrump(prior.slice(0, -2), ctx.natural, ctx.contest);
     if (trump && last === queenAsk(prior[prior.length - 1], trump)) {
       if (h.has(trump as Suit, 'Q')) return ['5NT', 'Trump queen. Artificial.'];
       const call = ctx.cheapest(trump, 5);
@@ -2048,7 +2190,7 @@ function answerAsk(ctx: Ctx): Decision | null {
   }
   if (prior.length >= 2 && last === '5NT' && askedRkcb(prior.slice(0, -1), ctx.natural)
     && ['5C', '5D', '5H', '5S'].includes(prior[prior.length - 1])) {
-    trump = agreedTrump(prior.slice(0, -2), ctx.natural);
+    trump = agreedTrump(prior.slice(0, -2), ctx.natural, ctx.contest);
     if (trump) {
       for (const s of SUITS) {
         const call = `6${s}`;
@@ -2106,7 +2248,7 @@ function afterMyAsk(ctx: Ctx): Decision | null {
   const myAsk = prior.length ? prior[prior.length - 1] : null;
   if (contested && !(myAsk === '4NT' && askedRkcb(prior, ctx.natural))) return null;
   if (myAsk === '4NT' && askedRkcb(prior, ctx.natural)) {
-    const trump = agreedTrump(prior.slice(0, -1), ctx.natural) as Suit;
+    const trump = agreedTrump(prior.slice(0, -1), ctx.natural, ctx.contest) as Suit;
     const mine = h.keycards(trump);
     const sets: Record<string, [number, number]> = {
       '5C': [0, 3], '5D': [1, 4], '5H': [2, 5], '5S': [2, 5], '5NT': [2, 4],
@@ -2139,7 +2281,7 @@ function afterMyAsk(ctx: Ctx): Decision | null {
   }
   if (prior.length >= 3 && (prior[prior.length - 2] === '5C' || prior[prior.length - 2] === '5D')
     && askedRkcb(prior.slice(0, -2), ctx.natural)) {
-    const trump = agreedTrump(prior.slice(0, -3), ctx.natural);
+    const trump = agreedTrump(prior.slice(0, -3), ctx.natural, ctx.contest);
     if (trump && prior[prior.length - 1] === queenAsk(prior[prior.length - 2], trump)) {
       if (last === '5NT') return [h.judge >= 22 ? `7${trump}` : `6${trump}`, TO_PLAY];
       if (levelOf(last) === 5) return [`6${trump}`, TO_PLAY];
@@ -2147,7 +2289,7 @@ function afterMyAsk(ctx: Ctx): Decision | null {
     }
   }
   if (prior.length >= 3 && prior[prior.length - 1] === '5NT' && askedRkcb(prior.slice(0, -2), ctx.natural)) {
-    const trump = agreedTrump(prior.slice(0, -3), ctx.natural);
+    const trump = agreedTrump(prior.slice(0, -3), ctx.natural, ctx.contest);
     if (trump && levelOf(last) === 6) {
       if (strainOf(last) !== trump && h.judge >= 20 && ctx.ok(`7${trump}`)) return [`7${trump}`, TO_PLAY];
       if (strainOf(last) === trump) return ['Pass', TO_PLAY];
@@ -2249,14 +2391,17 @@ function partnerMin(seq: string[], parity: number, natural = false): number {
   return best;
 }
 
-function shownLengths(seq: string[], parity: number, natural = false): Record<Suit, number> {
+function shownLengths(seq: string[], parity: number, natural = false,
+  contest: Contest | null = null): Record<Suit, number> {
   const lengths: Record<Suit, number> = { C: 0, D: 0, H: 0, S: 0 };
   for (let i = 0; i < seq.length; i++) {
     if (i % 2 !== parity) continue;
-    const s = shownSuit(seq, i, natural);
+    const s = shownSuit(seq, i, natural, contest);
     if (s === null || !isSuit(s)) continue;
     let times = 0;
-    for (let j = 0; j <= i; j++) if (j % 2 === parity && shownSuit(seq, j, natural) === s) times++;
+    for (let j = 0; j <= i; j++) {
+      if (j % 2 === parity && shownSuit(seq, j, natural, contest) === s) times++;
+    }
     let base = i === 0 && isMajor(s) ? 5 : 4;
     if (i === 0 && isMinor(s)) base = 3;
     if (['2D', '2H', '2S'].includes(seq[i]) && i === 0) base = 6;
@@ -2762,7 +2907,7 @@ function cueRaise(ctx: Ctx, i: number): Suit | null {
   if (!theirSuits(ctx).includes(strainOf(call) as Suit)) return null;
   for (let j = i - 1; j >= 0; j--) {
     if (ctx.ours[j][0] !== who) {
-      const s = shownSuit(ctx.seq, j, ctx.natural);
+      const s = shownSuit(ctx.seq, j, ctx.natural, ctx.contest);
       return s !== null && (SUITS as readonly string[]).includes(s) && !theirSuits(ctx).includes(s as Suit)
         ? s as Suit : null;
     }
@@ -2789,7 +2934,7 @@ function partnerLength(ctx: Ctx, s: Suit): number {
       n = Math.max(n, 3);
       continue;
     }
-    if (shownSuit(ctx.seq, i, ctx.natural) !== s) continue;
+    if (shownSuit(ctx.seq, i, ctx.natural, ctx.contest) !== s) continue;
     if (who === ctx.me) {
       if (mineFirst === null) mineFirst = i;
       continue;
@@ -2863,7 +3008,7 @@ function totalTricks(ctx: Ctx, decision: Decision | null): Decision | null {
     const n = ctx.h.len[s] + p;
     if (!p || n < 8) continue;
     const mine = ctx.ours.some(([w], i) => w === ctx.me
-      && (shownSuit(ctx.seq, i, ctx.natural) === s || cueRaise(ctx, i) === s));
+      && (shownSuit(ctx.seq, i, ctx.natural, ctx.contest) === s || cueRaise(ctx, i) === s));
     const weak = LOTT_SHORT && ctx.h.hcp < LOTT_RAISE[0] && ctx.h.len[s] >= 3
       && ctx.h.short(s).length > 0;
     if (!mine && !weak && !(LOTT_RAISE[0] <= ctx.h.hcp && ctx.h.hcp <= LOTT_RAISE[1])
@@ -2877,7 +3022,7 @@ function totalTricks(ctx: Ctx, decision: Decision | null): Decision | null {
   if (best === null) return null;
   const s = strainOf(best[1]) as Suit;
   const mine = ctx.ours.some(([w], i) => w === ctx.me
-    && (shownSuit(ctx.seq, i, ctx.natural) === s || cueRaise(ctx, i) === s));
+    && (shownSuit(ctx.seq, i, ctx.natural, ctx.contest) === s || cueRaise(ctx, i) === s));
   const alert = best[2] ? LOTT_TOTAL_ALERT : LOTT_ALERT;
   if (!mine && supportXRaise(ctx.calls, ctx.me, s)) return [best[1], supportXRaiseAlert(s)];
   if (!mine && ctx.h.len[s] >= 3) return [best[1], raiseAlert(s, alert)];
@@ -3133,7 +3278,7 @@ function minorNotNotrump(ctx: Ctx, decision: Decision | null): Decision | null {
   if (best === null) return null;
   const m = best[1];
   const mine = new Set<string | null>();
-  ctx.ours.forEach(([w], i) => { if (w === ctx.me) mine.add(shownSuit(ctx.seq, i, ctx.natural)); });
+  ctx.ours.forEach(([w], i) => { if (w === ctx.me) mine.add(shownSuit(ctx.seq, i, ctx.natural, ctx.contest)); });
   const short = SUITS.filter((s) => s !== m && ctx.h.len[s] <= MINOR_SHORT
     && !partnerLength(ctx, s) && !mine.has(s));
   if (short.length === 0) return null;
@@ -3197,7 +3342,7 @@ function ownsArtificial(ctx: Ctx): boolean {
     && levelOf(seq[1]) === 1 && SUITS.includes(strainOf(seq[1]) as Suit) && seq[2] === '1NT'
     && seq[3] === (seq[0] === '1C' ? '2D' : '2C')) return true;
   return seq.some((c, i) => SUITS.includes(strainOf(c) as Suit)
-    && shownSuit(seq, i, ctx.natural) !== strainOf(c));
+    && shownSuit(seq, i, ctx.natural, ctx.contest) !== strainOf(c));
 }
 
 /** Four of our minor, invitational, where a rule would stop below it. */
@@ -3282,13 +3427,13 @@ function minorGameBar(ctx: Ctx, decision: Decision | null): Decision | null {
 /** Have both of us bid `s` naturally? */
 function agreed(ctx: Ctx, s: Suit): boolean {
   return [ctx.me, ctx.pd].every((who) => ctx.ours.some(([w, c], i) =>
-    w === who && strainOf(c) === s && shownSuit(ctx.seq, i, ctx.natural) === s));
+    w === who && strainOf(c) === s && shownSuit(ctx.seq, i, ctx.natural, ctx.contest) === s));
 }
 
 /** Did I show `s` with a transfer? Then partner's bid of it completed the
  *  transfer and shows no length of its own. */
 function transferred(ctx: Ctx, s: Suit): boolean {
-  return ctx.ours.some(([w, c], i) => w === ctx.me && shownSuit(ctx.seq, i, ctx.natural) === s && strainOf(c) !== s);
+  return ctx.ours.some(([w, c], i) => w === ctx.me && shownSuit(ctx.seq, i, ctx.natural, ctx.contest) === s && strainOf(c) !== s);
 }
 
 /** Partner's natural notrump bid shows a balanced hand: 2+ in every suit. */
@@ -3308,9 +3453,9 @@ function continuation(ctx: Ctx): Decision {
   if (!ctx.weOpened) meParity = ctx.ours.length && ctx.ours[0][0] === ctx.me ? 0 : 1;
   const pParity = 1 - meParity;
   let pmin = partnerMin(seq, pParity, ctx.natural);
-  let plen = shownLengths(seq, pParity, ctx.natural);
-  let mylen = shownLengths(seq, meParity, ctx.natural);
-  let trump = agreedTrump(seq, ctx.natural);
+  let plen = shownLengths(seq, pParity, ctx.natural, ctx.contest);
+  let mylen = shownLengths(seq, meParity, ctx.natural, ctx.contest);
+  let trump = agreedTrump(seq, ctx.natural, ctx.contest);
   let two = TWO_SUITER_READ ? ourTwoSuiter(ctx) : null;
   let shows = TWO_SUITED_MIN;
   if (!two && OVERCALL_READ) {
@@ -3420,7 +3565,32 @@ function continuation(ctx: Ctx): Decision {
     const call = ctx.cheapest(s, 1);
     if (call && levelOf(call) <= 3 && h.len[s] >= FORCED_SUIT_MIN) return [call, natural(s)];
   }
+  const run = misfitRun(ctx, mylen);
+  if (run) return run;
   return ['Pass', 'No game.'];
+}
+
+/** Partner's natural suit is doubled for penalty, I am short in it and hold
+ *  MISFIT_RUN or more cards of a suit I bid myself: run back to my suit,
+ *  never past the four level (gib.py has the deal). null is off. */
+export const MISFIT_RUN: number | null = 7;
+
+function misfitRun(ctx: Ctx, mylen: Record<Suit, number>): Decision | null {
+  if (!MISFIT_RUN) return null;
+  const hb = ctx.auction.highestBid;
+  if (!hb || hb[2] !== ctx.pd || ctx.auction.doubled !== 'X' || !isSuit(hb[1])) return null;
+  if (ctx.h.len[hb[1]] > 2) return null;
+  let k = -1;
+  ctx.ours.forEach(([w], i) => { if (w === ctx.pd) k = i; });
+  if (shownSuit(ctx.seq, k, ctx.natural, ctx.contest) !== hb[1]) return null; // partner's bid was artificial
+  const order = [...SUITS].sort((a, b) => ctx.h.len[b] - ctx.h.len[a]);
+  for (const s of order) {
+    if (s !== hb[1] && mylen[s] && ctx.h.len[s] >= MISFIT_RUN) {
+      const call = ctx.cheapest(s, 2);
+      if (call && levelOf(call) <= 4) return [call, `${MISFIT_RUN}+ ${SYM[s]}, misfit: running from the double.`];
+    }
+  }
+  return null;
 }
 
 /** The fewest cards a forced natural bid of my longest unbid suit needs. */
@@ -3432,7 +3602,7 @@ function forcing(ctx: Ctx, call: string): boolean {
   const seq = ctx.seq;
   let i = -1;
   ctx.ours.forEach(([w], k) => { if (w === ctx.pd) i = k; });
-  return shownSuit(seq, i, ctx.natural) === null && isSuit(strainOf(call));
+  return shownSuit(seq, i, ctx.natural, ctx.contest) === null && isSuit(strainOf(call));
 }
 
 // ── Contested auctions ────────────────────────────────────────────────────────
@@ -3534,6 +3704,11 @@ function theirSuits(ctx: Ctx): Suit[] {
     }
     if (isSuit(s) && !out.includes(s)) out.push(s);
   });
+  if (INTERFERENCE_READ) {
+    // Their cuebid of our suit is not their suit; their two-suiter's are.
+    const [drop, add] = ctx.contest![2];
+    return [...out.filter((x) => !drop.includes(x)), ...add.filter((x) => !out.includes(x))];
+  }
   return out;
 }
 
@@ -3552,6 +3727,8 @@ function weOpenedContested(ctx: Ctx): Decision | null {
 
   if (['1NT', '2NT', '2C'].includes(first)) return ntInterference(ctx);
   if (ctx.iAmOpener() && levelOf(first) >= 2 && !ctx.partners().length) return ['Pass', 'Pre-empted already.'];
+  const fourth = fourthSeatCompete(ctx);
+  if (fourth) return fourth;
   const reopen = reopening(ctx) ?? answerReopening(ctx) ?? answerExtrasDouble(ctx);
   if (reopen) return reopen;
   const splintered = answerCompetedSplinter(ctx);
@@ -4167,7 +4344,11 @@ function cuebidRaiseReply(ctx: Ctx): Decision | null {
   const partners = ctx.partners();
   if (!mine.length || !partners.length) return null;
   const theirs = theirSuits(ctx);
-  const x0 = strainOf(mine[0]);
+  let x0 = strainOf(mine[0]);
+  if (INTERFERENCE_READ) {
+    const k = ctx.ours.findIndex(([w]) => w === ctx.me);
+    if (shownSuit(ctx.seq, k, ctx.natural, ctx.contest) !== x0) x0 = null; // my first bid was artificial
+  }
   const p = partners[partners.length - 1];
   const lastOurs = ctx.ours[ctx.ours.length - 1];
   const ownRebid = CUE_REPLY_OWN_REBID && partners.length >= 2 && strainOf(partners[0]) === strainOf(p);
@@ -6386,6 +6567,15 @@ function cappellettiChoice(pair: string, s: Suit): string {
   return CAPPELLETTI_CHOICE_ALERT ? `Choosing between partner's ${pair}.` : natural(s);
 }
 
+/** Once I have passed partner's two suits, the choice stays passed. See gib.py. */
+export const ADVANCE_FIRST_ONLY = true;
+
+/** Have I called (passed) since partner's first bid or double? */
+function passedSincePartner(ctx: Ctx): boolean {
+  const k = ctx.calls.findIndex(([w, c]) => w === ctx.pd && c !== 'Pass');
+  return k >= 0 && ctx.calls.slice(k + 1).some(([w]) => w === ctx.me);
+}
+
 function advance(ctx: Ctx): Decision | null {
   const h = ctx.h;
   const hcp = h.hcp;
@@ -6428,6 +6618,7 @@ function advance(ctx: Ctx): Decision | null {
     return null;
   }
   const two = twoSuitsShown(ctx, p, opening);
+  if (two && ADVANCE_FIRST_ONLY && passedSincePartner(ctx)) return ['Pass', 'No fit to compete.'];
   if (two) {
     const [a, b] = two;
     let choice: Suit;
