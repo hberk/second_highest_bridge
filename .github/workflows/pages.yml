@@ -9,6 +9,15 @@
 # solver-rs binary isn't built here. Its WebAssembly build is: the History
 # replayer runs it, and dd.test.ts checks it against the Python solver.
 #
+# The fixture export (~25 minutes) and the Python suite (~20-30) read only the
+# Python side of the repository, so both are skipped when it hasn't changed:
+# the `engine` hash below covers every tracked file outside frontend/, server/,
+# docs/, reports/, .github/ and the *.md prose, plus the exact Python version.
+# The fixtures are cached under that hash (exact key, never a nearest match),
+# and the suite leaves a marker under it once it passes. A cache saved on main
+# serves every branch; one saved on a PR serves only that PR, so a merge that
+# changed Python re-runs both on main. Bump CACHE_EPOCH to force a cold run.
+#
 # GitHub Pages and the homelab release were retired on 2026-11-22: nothing here
 # deploys to either any more. The file keeps its old name so links to it hold.
 #
@@ -31,6 +40,13 @@ on:
 permissions:
   contents: read
 
+env:
+  CACHE_EPOCH: v1
+  # The Python engine and everything it reads: every tracked file but the web
+  # app, the servers, the docs and the workflows. A new file is included by
+  # default, so a forgotten input can only cost a cold run, never a stale one.
+  ENGINE_FILES: ". :!frontend :!server :!docs :!reports :!.github :!*.md :!*.mp4 :!LICENSE"
+
 concurrency:
   group: pages-${{ github.ref }}
   # Superseded PR runs are cancelled; a deploy from main is never cut off mid-flight.
@@ -49,10 +65,32 @@ jobs:
       # last bit (see CLAUDE.md, "Environment").
       # The Python engine needs nothing outside the standard library.
       - uses: actions/setup-python@v7
+        id: python
         with:
           python-version: '3.12'
+      - name: Hash the Python engine
+        id: engine
+        run: set -f; echo "hash=$(git ls-files -s -- $ENGINE_FILES | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      # Passed before on exactly these files and this Python? Then skip.
+      - name: Look for an earlier pass
+        id: passed
+        uses: actions/cache/restore@v5
+        with:
+          path: .ci/python-tests-passed
+          key: python-tests-${{ env.CACHE_EPOCH }}-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ steps.engine.outputs.hash }}
+          lookup-only: true
       - name: Test (rules, scoring, bidding, solver, challenge, LIN)
+        if: steps.passed.outputs.cache-hit != 'true'
         run: python tests/run_all.py
+      - name: Record the pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci && echo "${{ github.sha }}" > .ci/python-tests-passed
+      - name: Save the pass
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ci/python-tests-passed
+          key: ${{ steps.passed.outputs.cache-primary-key }}
 
   # The multiplayer table server (server/): its own tests over real sockets,
   # and its bundle. The Cloudflare Worker (server/cf) shares its table code,
@@ -106,9 +144,22 @@ jobs:
 
       # 3.12 exactly: sum() over floats changed in 3.12 and the port follows it.
       - uses: actions/setup-python@v7
+        id: python
         with:
           python-version: '3.12'
+      - name: Hash the Python engine
+        id: engine
+        run: set -f; echo "hash=$(git ls-files -s -- $ENGINE_FILES | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      # Exact key only (no restore-keys): fixtures from other engine sources
+      # would be stale. Saved after the job passes.
+      - name: Fixtures for this engine, if exported before
+        id: fixtures
+        uses: actions/cache@v5
+        with:
+          path: frontend/src/lib/engine/__fixtures__
+          key: ts-fixtures-${{ env.CACHE_EPOCH }}-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ steps.engine.outputs.hash }}
       - name: Export engine fixtures from Python
+        if: steps.fixtures.outputs.cache-hit != 'true'
         run: python tests/fixtures/export_ts_fixtures.py
 
       - uses: actions/setup-node@v7

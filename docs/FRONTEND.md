@@ -314,6 +314,10 @@ remains the reference.
 - Deployment: `.github/workflows/pages.yml` exports fixtures, type-checks,
   tests and builds, and its `cloudflare` job deploys the site (solo and
   tables) with the Worker from `main` (GitHub Pages was retired on 2026-11-22).
+  The fixture export and the Python suite are skipped when no Python-side file
+  changed (a cache keyed on a hash of every tracked file outside `frontend/`,
+  `server/`, `docs/` and `.github/`, plus the Python version; see the
+  workflow's header).
   **Nothing runs while the repo is private** (metered Actions minutes; every
   job is skipped, except a manual "Run workflow"). Once public, every push and
   pull request is checked. `vite.config.ts` sets `base: './'`, so the build
