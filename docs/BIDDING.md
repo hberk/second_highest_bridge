@@ -1070,6 +1070,12 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   user's exact case alone (weak two doubled) +0.04, t = +1.9, 26 auctions;
   over overcalls and three-level pre-empts too +0.26; with one-level majors
   +0.74; majors only +1.22; with `JAM_NEVER_AGAIN` +1.38 (majors only +1.11).
+  A one-level major opener is not a pre-empter: after partner's jump to 4M and
+  their bid over it, it still counts the fit by total tricks (partner's jump
+  shows four or more), so seven of its own compete to 5M (`JAM_OPENER_LOTT`,
+  2026-12-01; fresh deal 117 seed 7M: 1♥ (2♥) 4♥ (4♠) P on ♥AKT9754 ♠-, 4♠
+  made with an overtrick, 5♥ one down). 3 x 2,000 fresh deals: +0.08, 0.00,
+  +0.04 a board (4 auctions, all better).
 - **2NT is advancer's limit raise when the cuebid would pass three of
   partner's suit** (`CUE_2NT`, `_cue_2nt_on`, `_two_nt_raise_reply`; the
   user's Challenge deal 276, 2026-10-28: 1♦ (2♣) 2♦ (3♦) was alerted 10+
@@ -1855,7 +1861,9 @@ average, not on that board.
     implied 10+).
   - **No pre-empt in fourth seat** (a user caught a weak 2♠ after three
     passes). There a two-level opening shows 11-15 points and six cards, as in
-    standard bridge. Head to head over 289 deals x 4 dealers: +0.22 per board,
+    standard bridge; exactly six, a seven-card suit opens 1M (`FOURTH_SEAT_SIX`,
+    the user, 2026-12-01: P P P 2♥ on ♥AKT9754, fresh deal 117 seed 7M; 3 x
+    2,000 fresh deals 0.00, -0.02, -0.02 on 10 auctions). Head to head over 289 deals x 4 dealers: +0.22 per board,
     t = +1.07, 13 contracts moved — rare, so not detectable, but never worse.
   - **The takeout double is the biggest single win in the file: +2.2 per board
     head to head, t = +1.75** (+9.8 on the inflated declaring-side metric).

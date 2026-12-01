@@ -52,7 +52,10 @@ sharing, visitor counts, and bidding training's tricks table by declarer.
   judgement points; opener reopens 1x (P) P (1y) with a takeout double, and
   the passed responder answers it; opener rebids over a one-level overcall
   after partner's response.
-- Over a fourth-seat two-bid, 3M invites (it isn't a pre-emptive raise).
+- Over a fourth-seat two-bid, 3M invites (it isn't a pre-emptive raise). The
+  fourth-seat two-bid shows exactly six; with seven, open 1M.
+- After partner's jump to game in our one-level major and their bid over it,
+  opener with seven trumps (11 together) competes to five.
 - The invitational minor raise after opener's new suit promises four; opener
   bids five of the minor on shortness and 21+ points.
 - No game on a known 8-card minor fit outside a game force; the 8-card stop
