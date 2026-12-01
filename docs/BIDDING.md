@@ -1301,6 +1301,22 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   board in 3,000). A ceiling at five measured -0.39, -0.41; at game -1.06,
   -0.70. A void worth less, to the user's question (3, 2, 1 tricks):
   -0.93, -1.46, -1.71 on seed 7, so it stays 5. Scripts: `runaway-7h/`.
+- **No six over their five** (`ai.SIX_OVER_FIVE`, in `_compete_cap`; the
+  user's board, 2026-12-01: E 1♣ (1♥) 2♣ (4♠) 5♣ P P (5♠) 6♣ X, -800
+  with 5♠ making 11, "bidding 6 over 5 is rarely profitable"). East's 5♣
+  and 6♣ both came from `_rebid` -> `_own_suit_raised` -> `_place` on one
+  count (7.66 + 2.06 + 5 for the spade void): the second bid added
+  nothing. Over their five-level bid no suit bid goes to six. 3,000 fresh
+  deals x 3: +0.24, -0.10, -0.10 a board as bid; +0.30, -0.06, +0.01 with
+  every failing contested 5+ contract scored as doubled (`rescore.py`;
+  people double those, the robots mostly don't). Re-scored that way the
+  Nov 13 cap's "6 over their 5" class turns from -2,030 to +4,920 points;
+  6 over their 6 stays a loss (their slams make). Measured and dropped:
+  no `_rebid` bid at five over theirs -0.73, -0.75, -0.40; a sacrifice
+  priced as doubled -0.36, -0.48, -0.01; doubling their five-level bid
+  over our game -0.56, -0.43, -0.15 (with a quick trick -0.39, -0.35,
+  -0.15: their contract makes doubled, or the double replaces our winning
+  push). Scripts: `runaway-6c/`.
 - **Partner's choice after our Michaels stands** (`ai.TWO_SUITER_CHOICE`,
   `TWO_SUITER_RAISE_HCP = 17`, `_two_suiter_choice`; the user's deal,
   2026-11-03: 1♠ 2♠ X 3♥ P 4♥ on ♠9 ♥Q8742 ♦AJ ♣AKJT2 opposite ♥A3, -1,700

@@ -1770,19 +1770,21 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
     if bid[0] > COMPETE_MAX:
         return 'Pass', COMPETE_CAP_ALERT.format(COMPETE_MAX)
     if SIX_OVER_FIVE and bid[0] == 6 and hb[0] == 5 and bid[1] != 'NT':
-        mine = [b for b in _bids_by(player, auction, raw=True)]
-        if SIX_OVER_FIVE == 'all' or (5, bid[1]) in mine:
-            return 'Pass', SIX_OVER_FIVE_ALERT
+        return 'Pass', SIX_OVER_FIVE_ALERT
     return decision
 
 
-#: Six of our suit over their five-level bid (the user's board, 2026-12-01:
-#: E 1♣ (1♥) 2♣ (4♠) 5♣ P P (5♠) 6♣ X, -800 with 5♠ making 11). The count
-#: that bid 5♣ (a spade void read as 5 tricks) is the same count that bids
-#: 6♣: nothing new was learned. 'same': no six when I already bid five of
-#: the suit; 'all': no six over their five at all; None: bid by the count.
-SIX_OVER_FIVE: str | None = None
-SIX_OVER_FIVE_ALERT = "The five level was my last word."
+#: No six of a suit over their five-level bid (the user's board, 2026-12-01:
+#: E 1♣ (1♥) 2♣ (4♠) 5♣ P P (5♠) 6♣ X, -800 with 5♠ making 11; "bidding
+#: 6 over 5 is rarely profitable"). East's 6♣ came from the same count (a
+#: spade void read as five tricks) that had already bid 5♣. Fresh deals,
+#: seeds 7M/8M/9M x 3,000: +0.24, -0.10, -0.10 a board as bid (12-20
+#: auctions a seed); +0.30, -0.06, +0.01 with every failing contested 5+
+#: contract scored as doubled, as people would double it. Only after my own
+#: five: +0.02 / +0.05, fewer boards. Neutral, kept as the user's pick.
+#: False is the old behaviour (bid by the count, capped by COMPETE_MAX).
+SIX_OVER_FIVE = True
+SIX_OVER_FIVE_ALERT = "No six over their five-level bid."
 
 
 #: A pass over partner's call still stands (the user's rule, 2026-11-28:
