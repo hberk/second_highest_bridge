@@ -1769,7 +1769,20 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
         return decision
     if bid[0] > COMPETE_MAX:
         return 'Pass', COMPETE_CAP_ALERT.format(COMPETE_MAX)
+    if SIX_OVER_FIVE and bid[0] == 6 and hb[0] == 5 and bid[1] != 'NT':
+        mine = [b for b in _bids_by(player, auction, raw=True)]
+        if SIX_OVER_FIVE == 'all' or (5, bid[1]) in mine:
+            return 'Pass', SIX_OVER_FIVE_ALERT
     return decision
+
+
+#: Six of our suit over their five-level bid (the user's board, 2026-12-01:
+#: E 1♣ (1♥) 2♣ (4♠) 5♣ P P (5♠) 6♣ X, -800 with 5♠ making 11). The count
+#: that bid 5♣ (a spade void read as 5 tricks) is the same count that bids
+#: 6♣: nothing new was learned. 'same': no six when I already bid five of
+#: the suit; 'all': no six over their five at all; None: bid by the count.
+SIX_OVER_FIVE: str | None = None
+SIX_OVER_FIVE_ALERT = "The five level was my last word."
 
 
 #: A pass over partner's call still stands (the user's rule, 2026-11-28:
