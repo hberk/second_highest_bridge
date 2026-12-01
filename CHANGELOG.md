@@ -29,6 +29,9 @@ tables from Firefox.
   with four trumps competes to three over their two-level bid.
 - All of these together, against all off on 3 x 1,000 fresh deals: +0.25,
   +0.71 and +0.56 a board.
+- No six of a suit over their five-level bid in a competitive auction (after
+  our own 4NT or 5NT a six is still the slam): 1♣ (1♥) 2♣ (4♠) 5♣ (5♠) 6♣
+  doubled went -800.
 
 **The robots' card play**
 - A bidding promise the cards prove false is dropped from declarer's count of
