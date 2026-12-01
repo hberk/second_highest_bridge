@@ -3143,7 +3143,7 @@ def test_opener_passes_a_minimum_over_their_bid_after_the_cuebid_raise():
         'X', 'Penalty: 4+ ♣.')
 
 
-def test_fourth_seat_two_bid_is_six_and_the_fit_counts():
+def test_fourth_seat_two_bid_is_six_and_opener_competes_after_the_jump():
     # Fresh deal 117 seed 7M (the user, 2026-12-01): P P P 2♥ on seven hearts,
     # West passed with four trumps, and 1♥ (2♥) 4♥ (4♠) P let 4♠ make.
     seven = 'AH KH 10H 9H 7H 5H 4H KD QD 10D 7D 7C 2C'

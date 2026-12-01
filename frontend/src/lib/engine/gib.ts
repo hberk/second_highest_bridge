@@ -1596,8 +1596,6 @@ function strongTwo(ctx: Ctx): Decision {
 // opener accepts on FOURTH_SEAT_ACCEPT judgement points. See gib.py.
 export const FOURTH_SEAT_RAISE = true;
 export const FOURTH_SEAT_ACCEPT = 13;
-/** The raise counts the fit from FOURTH_SEAT_FIT_BASE trumps (2026-12-01). See gib.py. */
-export const FOURTH_SEAT_FIT_BASE: number | null = null;
 export const FOURTH_SEAT_PASS_ALERT = 'Not enough for game opposite a fourth-seat two-bid.';
 // ...and `continuation` counts partner's fourth-seat two-bid as FOURTH_SEAT[0].
 export const FOURTH_SEAT_FLOOR = true;
@@ -1612,13 +1610,7 @@ function fourthSeatTwo(ctx: Ctx): boolean {
 function fourthSeatRaise(ctx: Ctx, x: Suit): Decision {
   const h = ctx.h;
   if (h.len[x] >= 3) {
-    let bonus: number;
-    if (FOURTH_SEAT_FIT_BASE === null) bonus = fitBonus(h, x, 6);
-    else {
-      bonus = FIT_POINTS * Math.max(0, h.len[x] + 6 - FOURTH_SEAT_FIT_BASE);
-      if (SUITS.some((s) => s !== x && h.len[s] === 0)) bonus += VOID_POINTS;
-    }
-    const fit = h.judge + bonus;
+    const fit = h.judge + fitBonus(h, x, 6);
     if (fit + FOURTH_SEAT[0] >= GAME_MAJOR && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
     if (fit + FOURTH_SEAT[1] >= GAME_MAJOR && ctx.ok(`3${x}`)) return [`3${x}`, `3+ ${SYM[x]}, invitational.`];
   }

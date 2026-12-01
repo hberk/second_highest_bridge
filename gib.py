@@ -1875,12 +1875,6 @@ def strong_two(ctx: Ctx) -> tuple:
 #: FIT_POINTS for each trump past the six shown. False: the old raise.
 FOURTH_SEAT_RAISE = True
 FOURTH_SEAT_ACCEPT = 13
-#: The raise counts the fit: FIT_POINTS a trump past FOURTH_SEAT_FIT_BASE
-#: together (partner shows six), and VOID_POINTS for a void. The general
-#: `_fit_bonus` starts at ten trumps, so four trumps opposite six counted
-#: nothing (the user, 2026-12-01: "fit bonus should definitely matter").
-#: None: `_fit_bonus`.
-FOURTH_SEAT_FIT_BASE: int | None = None
 FOURTH_SEAT_PASS_ALERT = "Not enough for game opposite a fourth-seat two-bid."
 #: ...and wherever `continuation` judges the level later (they compete, say),
 #: partner's fourth-seat two-bid counts FOURTH_SEAT[0] points, not a weak
@@ -1898,13 +1892,7 @@ def _fourth_seat_raise(ctx: Ctx, x: str) -> tuple:
     """A passed hand over partner's sound fourth-seat 2M: game, invite, or pass."""
     h = ctx.h
     if h.len[x] >= 3:
-        if FOURTH_SEAT_FIT_BASE is None:
-            bonus = _fit_bonus(h, x, 6)
-        else:
-            bonus = FIT_POINTS * max(0, h.len[x] + 6 - FOURTH_SEAT_FIT_BASE)
-            if any(h.len[s] == 0 for s in SUITS if s != x):
-                bonus += VOID_POINTS
-        fit = h.judge + bonus
+        fit = h.judge + _fit_bonus(h, x, 6)
         if fit + FOURTH_SEAT[0] >= GAME_MAJOR and ctx.ok(f"4{x}"):
             return f"4{x}", TO_PLAY
         if fit + FOURTH_SEAT[1] >= GAME_MAJOR and ctx.ok(f"3{x}"):
