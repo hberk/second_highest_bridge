@@ -1669,6 +1669,10 @@ const FULL_DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
 
 /** One seat's knowledge of the table, worked out once per card by `aiPlay` and
  *  read by every play rule (see ai.py). */
+/** The table count drops a bidding promise the cards have proved false: a
+ *  person's call read as the robots would mean it (see ai.py). */
+export const FALSE_PROMISE_DROPPED = true;
+
 export class TableCount {
   readonly partner: Seat;
   readonly left: Seat;
@@ -1678,11 +1682,12 @@ export class TableCount {
   readonly unseen: Card[];
   readonly gone: Set<string>;
   private outCache: Record<string, Set<string>> | null = null;
+  readonly shown: Shown | null;
 
   constructor(readonly player: Seat, readonly hand: Card[], readonly trick: AnyPlay[],
     readonly trump: string | null, readonly played: Card[],
     readonly visible: Partial<Record<Seat, Card[]>> = {},
-    readonly history: AnyPlay[][] | null = null, readonly shown: Shown | null = null) {
+    readonly history: AnyPlay[][] | null = null, shown: Shown | null = null) {
     this.partner = PARTNERS[player];
     const i = PLAYERS.indexOf(player);
     this.left = PLAYERS[(i + 1) % 4];
@@ -1692,6 +1697,32 @@ export class TableCount {
     for (const cards of Object.values(visible)) for (const c of cards!) this.seen.add(cardKey(c));
     this.unseen = FULL_DECK.filter((c) => !this.seen.has(cardKey(c)));
     this.gone = new Set([...played, ...trick.map(([, c]) => c)].map(cardKey));
+    this.shown = shown && FALSE_PROMISE_DROPPED ? this.credible(shown) : shown;
+  }
+
+  /** `shown` without the promises the cards have proved false (see ai.py). */
+  private credible(shown: Shown): Shown {
+    const hidden = PLAYERS.filter((p) => p !== this.player && !(p in this.visible));
+    const drop: [Seat, Suit][] = [];
+    for (const suit of SUITS) {
+      const left = this.unseen.filter((c) => c.suit === suit).length;
+      const need: [Seat, number][] = [];
+      for (const seat of hidden) {
+        const n = (shown[seat]?.[suit] ?? 0) - this.playedIn(seat, suit);
+        if (n <= 0) continue;
+        if (this.out[seat].has(suit) || n > left) drop.push([seat, suit]);
+        else need.push([seat, n]);
+      }
+      if (need.reduce((a, [, n]) => a + n, 0) > left) for (const [seat] of need) drop.push([seat, suit]);
+    }
+    if (!drop.length) return shown;
+    const cleaned: Shown = { ...shown };
+    for (const [seat, suit] of drop) {
+      const floors = { ...(cleaned[seat] ?? {}) };
+      delete floors[suit];
+      cleaned[seat] = floors;
+    }
+    return cleaned;
   }
 
   /** Suits each seat has shown out of, this trick included. */
@@ -3543,23 +3574,54 @@ function drawPlan(player: Seat, hand: Card[], trump: string | null, played: Card
   if (!layouts.length) return null;
 
   const memo = new Map<string, number>();
-  const scored: [number, number, number, Card][] = [];
+  const scored: [number, number, number, number, Card][] = [];
   for (const c of hand.filter((x) => x.suit === trump).sort((a, b) => value(a) - value(b))) {
     let total = 0;
     let worst = 0;
     let weights = 0;
+    let first = 0;
     for (const [leftTrumps, rightTrumps, weight] of layouts) {
       const losers = afterLead(value(c), mine.filter((v) => v !== value(c)), theirsPartner,
         leftTrumps, rightTrumps, memo);
       total += losers * weight;
       weights += weight;
       worst = Math.max(worst, losers);
+      if (DRAW_WIN_FIRST) first += firstRoundLost(value(c), theirsPartner, leftTrumps, rightTrumps) * weight;
     }
-    scored.push([total / weights, worst, value(c), c]);
+    scored.push([total / weights, worst, first / weights, value(c), c]);
   }
-  const best = minBy(scored, (t) => [t[0], t[1], t[2]]);
+  let best = minBy(scored, (t) => [t[0], t[1], t[2], t[3]]);
+  if (DRAW_WIN_FIRST) {
+    // Within the margin of the fewest losers, keep the first round.
+    const near = scored.filter((t) => t[0] <= best[0] + DRAW_WIN_MARGIN);
+    best = minBy(near, (t) => [t[2], t[0], t[1], t[3]]);
+  }
   if (NO_FUTILE_DRAW && outstanding.length >= 2 && best[0] >= outstanding.length) return FUTILE_DRAW;
-  return best[3];
+  return best[4];
+}
+
+/** Among trumps that lose as many trump tricks, drawPlan leads the one least
+ *  likely to lose the first round (see ai.py's DRAW_WIN_FIRST). */
+export const DRAW_WIN_FIRST = true;
+export const DRAW_WIN_MARGIN = 0.25;
+
+/** 1 if the defence wins the round `led` starts, both sides playing for the
+ *  trick alone, else 0 (see ai.py's _first_round_lost). */
+function firstRoundLost(led: number, partner: Trumps, left: Trumps, right: Trumps): number {
+  let worst = 0;
+  for (const b of suitOptions(left, [led, ...partner, ...right])) {
+    let ours = 1;
+    for (const c of suitOptions(partner, [led, ...left, ...right])) {
+      let theirs = 0;
+      for (const d of suitOptions(right, [led, ...partner, ...left])) {
+        const winner = trickWinner([led, b, c, d]);
+        theirs = Math.max(theirs, winner === 1 || winner === 3 ? 1 : 0);
+      }
+      ours = Math.min(ours, theirs);
+    }
+    worst = Math.max(worst, ours);
+  }
+  return worst;
 }
 
 // ── Defender plans the suit it leads (see ai.py) ─────────────────────────────
