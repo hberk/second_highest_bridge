@@ -4335,6 +4335,11 @@ function twoNtRaiseReply(ctx: Ctx): Decision | null {
 
 /** Partner rebidding the suit partner opened is never a cuebid (Nov 3 2026). */
 export const CUE_REPLY_OWN_REBID = true;
+/** I cuebid partner's minor overcall, partner signed off in it: five of the
+ *  minor on this many judgement points; null keeps 3NT. See gib.py. */
+export const CUE_MINOR_GAME: number | null = 17;
+/** ...only with a singleton or void, the hands the 3NT guard would pass. */
+export const CUE_MINOR_GAME_SHORT = true;
 
 function cuebidRaiseReply(ctx: Ctx): Decision | null {
   const twoNt = twoNtRaiseReply(ctx);
@@ -4379,6 +4384,9 @@ function cuebidRaiseReply(ctx: Ctx): Decision | null {
     const x = strainOf(partners[partners.length - 1]);
     if (isSuit(x) && strainOf(partners[0]) === x && levelOf(partners[partners.length - 1]) === 4
       && cueAsks(ctx, mine[0], x)) return ['Pass', 'No stopper: no game.'];
+    if (CUE_MINOR_GAME !== null && isMinor(x) && strainOf(partners[0]) === x && !ctx.weOpened
+      && h.judge >= CUE_MINOR_GAME && h.len[x as Suit] >= 3 && ctx.ok(`5${x}`)
+      && (!CUE_MINOR_GAME_SHORT || SUITS.some((s) => s !== x && h.len[s] <= MINOR_SHORT))) return [`5${x}`, TO_PLAY];
     if (isSuit(x) && strainOf(partners[0]) === x && h.judge >= 13) {
       if (isMajor(x) && ctx.ok(`4${x}`)) return [`4${x}`, TO_PLAY];
       if (ctx.ok('3NT')) return ['3NT', TO_PLAY];

@@ -32,6 +32,9 @@ tables from Firefox.
 - No six of a suit over their five-level bid in a competitive auction (after
   our own 4NT or 5NT a six is still the slam): 1♣ (1♥) 2♣ (4♠) 5♣ (5♠) 6♣
   doubled went -800.
+- After partner's sign-off in the minor, the cuebidder with 17+ judgement
+  points and a singleton or void bids five of the minor (1♦ (2♣) P (2♦) P
+  (3♣) P P, where 5♣ made 12 tricks).
 
 **The robots' card play**
 - A bidding promise the cards prove false is dropped from declarer's count of

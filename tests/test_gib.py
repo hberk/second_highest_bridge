@@ -1707,6 +1707,25 @@ def test_cuebid_raise_of_a_minor_needs_length():
     assert call == '2H' and why.startswith('Cuebid: 5+'), (call, why)
 
 
+def test_cuebidder_bids_five_of_partners_minor_with_a_singleton():
+    """The user's board, 2026-12-01: 1♦ (2♣) P (2♦) P (3♣) P, East ♠Q ♥QT
+    ♦KQJ874 ♣AKT6 (19 JP) passed: its 3NT met the no-3NT-with-a-singleton
+    guard, which passed partner's 3♣. 5♣ makes 12 tricks. CUE_MINOR_GAME
+    bids five; without a singleton the 3NT stays."""
+    east = 'QS QH 10H KD QD JD 8D 7D 4D AC KC 10C 6C'
+    calls = ('1D', '2C', 'Pass', '2D', 'Pass', '3C', 'Pass')
+    call, why = bid(east, *calls, dealer='South')
+    assert call == '5C', (call, why)
+    old, gib.CUE_MINOR_GAME = gib.CUE_MINOR_GAME, None
+    try:
+        call, _ = bid(east, *calls, dealer='South')
+        assert call == 'Pass', call
+    finally:
+        gib.CUE_MINOR_GAME = old
+    call, _ = bid('QS 9S QH 10H KD QD JD 8D 7D AC KC 10C 6C', *calls, dealer='South')
+    assert call == '3NT', call
+
+
 def test_preemptive_jump_raise_of_a_minor_needs_five():
     """The user's rule, 2026-11-17 (P 1♣ (1♥) 3♣ on ♠A5 ♥94 ♦JT942 ♣A642):
     a 1♣ opener may hold three, so the pre-emptive jump raise of a minor over
