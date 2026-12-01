@@ -10,7 +10,8 @@ what it was measured to be worth is in
 
 ## v0.1.11-alpha (unreleased)
 
-Opponent-aware bidding, and board sharing and new tables from Firefox.
+Opponent-aware bidding, two trump-drawing fixes, and board sharing and new
+tables from Firefox.
 
 **The site**
 - Firefox sends `Origin: null` on the site's own requests (the site's
@@ -28,6 +29,12 @@ Opponent-aware bidding, and board sharing and new tables from Firefox.
   with four trumps competes to three over their two-level bid.
 - All of these together, against all off on 3 x 1,000 fresh deals: +0.25,
   +0.71 and +0.56 a board.
+
+**The robots' card play**
+- A bidding promise the cards prove false is dropped from declarer's count of
+  the hidden hands, so a declarer who can't place the cards still draws
+  trumps; among equal trump draws, the one that keeps the first round wins
+  (J♣, not 5♣, under dummy's AKQ).
 
 ## v0.1.10-alpha (2026-12-01)
 
