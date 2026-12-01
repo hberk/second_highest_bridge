@@ -1978,7 +1978,7 @@ function ntOpenerThird(ctx: Ctx, base: number, seq: string[], lo: number, hi: nu
 export const INTERFERENCE_READ = true;
 
 /** [cut, cues, [drop, add]]: see `auctionContest`. */
-export type Contest = [number | null, Set<number>, [Suit[], Suit[]]];
+export type Contest = [number | null, Map<number, string | null>, [Suit[], Suit[]]];
 
 /** The suits call k shows, read from the whole auction before it: `shown`
  *  maps each side (true for the side of calls[0][0]'s partnership) to the
@@ -2020,7 +2020,8 @@ function sideShows(calls: Rec[], k: number, shown: Map<boolean, Set<string>>): S
 
 /** [cut, cues, theirs] for my side: `cut` the index in our bids (`Ctx.seq`)
  *  of the first one made after the opponents bid over our opening, or null;
- *  `cues` the indices of our bids that are cuebids of their suits; then a
+ *  `cues` maps the indices of our bids that are cuebids of their suits to the
+ *  suit the cuebid raises (partner's last natural suit), or null; then a
  *  pair (drop, add) for `theirSuits`: the strains their bids named only as
  *  cuebids of our suits, and the suits their two-suiters showed. */
 export function auctionContest(calls: Rec[], me: Seat): Contest {
@@ -2029,7 +2030,8 @@ export function auctionContest(calls: Rec[], me: Seat): Contest {
   const first = calls.length ? calls[0][0] : me;
   const firstSide = (w: Seat) => w === first || w === PARTNERS[first];
   let cut: number | null = null;
-  const cues = new Set<number>();
+  const cues = new Map<number, string | null>();
+  const last = new Map<Seat, string>();
   let n = 0;
   let theyBid = false;
   let weOpened: boolean | null = null;
@@ -2047,9 +2049,13 @@ export function auctionContest(calls: Rec[], me: Seat): Contest {
       if (isTwoSuiterCall(calls, k)) for (const x of t) twoSuits.add(x);
     }
     for (const x of t) shown.get(firstSide(w))!.add(x);
+    const sc = strainOf(c);
+    if (sc !== null && t.has(sc)) last.set(w, sc);
+    else if (t.size === 1) last.set(w, [...t][0]);
     if (side(w)) {
-      if (isSuit(strainOf(c)) && t.size === 0 && shown.get(!firstSide(w))!.has(strainOf(c)!)
-        && theyBid) cues.add(n);
+      if (isSuit(sc) && t.size === 0 && shown.get(!firstSide(w))!.has(sc) && theyBid) {
+        cues.set(n, last.get(PARTNERS[w]) ?? null);
+      }
       if (cut === null && theyBid && weOpened && n >= 1) cut = n;
       n++;
     } else if (parseBid(c)) {
@@ -2078,7 +2084,7 @@ export function shownSuit(seq: string[], i: number, natural = false,
   contest: Contest | null = null): string | null {
   const call = seq[i];
   const s = strainOf(call);
-  if (contest && contest[1].has(i)) return null;                  // their suit: a cuebid
+  if (contest && contest[1].has(i)) return contest[1].get(i)!;    // a cuebid, raising partner's
   const after = contest !== null && contest[0] !== null && i >= contest[0];
   if (s === null || s === 'NT') {
     if (i === 1 && call === '2NT' && isMajor(strainOf(seq[0])) && levelOf(seq[0]) === 1 && !natural

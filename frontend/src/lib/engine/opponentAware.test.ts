@@ -25,9 +25,9 @@ test('an advancer who passed is not sent back to the first call', () => {
     ['1S', '2S', '3H', 'Pass', '4S', 'Pass', 'Pass'])[0]).toBe('Pass');
 });
 
-test('their save over our game is doubled', () => {
+test('their save over our game: SAVE_DOUBLE is off, so we bid on', () => {
   expect(bid('West', 'Both', 'KS 10S 7S 6S 4S 2S KH 7H 9D AC QC 7C 4C',
-    ['1S', '2S', '3H', 'Pass', '4S', 'Pass', 'Pass', '5H'])).toEqual(['X', 'Penalty: their save over our game.']);
+    ['1S', '2S', '3H', 'Pass', '4S', 'Pass', 'Pass', '5H'])[0]).toBe('5S');
 });
 
 test('four trumps compete over a fourth-seat minor', () => {

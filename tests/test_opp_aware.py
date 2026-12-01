@@ -96,12 +96,12 @@ def test_advancer_who_passed_is_not_sent_back_to_the_first_call():
 def test_their_save_over_our_game_is_doubled():
     west = 'KS 10S 7S 6S 4S 2S KH 7H 9D AC QC 7C 4C'
     calls = '1S 2S 3H Pass 4S Pass Pass 5H'
-    assert bid(west, calls, 'West', 'Both') == ('X', 'Penalty: their save over our game.')
-    ai.SAVE_DOUBLE = False
+    assert bid(west, calls, 'West', 'Both')[0] == '5S'      # off: measured worse
+    ai.SAVE_DOUBLE = True
     try:
-        assert bid(west, calls, 'West', 'Both')[0] == '5S'
+        assert bid(west, calls, 'West', 'Both') == ('X', 'Penalty: their save over our game.')
     finally:
-        ai.SAVE_DOUBLE = True
+        ai.SAVE_DOUBLE = False
 
 
 def test_four_trumps_compete_over_a_fourth_seat_minor():

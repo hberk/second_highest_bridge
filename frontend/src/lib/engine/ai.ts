@@ -1312,7 +1312,7 @@ export const COMPETE_CAP_ALERT = 'Not past the {} level in competition.';
 
 /** Their five-level save over our constructive major game is doubled, not
  *  outbid. See ai.py. false: bid on as before. */
-export const SAVE_DOUBLE = true;
+export const SAVE_DOUBLE: boolean = false;
 const SAVE_DOUBLE_ALERT = 'Penalty: their save over our game.';
 
 function saveDouble(player: Seat, auction: AuctionState, decision: Decision): Decision | null {

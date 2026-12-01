@@ -2317,14 +2317,17 @@ def _side_shows(calls: list, k: int, shown: dict) -> set:
 def auction_contest(calls: list, me: str) -> tuple:
     """(cut, cues, theirs) for my side: `cut` the index in our bids (`Ctx.seq`)
     of the first one made after the opponents bid over our opening, or None;
-    `cues` the indices of our bids that are cuebids of their suits; `theirs`
+    `cues` maps the indices of our bids that are cuebids of their suits to
+    the suit the cuebid raises (partner's last natural suit: 1♥ (2♣) 3♣ is a
+    heart raise), or None when partner has shown none; `theirs`
     a pair (drop, add) for `_their_suits`: the strains their bids named only
     as cuebids of our suits, and the suits their two-suiters showed."""
     side = (me, PARTNERS[me])
     shown = {True: set(), False: set()}
     first_side = (calls[0][0], PARTNERS[calls[0][0]]) if calls else side
-    cut, cues, n, they_bid, we_opened = None, set(), 0, False, None
+    cut, n, they_bid, we_opened = None, 0, False, None
     cue_strains, natural_strains, two_suits = set(), set(), set()
+    cues, last = {}, {}
     for k, (w, c) in enumerate(calls):
         if c == 'Pass':
             continue
@@ -2340,10 +2343,14 @@ def auction_contest(calls: list, me: str) -> tuple:
             if _is_two_suiter_call(calls, k):
                 two_suits |= t
         shown[w in first_side] |= t
+        if strain_of(c) in t:
+            last[w] = strain_of(c)
+        elif len(t) == 1:
+            last[w] = next(iter(t))
         if w in side:
             if strain_of(c) in SUITS and not t and strain_of(c) in shown[w not in first_side] \
                     and they_bid:
-                cues.add(n)
+                cues[n] = last.get(PARTNERS[w])
             if cut is None and they_bid and we_opened and n >= 1:
                 cut = n
             n += 1
@@ -2351,7 +2358,7 @@ def auction_contest(calls: list, me: str) -> tuple:
             they_bid = True
     drop = tuple(x for x in SUITS if x in cue_strains and x not in natural_strains)
     add = tuple(x for x in SUITS if x in two_suits)
-    return cut, frozenset(cues), (drop, add)
+    return cut, cues, (drop, add)
 
 
 def _is_two_suiter_call(calls: list, k: int) -> bool:
@@ -2375,7 +2382,7 @@ def shown_suit(seq: list[str], i: int, natural: bool = False,
     call = seq[i]
     s = strain_of(call)
     if contest and i in contest[1]:
-        return None                                          # their suit: a cuebid
+        return contest[1][i]                 # their suit: a cuebid, raising partner's
     after = bool(contest) and contest[0] is not None and i >= contest[0]
     if s is None or s == 'NT':
         if i == 1 and call == '2NT' and strain_of(seq[0]) in MAJORS \

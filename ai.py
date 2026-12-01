@@ -1769,8 +1769,10 @@ COMPETE_CAP_ALERT = "Not past the {} level in competition."
 #: game suit becomes a double when both of us bid before the game, so the
 #: game came on values, not as a pre-empt, and the opponents had only
 #: passed since our call before it (bid over theirs, it was competitive).
-#: False: bid on as before.
-SAVE_DOUBLE = True
+#: False: bid on as before. Off: fresh deals, 3 x 5,000, -0.09, +0.01,
+#: +0.03 a board (17, 5, 4 auctions; their 5-level save made doubled, or
+#: our 5M made), and ADVANCE_FIRST_ONLY already fixes deal 16.
+SAVE_DOUBLE = False
 SAVE_DOUBLE_ALERT = "Penalty: their save over our game."
 
 
