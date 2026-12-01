@@ -3121,10 +3121,12 @@ def test_double_fit_after_the_lower_cuebid_over_michaels():
     saved = gib.DOUBLE_FIT_CUE
     try:
         gib.DOUBLE_FIT_CUE = False
+        gib.INTERFERENCE_READ = False     # the old reading: 2♥ was natural
         assert bid(opener, '1C', '2C', '2H', 'Pass', dealer='North')[0] == '3D'
         assert bid(responder, '1C', '2C', '2H', 'Pass', '3D', 'Pass', dealer='North')[0] == '4D'
     finally:
         gib.DOUBLE_FIT_CUE = saved
+        gib.INTERFERENCE_READ = True
 
 
 def test_opener_passes_a_minimum_over_their_bid_after_the_cuebid_raise():

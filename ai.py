@@ -1650,6 +1650,7 @@ def ai_bid_explained(player: str, hand: list[Card], auction: AuctionState,
                 or _penalty_or_base(player, hand, auction, alerts))
     decision = _compete_cap(player, auction, decision)
     decision = _stood_pass(player, auction, decision) or decision
+    decision = _save_double(player, auction, decision) or decision
     if SHOWN_FIRST_AGREED:
         decision = decision[0], _agreed_not_support(player, auction, decision[0], decision[1])
     auction.__dict__.setdefault('_robot_said', {})[len(auction.calls)] = decision
@@ -1760,6 +1761,39 @@ def _call_shows(calls: list, i: int) -> set:
 #: runaways (about one board in 3,000). Five measured -0.4, game -0.7 to -1.1.
 COMPETE_MAX: int | None = 6
 COMPETE_CAP_ALERT = "Not past the {} level in competition."
+
+
+#: Their five-level save over our constructive major game is doubled, not
+#: outbid (seed 9M deal 16: 1♠ (2♠) 3♥ P 4♠ P P (5♥), and West bid 5♠,
+#: +650, where 5♥ doubled was down six, +1,700). A five-level bid in our
+#: game suit becomes a double when both of us bid before the game, so the
+#: game came on values, not as a pre-empt, and the opponents had only
+#: passed since our call before it (bid over theirs, it was competitive).
+#: False: bid on as before.
+SAVE_DOUBLE = True
+SAVE_DOUBLE_ALERT = "Penalty: their save over our game."
+
+
+def _save_double(player: str, auction: AuctionState, decision: tuple) -> tuple | None:
+    bid = parse_bid(decision[0])
+    hb = auction.highest_bid
+    if not SAVE_DOUBLE or not bid or bid[0] != 5 or bid[1] not in ('H', 'S') or not hb:
+        return None
+    if PARTNERSHIP[hb[2]] == PARTNERSHIP[player] or hb[0] != 5 or auction.doubled != 'None':
+        return None
+    ours = [(w, c) for w, c in auction.calls if PARTNERSHIP[w] == PARTNERSHIP[player] and c != 'Pass']
+    game = next((i for i, (_, c) in enumerate(ours) if c == f"4{bid[1]}"), None)
+    if game is None or len({w for w, _ in ours[:game + 1]}) < 2 or game < 2:
+        return None
+    at = next(i for i, (w, c) in enumerate(auction.calls)
+              if c == f"4{bid[1]}" and PARTNERSHIP[w] == PARTNERSHIP[player])
+    prev = max(i for i in range(at) if PARTNERSHIP[auction.calls[i][0]] == PARTNERSHIP[player]
+               and auction.calls[i][1] != 'Pass')
+    if any(c != 'Pass' for _, c in auction.calls[prev + 1:at]):
+        return None                     # the game was bid over theirs: competing
+    if 'X' not in auction.legal_calls():
+        return None
+    return 'X', SAVE_DOUBLE_ALERT
 
 
 def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:

@@ -298,6 +298,14 @@ class Ctx:
                                  and _our_two_level_overcall(self)) or _contested_2nt(self)
         return self._natural
 
+    @property
+    def contest(self) -> tuple | None:
+        """What the opponents' bids change in reading ours (INTERFERENCE_READ):
+        `auction_contest` for this side, cached."""
+        if not hasattr(self, '_contest'):
+            self._contest = auction_contest(self.calls, self.me) if INTERFERENCE_READ else None
+        return self._contest
+
     def ok(self, call: str | None) -> bool:
         return call is not None and call in self.legal
 
@@ -1888,6 +1896,26 @@ def _fourth_seat_two(ctx: Ctx) -> bool:
     return first == 3 and level_of(ctx.calls[first][1]) == 2
 
 
+#: ...and over their two-level bid, a passed partner with four trumps
+#: competes to three of the suit (seed 9M deal 894: P P P 2♦ P P (X) P (2♥),
+#: South passed on ♠43 ♥Q63 ♦A642 ♣A986, -140, when 3♦ made 11 tricks;
+#: ten trumps, the three level). False: pass as before.
+FOURTH_SEAT_COMPETE = True
+
+
+def _fourth_seat_compete(ctx: Ctx) -> tuple | None:
+    if not FOURTH_SEAT_COMPETE or ctx.i_am_opener() or ctx.mine() or not _fourth_seat_two(ctx):
+        return None
+    x = strain_of(ctx.seq[0])
+    hb = ctx.auction.highest_bid
+    if len(ctx.seq) != 1 or x not in SUITS or not hb or hb[2] in (ctx.me, ctx.pd) or hb[0] != 2:
+        return None
+    call = ctx.cheapest(x, 3)
+    if ctx.h.len[x] >= 4 and call and level_of(call) == 3:
+        return call, f"4+ {SYM[x]}, competing."
+    return None
+
+
 def _fourth_seat_raise(ctx: Ctx, x: str) -> tuple:
     """A passed hand over partner's sound fourth-seat 2M: game, invite, or pass."""
     h = ctx.h
@@ -2237,14 +2265,121 @@ def _nt_opener_third(ctx: Ctx, base: int, seq: list[str], lo: int, hi: int) -> t
 
 # ── Slam conventions ──────────────────────────────────────────────────────────
 
-def shown_suit(seq: list[str], i: int, natural: bool = False) -> str | None:
+#: Our calls are read with the opponents' bids in view (the user, 2026-12-01:
+#: "I don't get why we ever ignore the opponents"). `Ctx.seq` is our side's
+#: bids only, so the readers of what partner showed (`shown_suit`,
+#: `_shown_lengths`, `agreed_trump`) read every auction as uncontested:
+#: 1♥ (2NT) 3♠ (X) was "1♥ 3♠", a splinter, and North counted partner for
+#: four hearts and passed 3♠ doubled holding seven (seed 9M deal 935, -1,100).
+#: With this on, (a) a bid of a suit the opponents showed first is a cuebid
+#: and shows no suit; (b) once they have bid over our opening, the
+#: conventions built for silent opponents (splinter, Jacoby 2NT and its
+#: rebids, fourth suit forcing) are off and those calls are natural; (c)
+#: their cuebid of a suit our side showed is not their suit (`_their_suits`),
+#: and a two-suiter's own cuebid is not its suit (`_cuebid_raise_reply`).
+#: Notrump systems keep their own contested handling. False: the old reading.
+INTERFERENCE_READ = True
+
+
+def _side_shows(calls: list, k: int, shown: dict) -> set:
+    """The suits call k shows, read from the whole auction before it: `shown`
+    maps each side (0 for the side of calls[0][0]'s partnership, by seat) to
+    the suits it has shown so far."""
+    who, call = calls[k]
+    s = strain_of(call)
+    side = (who, PARTNERS[who])
+    bids = [j for j, (_, c) in enumerate(calls[:k]) if parse_bid(c)]
+    if call == '2NT' and len(bids) == 1 and calls[bids[0]][0] not in side \
+            and level_of(calls[bids[0]][1]) == 1 and strain_of(calls[bids[0]][1]) in SUITS \
+            and k in (bids[0] + 1, bids[0] + 3):
+        o = strain_of(calls[bids[0]][1])
+        return set([x for x in SUITS if x != o][:2])   # the unusual 2NT
+    if s not in SUITS:
+        return set()
+    if not any(calls[j][0] not in side for j in bids):
+        # Our auction is uncontested so far: the system reads it.
+        seq = [calls[j][1] for j in bids] + [call]
+        t = shown_suit(seq, len(seq) - 1)
+        return {t} if t else set()
+    f = bids[0]
+    opener, opening = calls[f]
+    if opener not in side and len(bids) == 1 and (k == f + 1 or k == f + 3) and parse_bid(opening) and level_of(opening) == 1:
+        their = strain_of(opening)
+        if call == f"2{their}" and their in SUITS:     # Michaels
+            return {'H', 'S'} if their in MINORS else {'S' if their == 'H' else 'H'}
+    mine = shown[who in (calls[0][0], PARTNERS[calls[0][0]])]
+    theirs = shown[who not in (calls[0][0], PARTNERS[calls[0][0]])]
+    if s in theirs and s not in mine:
+        return set()                                   # a cuebid
+    return {s}
+
+
+def auction_contest(calls: list, me: str) -> tuple:
+    """(cut, cues, theirs) for my side: `cut` the index in our bids (`Ctx.seq`)
+    of the first one made after the opponents bid over our opening, or None;
+    `cues` the indices of our bids that are cuebids of their suits; `theirs`
+    a pair (drop, add) for `_their_suits`: the strains their bids named only
+    as cuebids of our suits, and the suits their two-suiters showed."""
+    side = (me, PARTNERS[me])
+    shown = {True: set(), False: set()}
+    first_side = (calls[0][0], PARTNERS[calls[0][0]]) if calls else side
+    cut, cues, n, they_bid, we_opened = None, set(), 0, False, None
+    cue_strains, natural_strains, two_suits = set(), set(), set()
+    for k, (w, c) in enumerate(calls):
+        if c == 'Pass':
+            continue
+        if we_opened is None and parse_bid(c):
+            we_opened = w in side
+        t = _side_shows(calls, k, shown)
+        if w not in side:
+            s = strain_of(c)
+            if s in SUITS and not t and s in shown[me in first_side]:
+                cue_strains.add(s)
+            elif s in t:
+                natural_strains.add(s)
+            if _is_two_suiter_call(calls, k):
+                two_suits |= t
+        shown[w in first_side] |= t
+        if w in side:
+            if strain_of(c) in SUITS and not t and strain_of(c) in shown[w not in first_side] \
+                    and they_bid:
+                cues.add(n)
+            if cut is None and they_bid and we_opened and n >= 1:
+                cut = n
+            n += 1
+        elif parse_bid(c):
+            they_bid = True
+    drop = tuple(x for x in SUITS if x in cue_strains and x not in natural_strains)
+    add = tuple(x for x in SUITS if x in two_suits)
+    return cut, frozenset(cues), (drop, add)
+
+
+def _is_two_suiter_call(calls: list, k: int) -> bool:
+    """Is call k a Michaels cuebid or an unusual 2NT straight over (or in the
+    pass-out seat after) the other side's one-level suit opening?"""
+    who, call = calls[k]
+    bids = [j for j, (_, c) in enumerate(calls[:k]) if parse_bid(c)]
+    if len(bids) != 1 or calls[bids[0]][0] in (who, PARTNERS[who]) \
+            or k not in (bids[0] + 1, bids[0] + 3):
+        return False
+    opening = calls[bids[0]][1]
+    their = strain_of(opening)
+    return level_of(opening) == 1 and their in SUITS and call in ('2NT', f"2{their}")
+
+
+def shown_suit(seq: list[str], i: int, natural: bool = False,
+               contest: tuple | None = None) -> str | None:
     """The suit call i of our side SHOWS, or None for an artificial call or
-    notrump. Support-showing conventions show partner's suit."""
+    notrump. Support-showing conventions show partner's suit. `contest`
+    (`auction_contest`) puts the opponents' bids in view."""
     call = seq[i]
     s = strain_of(call)
+    if contest and i in contest[1]:
+        return None                                          # their suit: a cuebid
+    after = bool(contest) and contest[0] is not None and i >= contest[0]
     if s is None or s == 'NT':
         if i == 1 and call == '2NT' and strain_of(seq[0]) in MAJORS \
-                and level_of(seq[0]) == 1 and not natural:
+                and level_of(seq[0]) == 1 and not natural and not after:
             return strain_of(seq[0])                         # Jacoby
         return None
     first = seq[0]
@@ -2279,22 +2414,24 @@ def shown_suit(seq: list[str], i: int, natural: bool = False) -> str | None:
         return None
     if i == 1 and level_of(first) == 1 and strain_of(first) in MAJORS:
         x = strain_of(first)
-        if _is_splinter(x, call):
+        if _is_splinter(x, call) and not after:
             return x
     if i == 2 and seq[1] == '2NT' and strain_of(first) in MAJORS and level_of(first) == 1 \
-            and not natural:
+            and not natural and not (contest and contest[0] is not None and contest[0] <= 1):
         return None                                          # Jacoby rebids
-    if i == 3 and len(seq) > 3 and len({strain_of(c) for c in seq[:4]} & set(SUITS)) == 4:
+    if i == 3 and len(seq) > 3 and len({strain_of(c) for c in seq[:4]} & set(SUITS)) == 4 \
+            and not after:
         return None                                          # fourth suit forcing
     return s
 
 
-def agreed_trump(seq: list[str], natural: bool = False) -> str | None:
+def agreed_trump(seq: list[str], natural: bool = False,
+                 contest: tuple | None = None) -> str | None:
     """The suit both partners have shown, latest first."""
     shown = {0: set(), 1: set()}
     agreed = None
     for i in range(len(seq)):
-        s = shown_suit(seq, i, natural)
+        s = shown_suit(seq, i, natural, contest)
         if s is None:
             continue
         side = i % 2
@@ -2313,7 +2450,7 @@ def answer_ask(ctx: Ctx) -> tuple | None:
     h = ctx.h
     last = seq[-1]
     prior = seq[:-1]
-    trump = agreed_trump(prior, ctx.natural)
+    trump = agreed_trump(prior, ctx.natural, ctx.contest)
     if last == '4NT' and trump and not _quantitative(prior):
         interfered = ctx.calls and ctx.calls[-1][0] not in (ctx.me, ctx.pd) \
             and ctx.calls[-1][1] != 'Pass'
@@ -2343,7 +2480,7 @@ def answer_ask(ctx: Ctx) -> tuple | None:
             return '5S', "2 or 5 keycards, with the trump queen. Artificial."
         return '5H', "2 or 5 keycards, no trump queen. Artificial."
     if len(prior) >= 2 and prior[-1] in ('5C', '5D') and _asked_rkcb(prior[:-1], ctx.natural):
-        trump = agreed_trump(prior[:-2], ctx.natural)
+        trump = agreed_trump(prior[:-2], ctx.natural, ctx.contest)
         if trump and last == _queen_ask(prior[-1], trump):
             if h.has(trump, 'Q'):
                 return '5NT', "Trump queen. Artificial."
@@ -2353,7 +2490,7 @@ def answer_ask(ctx: Ctx) -> tuple | None:
             return 'Pass', "No trump queen."
     if (len(prior) >= 2 and last == '5NT' and _asked_rkcb(prior[:-1], ctx.natural)
             and prior[-1] in ('5C', '5D', '5H', '5S')):
-        trump = agreed_trump(prior[:-2], ctx.natural)
+        trump = agreed_trump(prior[:-2], ctx.natural, ctx.contest)
         if trump:
             for s in SUITS:
                 call = f"6{s}"
@@ -2412,7 +2549,7 @@ def after_my_ask(ctx: Ctx) -> tuple | None:
     if contested and not (my_ask == '4NT' and _asked_rkcb(prior, ctx.natural)):
         return None
     if my_ask == '4NT' and _asked_rkcb(prior, ctx.natural):
-        trump = agreed_trump(prior[:-1], ctx.natural)
+        trump = agreed_trump(prior[:-1], ctx.natural, ctx.contest)
         mine = h.keycards(trump)
         sets = {'5C': (0, 3), '5D': (1, 4), '5H': (2, 5), '5S': (2, 5),
                 '5NT': (2, 4)}
@@ -2444,7 +2581,7 @@ def after_my_ask(ctx: Ctx) -> tuple | None:
             return '5NT', "All keycards present; asks for kings. Artificial."
         return f"6{trump}", TO_PLAY
     if len(prior) >= 3 and prior[-2] in ('5C', '5D') and _asked_rkcb(prior[:-2], ctx.natural):
-        trump = agreed_trump(prior[:-3], ctx.natural)
+        trump = agreed_trump(prior[:-3], ctx.natural, ctx.contest)
         if trump and prior[-1] == _queen_ask(prior[-2], trump):
             if last == '5NT':
                 return (f"7{trump}" if h.judge >= 22 else f"6{trump}"), TO_PLAY
@@ -2452,7 +2589,7 @@ def after_my_ask(ctx: Ctx) -> tuple | None:
                 return f"6{trump}", TO_PLAY
             return 'Pass', TO_PLAY
     if len(prior) >= 3 and prior[-1] == '5NT' and _asked_rkcb(prior[:-2], ctx.natural):
-        trump = agreed_trump(prior[:-3], ctx.natural)
+        trump = agreed_trump(prior[:-3], ctx.natural, ctx.contest)
         if trump and level_of(last) == 6:
             if strain_of(last) != trump and h.judge >= 20 and ctx.ok(f"7{trump}"):
                 return f"7{trump}", TO_PLAY
@@ -2564,15 +2701,17 @@ def _partner_min(seq: list[str], partner_index_parity: int, natural: bool = Fals
     return best
 
 
-def _shown_lengths(seq: list[str], parity: int, natural: bool = False) -> dict:
+def _shown_lengths(seq: list[str], parity: int, natural: bool = False,
+                   contest: tuple | None = None) -> dict:
     lengths = {s: 0 for s in SUITS}
     for i in range(len(seq)):
         if i % 2 != parity:
             continue
-        s = shown_suit(seq, i, natural)
+        s = shown_suit(seq, i, natural, contest)
         if s is None:
             continue
-        times = sum(1 for j in range(i + 1) if j % 2 == parity and shown_suit(seq, j, natural) == s)
+        times = sum(1 for j in range(i + 1)
+                    if j % 2 == parity and shown_suit(seq, j, natural, contest) == s)
         base = 5 if (i == 0 and s in MAJORS) else 4
         if i == 0 and s in MINORS:
             base = 3
@@ -3126,7 +3265,7 @@ def _cue_raise(ctx: Ctx, i: int) -> str | None:
         return None
     for j in range(i - 1, -1, -1):
         if ctx.ours[j][0] != who:
-            s = shown_suit(ctx.seq, j, ctx.natural)
+            s = shown_suit(ctx.seq, j, ctx.natural, ctx.contest)
             return s if s in SUITS and s not in _their_suits(ctx) else None
     return None
 
@@ -3150,7 +3289,7 @@ def _partner_length(ctx: Ctx, s: str) -> int:
         if who != ctx.me and _cue_raise(ctx, i) == s:
             n = max(n, 3)
             continue
-        if shown_suit(ctx.seq, i, ctx.natural) != s:
+        if shown_suit(ctx.seq, i, ctx.natural, ctx.contest) != s:
             continue
         if who == ctx.me:
             mine_first = i if mine_first is None else mine_first
@@ -3241,7 +3380,7 @@ def _total_tricks(ctx: Ctx, decision: tuple | None) -> tuple | None:
         n = ctx.h.len[s] + p
         if not p or n < 8:
             continue
-        mine = any(w == ctx.me and s in (shown_suit(ctx.seq, i, ctx.natural), _cue_raise(ctx, i))
+        mine = any(w == ctx.me and s in (shown_suit(ctx.seq, i, ctx.natural, ctx.contest), _cue_raise(ctx, i))
                    for i, (w, _) in enumerate(ctx.ours))
         weak = LOTT_SHORT and ctx.h.hcp < LOTT_RAISE[0] and ctx.h.len[s] >= 3 \
             and ctx.h.short(s)
@@ -3258,7 +3397,7 @@ def _total_tricks(ctx: Ctx, decision: tuple | None) -> tuple | None:
     if best is None:
         return None
     s = strain_of(best[1])
-    mine = any(w == ctx.me and s in (shown_suit(ctx.seq, i, ctx.natural), _cue_raise(ctx, i))
+    mine = any(w == ctx.me and s in (shown_suit(ctx.seq, i, ctx.natural, ctx.contest), _cue_raise(ctx, i))
                for i, (w, _) in enumerate(ctx.ours))
     if not mine and support_x_raise(ctx.calls, ctx.me, s):
         return best[1], support_x_raise_alert(s)
@@ -3580,7 +3719,7 @@ def _minor_not_notrump(ctx: Ctx, decision: tuple | None) -> tuple | None:
     if best is None:
         return None
     m = best[1]
-    mine = {shown_suit(ctx.seq, i, ctx.natural) for i, (w, _) in enumerate(ctx.ours) if w == ctx.me}
+    mine = {shown_suit(ctx.seq, i, ctx.natural, ctx.contest) for i, (w, _) in enumerate(ctx.ours) if w == ctx.me}
     short = [s for s in SUITS if s != m and ctx.h.len[s] <= MINOR_SHORT
              and not _partner_length(ctx, s) and s not in mine]
     if not short:
@@ -3755,20 +3894,20 @@ def _owns_artificial(ctx: Ctx) -> bool:
             and level_of(seq[1]) == 1 and strain_of(seq[1]) in SUITS and seq[2] == '1NT'
             and seq[3] == ('2D' if seq[0] == '1C' else '2C')):
         return True
-    return any(strain_of(c) in SUITS and shown_suit(ctx.seq, i, ctx.natural) != strain_of(c)
+    return any(strain_of(c) in SUITS and shown_suit(ctx.seq, i, ctx.natural, ctx.contest) != strain_of(c)
                for i, c in enumerate(ctx.seq))
 
 
 def _agreed(ctx: Ctx, s: str) -> bool:
     """Have both of us bid `s` naturally?"""
-    return all(any(w == who and strain_of(c) == s and shown_suit(ctx.seq, i, ctx.natural) == s
+    return all(any(w == who and strain_of(c) == s and shown_suit(ctx.seq, i, ctx.natural, ctx.contest) == s
                    for i, (w, c) in enumerate(ctx.ours)) for who in (ctx.me, ctx.pd))
 
 
 def _transferred(ctx: Ctx, s: str) -> bool:
     """Did I show `s` with a transfer? Then partner's bid of it completed the
     transfer and shows no length of its own."""
-    return any(w == ctx.me and shown_suit(ctx.seq, i, ctx.natural) == s and strain_of(c) != s
+    return any(w == ctx.me and shown_suit(ctx.seq, i, ctx.natural, ctx.contest) == s and strain_of(c) != s
                for i, (w, c) in enumerate(ctx.ours))
 
 
@@ -3793,9 +3932,9 @@ def continuation(ctx: Ctx) -> tuple:
         me_parity = 0 if ctx.ours and ctx.ours[0][0] == ctx.me else 1
     p_parity = 1 - me_parity
     pmin = _partner_min(seq, p_parity, ctx.natural)
-    plen = _shown_lengths(seq, p_parity, ctx.natural)
-    mylen = _shown_lengths(seq, me_parity, ctx.natural)
-    trump = agreed_trump(seq, ctx.natural)
+    plen = _shown_lengths(seq, p_parity, ctx.natural, ctx.contest)
+    mylen = _shown_lengths(seq, me_parity, ctx.natural, ctx.contest)
+    trump = agreed_trump(seq, ctx.natural, ctx.contest)
     two = _our_two_suiter(ctx) if TWO_SUITER_READ else None
     shows = TWO_SUITED_MIN
     if not two and OVERCALL_READ:
@@ -3903,11 +4042,39 @@ def continuation(ctx: Ctx) -> tuple:
         call = ctx.cheapest(s, 1)
         if call and level_of(call) <= 3 and h.len[s] >= FORCED_SUIT_MIN:
             return call, natural(s)
+    run = _misfit_run(ctx, mylen)
+    if run:
+        return run
     return 'Pass', "No game."
 
 
 #: The fewest cards a forced natural bid of my longest unbid suit needs.
 FORCED_SUIT_MIN = 4
+#: Partner's natural suit is doubled for penalty, I am short in it and hold
+#: MISFIT_RUN or more cards of a suit I bid myself: run back to my suit
+#: rather than leave partner there (seed 9M deal 935: 1♥ (2NT) 3♠ (X),
+#: North passed on ♠K3 ♥AQJT942, -1,100, when 3♥ made). Never past the
+#: four level. None is off.
+MISFIT_RUN: int | None = 7
+
+
+def _misfit_run(ctx: Ctx, mylen: dict) -> tuple | None:
+    if not MISFIT_RUN:
+        return None
+    hb = ctx.auction.highest_bid
+    if not hb or hb[2] != ctx.pd or ctx.auction.doubled != 'X' or hb[1] not in SUITS:
+        return None
+    if ctx.h.len[hb[1]] > 2:
+        return None
+    k = max(i for i, (w, _) in enumerate(ctx.ours) if w == ctx.pd)
+    if shown_suit(ctx.seq, k, ctx.natural, ctx.contest) != hb[1]:
+        return None                     # partner's bid was artificial
+    for s in sorted(SUITS, key=lambda x: -ctx.h.len[x]):
+        if s != hb[1] and mylen[s] and ctx.h.len[s] >= MISFIT_RUN:
+            call = ctx.cheapest(s, 2)
+            if call and level_of(call) <= 4:
+                return call, f"{MISFIT_RUN}+ {SYM[s]}, misfit: running from the double."
+    return None
 
 
 def _forcing(ctx: Ctx, call: str) -> bool:
@@ -3917,7 +4084,7 @@ def _forcing(ctx: Ctx, call: str) -> bool:
     suit read as forcing."""
     seq = ctx.seq
     i = max(k for k, (w, _) in enumerate(ctx.ours) if w == ctx.pd)
-    if shown_suit(seq, i, ctx.natural) is None and strain_of(call) in SUITS:
+    if shown_suit(seq, i, ctx.natural, ctx.contest) is None and strain_of(call) in SUITS:
         return True
     return False
 
@@ -4041,6 +4208,10 @@ def _their_suits(ctx: Ctx) -> list[str]:
             s = shown_suit(seq, len(seq) - 1)
         if s in SUITS and s not in out:
             out.append(s)
+    if INTERFERENCE_READ:
+        # Their cuebid of our suit is not their suit; their two-suiter's are.
+        drop, add = ctx.contest[2]
+        out = [s for s in out if s not in drop] + [s for s in add if s not in out]
     return out
 
 
@@ -4061,6 +4232,9 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
         return _nt_interference(ctx)
     if ctx.i_am_opener() and level_of(first) >= 2 and not ctx.partners():
         return 'Pass', "Pre-empted already."
+    fourth = _fourth_seat_compete(ctx)
+    if fourth:
+        return fourth
     reopen = _reopening(ctx) or _answer_reopening(ctx) or _answer_extras_double(ctx)
     if reopen:
         return reopen
@@ -4851,6 +5025,10 @@ def _cuebid_raise_reply(ctx: Ctx) -> tuple | None:
     theirs = _their_suits(ctx)
     # I bid my suit, partner cuebid theirs, my turn.
     x = strain_of(mine[0])
+    if INTERFERENCE_READ:
+        k = next(i for i, (w, _) in enumerate(ctx.ours) if w == ctx.me)
+        if shown_suit(ctx.seq, k, ctx.natural, ctx.contest) != x:
+            x = None                    # my first bid was artificial (Michaels)
     p = partners[-1]
     own_rebid = CUE_REPLY_OWN_REBID and len(partners) >= 2 and strain_of(partners[0]) == strain_of(p)
     if (x in SUITS and len(mine) == 1 and strain_of(p) in theirs and strain_of(p) != x
@@ -6674,7 +6852,8 @@ def they_opened(ctx: Ctx) -> tuple | None:
     cue = _answer_cuebid(ctx)
     if cue:
         return cue
-    if partners and not mine:
+    if partners and not mine and not (ADVANCE_FIRST_ONLY and partners[0] != 'X'
+                                      and _passed_since_partner(ctx)):
         return _advance(ctx)
     if mine and not partners and _defend_was_weak(ctx, mine[0]):
         return 'Pass', "Already described: weak."
@@ -7401,6 +7580,21 @@ def _passed_advancer(ctx: Ctx) -> tuple | None:
             and not any(parse_bid(c) for _, c in ctx.calls[k + 1:]):
         return None                     # partner's double still stands
     return 'Pass', "Passed freely before; partner has passed since."
+
+
+#: `_advance` is advancer's first call only (seed 9M deal 16: 1♠ (2♠
+#: Michaels) 3♥ P 4♠ P P, and South, who had passed "No fit to compete",
+#: was sent back to it and bid 5♥ vulnerable on ♥98, 3 HCP, because its
+#: free-bid check reads only the last call, East's pass). Once I have
+#: passed over partner's action, the later rounds read the whole auction
+#: (`continuation`). False: the old re-entry.
+ADVANCE_FIRST_ONLY = True
+
+
+def _passed_since_partner(ctx: Ctx) -> bool:
+    """Have I called (passed) since partner's first bid or double?"""
+    k = next((i for i, (w, c) in enumerate(ctx.calls) if w == ctx.pd and c != 'Pass'), None)
+    return k is not None and any(w == ctx.me for w, _ in ctx.calls[k + 1:])
 
 
 def _advance(ctx: Ctx) -> tuple | None:
