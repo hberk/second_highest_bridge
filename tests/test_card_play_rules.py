@@ -5,7 +5,8 @@ DEAD_CARD_LAST, LIVE_LEAD, NT_SET_UP_SUIT, DEFENDER_SUIT_PLAN, DEAD_WINNER_FIRST
 PARTNER_HONOUR_LEAD, COVER_SUIT_PLAN, COVER_PLAN_LOW, LAST_SUIT_PLAN, SECOND_HAND_COVER,
 SECOND_HAND_COVER_DUMMY_LED, PARTNER_WINS_NO_RUFF, LOCATED_SUIT_PLAN, THIRD_SEES_LAST,
 THIRD_HAND_PLAN, SURE_LEAD_UNRUFFED, ENTRY_TO_DRAW, RUFF_KEEPS_DRAW, DECLARER_THIRD_PLAN,
-DISCARD_SUIT_PLAN, COUNT_LEAD, COUNT_DISCARD, FOURTH_HAND_PLAN, NO_FUTILE_DRAW, RUFF_NOT_DRAW).
+DISCARD_SUIT_PLAN, COUNT_LEAD, COUNT_DISCARD, FOURTH_HAND_PLAN, NO_FUTILE_DRAW, RUFF_NOT_DRAW,
+FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST).
 Every test sets the switches it needs and puts them back, so
 the result doesn't depend on which rules are adopted.
 """
@@ -30,7 +31,7 @@ RULES = ('SURE_LEAD_DECLARER', 'RUFF_LEAD', 'FORCE_DUMMY', 'DEAD_CARD_LAST',
          'LOCATED_SUIT_PLAN', 'THIRD_SEES_LAST', 'THIRD_HAND_PLAN', 'SURE_LEAD_UNRUFFED',
          'ENTRY_TO_DRAW', 'RUFF_KEEPS_DRAW', 'DECLARER_THIRD_PLAN',
          'DISCARD_SUIT_PLAN', 'COUNT_LEAD', 'COUNT_DISCARD', 'FOURTH_HAND_PLAN',
-         'NO_FUTILE_DRAW', 'RUFF_NOT_DRAW')
+         'NO_FUTILE_DRAW', 'RUFF_NOT_DRAW', 'FALSE_PROMISE_DROPPED', 'DRAW_WIN_FIRST')
 
 
 @contextmanager
@@ -968,6 +969,78 @@ def test_shipped_rules_together_on_the_users_deals():
     assert _east_215().suit != 'H'            # no futile trump draw
     assert _east_102() == C('KS')             # dummy ruffs with its lone trump
     assert _south_13() == C('8S')             # keeps the 6S
+
+
+# The 6♣ doubled board (Dec 1): East declarer with J876532 of clubs to dummy's
+# AKQ, North T4, South the lone 9. The user, South, doubled 6♣; the robots read
+# a double as "Penalty: 4+ ♣", which three clubs out can't meet. After the
+# spade ruff at trick 1 East led the Q♦ and North and South made three ruffs.
+def _hand(text: str) -> list:
+    out = []
+    for suit, cards in zip('SHDC', text.split()):
+        out += [Card(suit, '10' if r == 'T' else r) for r in cards if r != '-']
+    return out
+
+
+def _east_6c():
+    hands = {'North': _hand('AQJT8632 T7 3 T4'), 'West': _hand('K5 8543 T652 AKQ'),
+             'East': _hand('- AQ AQ87 J876532'), 'South': _hand('974 KJ962 KJ94 9')}
+    calls = [('East', '1C'), ('South', '1H'), ('West', '2C'), ('North', '4S'),
+             ('East', '5C'), ('South', 'Pass'), ('West', 'Pass'), ('North', '5S'),
+             ('East', '6C'), ('South', 'X'), ('West', 'Pass'), ('North', 'Pass'),
+             ('East', 'Pass')]
+    alerts = {0: '3+ ♣, 11-21 HCP.', 1: '5+ ♥, 8-17 HCP. Overcall.', 3: '8+ ♠. To play.',
+              7: '6+ ♠, rebidding the suit.', 9: 'Penalty: 4+ ♣.'}
+    shown = ai.shown_lengths(calls, alerts)
+    first = [('South', C('9S')), ('West', C('5S')), ('North', C('8S')), ('East', C('2C'))]
+    for seat, card in first:
+        hands[seat].remove(card)
+    contract = {'declarer': 'East', 'dummy': 'West'}
+    view = ai.visible_hands('East', contract, hands)
+    played = [c for _, c in first]
+    return hands, played, [first], view, shown
+
+
+def test_6c_board_no_layout_fits_souths_promise():
+    hands, played, history, view, shown = _east_6c()
+    with rules():
+        count = ai.TableCount('East', hands['East'], [], 'C', played, view, history, shown)
+        assert count.splits('C', count.outstanding('C')) == []
+        assert ai._draw_trump('East', hands['East'], 'C', played, view, history, shown) is None
+
+
+def test_6c_board_false_promise_dropped_draws_trumps():
+    hands, played, history, view, shown = _east_6c()
+    with rules(FALSE_PROMISE_DROPPED=True):
+        count = ai.TableCount('East', hands['East'], [], 'C', played, view, history, shown)
+        assert count.floor('South', 'C') == 0          # the 4+ ♣ is gone
+        assert count.floor('North', 'S') == 7          # true promises stay
+        assert ai.ai_play('East', hands['East'], [], 'C', played, view, history, shown).suit == 'C'
+
+
+def test_6c_board_draw_win_first_leads_the_jack():
+    hands, played, history, view, shown = _east_6c()
+    with rules(FALSE_PROMISE_DROPPED=True):
+        assert ai.ai_play('East', hands['East'], [], 'C', played, view, history, shown) == C('5C')
+    with rules(FALSE_PROMISE_DROPPED=True, DRAW_WIN_FIRST=True):
+        # J 9 Q 4: the J is second-highest, and the 9 is drawn
+        assert ai.ai_play('East', hands['East'], [], 'C', played, view, history, shown) == C('JC')
+
+
+def test_false_promise_dropped_when_the_seat_shows_out():
+    hands, played, history, view, _ = _east_6c()
+    shown = {p: {} for p in ('North', 'East', 'South', 'West')}
+    shown['North'] = {'D': 3}                          # North showed out at trick 2
+    trick2 = [('East', C('QD')), ('South', C('JD')), ('West', C('2D')), ('North', C('3S'))]
+    hands['North'].remove(C('3S')); hands['South'].remove(C('JD'))
+    hands['East'].remove(C('QD')); hands['West'].remove(C('2D'))
+    history = history + [trick2]
+    played = played + [c for _, c in trick2]
+    view = ai.visible_hands('East', {'declarer': 'East', 'dummy': 'West'}, hands)
+    with rules(FALSE_PROMISE_DROPPED=True):
+        count = ai.TableCount('East', hands['East'], [], 'C', played, view, history, shown)
+        assert count.floor('North', 'D') == 0
+        assert count.splits('D', count.outstanding('D'))
 
 
 if __name__ == '__main__':

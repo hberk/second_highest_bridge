@@ -2329,6 +2329,18 @@ _FULL_DECK = [Card(s, r) for s in SUITS for r in RANKS]
 # is the one place a seat's knowledge is derived: a rule asks it, and a test
 # (`tests/test_table_count.py`) keeps the derivations here.
 
+# A person's call is read as the robots would mean it (`meanings.gib_alert`),
+# and the person may mean something else. On a user's board (6♣ doubled by
+# East) South doubled holding one club, the robots read "Penalty: 4+ ♣", and
+# with three clubs out no layout was left: `_draw_plan` found no split and
+# gave up, so East never drew a trump and North and South made three ruffs.
+# A promise the cards prove false is dropped from the count.
+
+#: The table count drops a bidding promise the cards have proved false
+#: (measurement switch).
+FALSE_PROMISE_DROPPED = True
+
+
 class TableCount:
     """One seat's knowledge of the table: built once per card by `ai_play`.
 
@@ -2364,6 +2376,41 @@ class TableCount:
         #: Cards gone from play: the finished tricks and this one.
         self.gone = set(played) | {c for _, c in trick}
         self._out: dict | None = None
+        if shown and FALSE_PROMISE_DROPPED:
+            self.shown = self._credible(shown)
+
+    def _credible(self, shown: dict) -> dict:
+        """`shown` without the promises the cards have proved false.
+
+        A robot's alert is true of its hand, but a person's call is read as
+        the robots would mean it, and the person may mean something else. A
+        promise no layout can meet would leave `splits` with no layout and
+        `floor` above the cards left, so each rule that asks would give up or
+        reason from an impossible hand. So a seat's length in a suit is
+        dropped once it has shown out of the suit or the unseen cards can't
+        make it up, and the hidden hands' promises in a suit all go when
+        together they need more cards than are unseen."""
+        hidden = [p for p in PLAYERS if p != self.player and p not in self.visible]
+        drop = set()
+        for suit in SUITS:
+            left = len(self.unseen_in(suit))
+            need = {}
+            for seat in hidden:
+                n = (shown.get(seat) or {}).get(suit, 0) - self.played_in(seat, suit)
+                if n <= 0:
+                    continue
+                if suit in self.out[seat] or n > left:
+                    drop.add((seat, suit))
+                else:
+                    need[seat] = n
+            if sum(need.values()) > left:
+                drop |= {(seat, suit) for seat in need}
+        if not drop:
+            return shown
+        cleaned = dict(shown)
+        for seat, suit in drop:
+            cleaned[seat] = {s: n for s, n in cleaned[seat].items() if s != suit}
+        return cleaned
 
     @property
     def out(self) -> dict[str, set[str]]:
@@ -3962,6 +4009,41 @@ NO_FUTILE_DRAW = True
 #: `_draw_plan`'s answer when drawing would gain nothing.
 _FUTILE_DRAW = object()
 
+# Two trumps can lose the same number of trump tricks and still not be worth
+# the same: one loses the trick now, the other wins it and loses later, if at
+# all. On a user's board (6♣ doubled by East, trick 2) East held J876532 to
+# dummy's AKQ, North T4 and South the lone 9. The J under dummy's honour wins
+# the round and draws the 9 (of J 9 Q 4 the J is second-highest); the 5 loses
+# to the 9 and hands the defence the lead, to cash or set up its ruffs. Both
+# lose one trump trick to North's T, so the count tied and the lower card, the
+# 5, was led (a trick worse double dummy). So among equal draws, the card that
+# keeps the first round is led.
+
+#: Among trumps that lose as many trump tricks, `_draw_plan` leads the one
+#: least likely to lose the first round (measurement switch).
+DRAW_WIN_FIRST = True
+#: How many more trump losers, on average over the layouts, a card that keeps
+#: the first round may cost and still be led.
+DRAW_WIN_MARGIN = 0.25
+
+
+def _first_round_lost(led: int, partner: tuple, left: tuple, right: tuple) -> int:
+    """1 if the defence wins the round `led` starts, both sides playing for the
+    trick alone, else 0. Seats play leader, left, partner, right."""
+    worst = 0
+    for b in _options(left, (led,) + partner + right):
+        ours = 1
+        for c in _options(partner, (led,) + left + right):
+            theirs = 0
+            for d in _options(right, (led,) + partner + left):
+                played = [(0, led), (1, b), (2, c), (3, d)]
+                trumps = sorted((v, who) for who, v in played if v is not None)
+                winner = trumps[0][1] if len(trumps) == 1 else trumps[-2][1]
+                theirs = max(theirs, 1 if winner in (1, 3) else 0)
+            ours = min(ours, theirs)
+        worst = max(worst, ours)
+    return worst
+
 # The same blind spot when `_draw_trump` declines for its own reasons: on a
 # user's board (deal 102, hearts by East, trick 5) East held K83 of spades to
 # dummy's 2, dummy ruffed the second spade, and East held the K♠ with dummy
@@ -4128,6 +4210,7 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
         total = 0
         worst = 0
         weights = 0
+        first = 0
         for left_trumps, right_trumps, weight in layouts:
             # This card is led; the rest of the trick is played by the search.
             losers = _after_lead(card.value(), tuple(v for v in mine if v != card.value()),
@@ -4135,11 +4218,18 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
             total += losers * weight
             weights += weight
             worst = max(worst, losers)
-        scored.append((total / weights, worst, card.value(), card))
-    best = min(scored, key=lambda t: t[:3])
+            if DRAW_WIN_FIRST:
+                first += _first_round_lost(card.value(), tuple(theirs_partner),
+                                           left_trumps, right_trumps) * weight
+        scored.append((total / weights, worst, first / weights, card.value(), card))
+    best = min(scored, key=lambda t: t[:4])
+    if DRAW_WIN_FIRST:
+        # Within the margin of the fewest losers, keep the first round.
+        near = [t for t in scored if t[0] <= best[0] + DRAW_WIN_MARGIN]
+        best = min(near, key=lambda t: (t[2],) + t[:2] + (t[3],))
     if NO_FUTILE_DRAW and len(outstanding) >= 2 and best[0] >= len(outstanding):
         return _FUTILE_DRAW
-    return best[3]
+    return best[4]
 
 
 # ── Crossing to the trump hand to draw trumps ──────────────────────────────
