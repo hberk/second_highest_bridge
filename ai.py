@@ -2175,56 +2175,6 @@ def _not_partners_artificial(player: str, auction: AuctionState, legal: list[str
     return None
 
 
-#: `_rebid` is the partscore rule: it places the contract by the
-#: partnership count. Over their bid at the five level it is a sacrifice or
-#: a push, which the count was never meant to judge (the user, 2026-12-01:
-#: "rebid shouldn't apply to 5 level, that's a low level thing not meant
-#: for competition"). REBID_FIVE_COMPETE False: a `_rebid` bid of five or
-#: more over their bid becomes a pass. True is the old behaviour.
-REBID_FIVE_COMPETE = True
-REBID_FIVE_ALERT = "No five-level push over their bid."
-#: ...or price it as doubled (the user: "in congested game auctions we're
-#: likely to be doubled"): the bid stands when the count without shortness
-#: makes it, or when going down doubled costs less than their contract
-#: making. Off when False.
-SAVE_PRICED_DOUBLED = False
-SAVE_ALERT = "Not a sacrifice worth its cost, doubled."
-
-
-def _rebid_in_competition(player: str, partner: str, auction: AuctionState,
-                          ev: dict, decision: tuple) -> tuple:
-    bid = parse_bid(decision[0])
-    hb = auction.highest_bid
-    if not bid or not hb or PARTNERSHIP[hb[2]] == PARTNERSHIP[player] or bid[0] < 5:
-        return decision
-    if not REBID_FIVE_COMPETE:
-        return 'Pass', REBID_FIVE_ALERT
-    if SAVE_PRICED_DOUBLED and bid[1] in SUITS:
-        tricks = int(ev['suit_pts'][bid[1]] + _partner_promise(player, partner, auction, bid[1]))
-        if tricks < bid[0] + 6 and _doubled_cost(player, auction, bid, tricks) >= _their_value(player, auction, hb):
-            return 'Pass', SAVE_ALERT
-    return decision
-
-
-def _doubled_cost(player: str, auction: AuctionState, bid: tuple, tricks: int) -> int:
-    import challenge
-    side = PARTNERSHIP[player]
-    c = dict(level=bid[0], strain=bid[1], side=side, doubled='X',
-             vulnerability=auction.vulnerability, declarer=player,
-             tricks_needed=bid[0] + 6, trump=bid[1])
-    return -challenge.score_for(side, c, max(0, min(13, tricks)))
-
-
-def _their_value(player: str, auction: AuctionState, hb: tuple) -> int:
-    """Their contract, assumed to make exactly."""
-    import challenge
-    them = 'E/W' if PARTNERSHIP[player] == 'N/S' else 'N/S'
-    c = dict(level=hb[0], strain=hb[1], side=them, doubled=auction.doubled,
-             vulnerability=auction.vulnerability, declarer=hb[2],
-             tricks_needed=hb[0] + 6, trump=None if hb[1] == 'NT' else hb[1])
-    return challenge.score_for(them, c, hb[0] + 6)
-
-
 def _previous_system(player: str, hand: list[Card], auction: AuctionState,
                      legal: list[str]) -> tuple:
     ev = eval_hand_sh(hand)
@@ -2248,8 +2198,7 @@ def _previous_system(player: str, hand: list[Card], auction: AuctionState,
         return _advance_double(player, partner, auction, ev, groups, legal)
 
     if partner_bids and my_bids:
-        decision = _rebid(player, partner, auction, ev, groups, best_suit, best_len, legal)
-        return _rebid_in_competition(player, partner, auction, ev, decision)
+        return _rebid(player, partner, auction, ev, groups, best_suit, best_len, legal)
     if partner_bids:
         return _response(player, partner, auction, ev, groups, best_suit, best_len, legal)
     if my_bids:
