@@ -42,7 +42,7 @@ test('a weak jump overcall is raised on judgement points', () => {
     .toEqual(['3H', '3+ ♥, pre-emptive raise.']);
 });
 
-test('no six over their five: a penalty double instead', () => {
+test('no six over their five: a pass (SIX_OVER_FIVE_X off)', () => {
   expect(bid('East', 'None', 'AH QH AD QD 8D 7D JC 8C 7C 6C 5C 3C 2C',
-    ['1C', '1H', '2C', '4S', '5C', 'Pass', 'Pass', '5S'])).toEqual(['X', 'Penalty: no six over their five-level bid.']);
+    ['1C', '1H', '2C', '4S', '5C', 'Pass', 'Pass', '5S'])).toEqual(['Pass', 'No six over their five-level bid.']);
 });

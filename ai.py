@@ -1842,8 +1842,10 @@ SIX_OVER_FIVE_ALERT = "No six over their five-level bid."
 #: natural or two-suited 4NT doesn't (PR #79 review). False: any 4NT or 5NT.
 SIX_OVER_FIVE_ASK = True
 #: The six we don't bid becomes a penalty double of their undoubled five,
-#: not a pass that lets their save play undoubled (PR #79 review).
-SIX_OVER_FIVE_X = True
+#: not a pass that lets their save play undoubled (PR #79 review). Off, the
+#: user's pick 2026-12-02: 3 x 2,000 fresh deals -0.10, +0.07, -0.01 a board,
+#: and on the user's board it doubled 5♠, which makes.
+SIX_OVER_FIVE_X = False
 SIX_OVER_FIVE_X_ALERT = "Penalty: no six over their five-level bid."
 
 

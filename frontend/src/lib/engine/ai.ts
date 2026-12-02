@@ -1364,7 +1364,7 @@ export const SIX_OVER_FIVE_ALERT = 'No six over their five-level bid.';
 /** Only a keycard ask makes the six a slam (see ai.py). false: any 4NT or 5NT. */
 export const SIX_OVER_FIVE_ASK = true;
 /** The six we don't bid becomes a penalty double of their undoubled five (see ai.py). */
-export const SIX_OVER_FIVE_X = true;
+export const SIX_OVER_FIVE_X: boolean = false;
 export const SIX_OVER_FIVE_X_ALERT = 'Penalty: no six over their five-level bid.';
 
 /** What this function said on each auction object, by call index. Left out,

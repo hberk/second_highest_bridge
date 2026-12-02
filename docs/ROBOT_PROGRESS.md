@@ -492,6 +492,9 @@ from the variant's side; t as above.
 | 12-01 | ...run from partner's doubled suit to my own seven-card suit when short in partner's, never past the four level (`MISFIT_RUN` 7; deal 935), and a passed partner with four trumps competes to three over their two-level bid (`FOURTH_SEAT_COMPETE`; seed 9M deal 894), 5,000 fresh deals each | -0.04, 0.00, 0.00; 0.00, 0.00, +0.01 | | 1, 0, 0; 0, 0, 1 | on (your pick 12-01) |
 | 12-01 | ...double their five-level save over our constructive major game instead of bidding on (`ai.SAVE_DOUBLE`; deal 16), 5,000 fresh deals each | -0.09, +0.01, +0.03 | -1.19 | 17, 5, 4 | off: measured worse, and `ADVANCE_FIRST_ONLY` already fixes deal 16 |
 | 12-01 | **v0.1.11-alpha**: `INTERFERENCE_READ`, `ADVANCE_FIRST_ONLY`, `MISFIT_RUN` and `FOURTH_SEAT_COMPETE` on together, against all off, 1,000 fresh deals each | **+0.25, +0.71, +0.56** | 1.05, 1.75, 1.22 | | on |
+| 12-02 | PR #79 review fixes, each against the PR without it, seeds 7M, 8M, 9M, 2,000 fresh deals each (`/mnt/project-files/pr79-fixes/`): a cuebid raise counts the support its alert promises, 3+ (`_cue_support` for responder's raise of our opening), not 4 (`CUE_RAISE_SUPPORT`); a six over their five is the slam only after our keycard 4NT, not any 4NT or 5NT (`SIX_OVER_FIVE_ASK`) | 0.00, 0.00, 0.00 | | 0, 0, 0 | on: correct reading, no auction changed |
+| 12-02 | ...the pre-emptive raise of partner's weak jump overcall on 6+ judgement points, not HCP (`WJO_RAISE_JP`) | +0.01, +0.07, +0.01 | +0.38, +1.95, +0.49 | 2, 7 (none worse), 5 | on |
+| 12-02 | ...the six `SIX_OVER_FIVE` stops becomes a penalty double of their five, not a pass (`SIX_OVER_FIVE_X`) | -0.10, +0.07, -0.01 | -1.77, +1.92, -0.28 | 12, 9, 7 | off (your pick 12-02): no gain, and on your 6♣ board it doubled 5♠, which makes |
 
 ### The previous system (`ai_bid`)
 
