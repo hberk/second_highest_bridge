@@ -53,7 +53,7 @@ jobs:
           node server/cf/boards.mjs "$DAYS" --out boards.jsonl > STATS.md
           cat STATS.md >> "$GITHUB_STEP_SUMMARY"
           echo "made=1" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: github.event_name != 'schedule'
         with:
           name: boards
