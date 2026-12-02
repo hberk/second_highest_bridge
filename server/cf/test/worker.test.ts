@@ -292,6 +292,9 @@ describe('the Cloudflare table server', () => {
     const s = await serve();
     expect((await createTable(s.url, { origin: 'https://evil.example' })).status).toBe(403);
     expect((await createTable(s.url, {})).status).toBe(403);
+    expect((await createTable(s.url, { origin: 'null', 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    // Firefox: Origin "null" on the site's own POST (no-referrer policy), same-origin.
+    expect((await createTable(s.url, { origin: 'null', 'sec-fetch-site': 'same-origin' })).status).toBe(201);
     const { body } = await createTable(s.url);
     await expect(Client.open(s.port, body.id!, 'https://evil.example')).rejects.toThrow('HTTP 403');
     await expect(Client.open(s.port, 'B'.repeat(22))).rejects.toThrow('HTTP 404');
@@ -304,6 +307,31 @@ describe('the Cloudflare table server', () => {
     const got = [];
     for (let i = 0; i < 4; i++) got.push((await createTable(s.url)).status);
     expect(got).toEqual([201, 201, 201, 429]);
+  });
+
+  it('opens at most TABLES_PER_DAY tables a day, from everyone, kept across a restart', async () => {
+    const dir = tempDir();
+    let s = await serve({ TABLES_PER_DAY: '2' }, dir);
+    expect((await createTable(s.url)).status).toBe(201);
+    expect((await createTable(s.url)).status).toBe(201);
+    await s.w.stop();
+    workers.splice(workers.indexOf(s.w), 1);
+    s = await serve({ TABLES_PER_DAY: '2' }, dir);
+    const third = await createTable(s.url);
+    expect(third.status).toBe(429);
+    expect(third.body.error).toMatch(/today/);
+  });
+
+  it('limits one address to 60 requests a minute on its own paths, not the site', async () => {
+    const s = await serve();
+    const got: number[] = [];
+    for (let i = 0; i < 61; i++) got.push((await fetch(`${s.url}/healthz`)).status);
+    expect(got.slice(0, 60).every((n) => n === 200)).toBe(true);
+    const over = await fetch(`${s.url}/healthz`);
+    expect(over.status).toBe(429);
+    // This server's JSON, which the app doesn't read as the day's allowance spent.
+    expect(over.headers.get('content-type')).toContain('application/json');
+    expect((await fetch(`${s.url}/`)).status).toBe(200);
   });
 
   it('serves the site with its security headers, and /healthz', async () => {

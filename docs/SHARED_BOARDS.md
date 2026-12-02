@@ -12,7 +12,8 @@ boards alike.
 Once a board is over, never during play: a solo or challenge board when its
 last trick is done or it passes out, a training board when its recap appears.
 `App.svelte` hands it to `share.ts`, which sends it with `navigator.sendBeacon`
-to `POST /boards` on the site's own origin, together with any board an
+to `POST /boards` on the site's own origin (Firefox sends `Origin: null` there, because of the
+site's `Referrer-Policy: no-referrer`, so the Worker also takes `Sec-Fetch-Site: same-origin`), together with any board an
 earlier send couldn't deliver (kept in `localStorage` under `shb-share-queue`,
 at most 40). Only the live site sends (`npm run site` sets `VITE_SHARE=1`;
 local dev and the tests never do), and only while Settings > **Share finished
@@ -36,9 +37,21 @@ LIN's player names are the seat names.
 `server/cf/src/boards.ts` rebuilds each row from the board itself, so a forged
 request can't add anything either: the LIN is replayed under this game's rules
 (`fromLin`, which refuses an illegal call or card) and written again without
-alerts, training calls are replayed, every number is range-checked, the day
-comes from the server's clock, and the address is used only for the rate limit
-(60 requests an hour) and never stored. A refused board is skipped, never the
+alerts, training calls are replayed, every number is range-checked, and the day
+comes from the server's clock. Scores are the server's own
+(`server/cf/src/grading.ts`, since 2026-12-02): a challenge board's cards must
+be the deal its `deal_id` names, and a training board's deal must exist; your
+score, losses and par are worked out from the board as the app works them out,
+never taken from the request; and the robot's score, which only a replay of the
+robots would give (0.5-2 s of CPU, far past a Worker's 10 ms), must be a result
+that can happen on that deal (some contract's double dummy score, and for a
+challenge board a grade that adds up: bidding loss = par - double dummy score,
+play loss = double dummy score - actual). A robot score that can't happen
+refuses the board (`robot`). The checks take about 0.3 ms a board. The address
+is used only for the rate limits and never stored: 120 boards an hour an
+address (`BOARDS_PER_HOUR`), 20,000 a day from everyone (`BOARDS_PER_DAY`,
+well under D1's 100,000 rows written a day), and 60 requests a minute an
+address to any of the Worker's paths (`PER_ADDRESS`). A refused board is skipped, never the
 batch. Rows go into the D1 database **`bridge_boards`**, table **`boards`**,
 which `boards.ts` creates on first use:
 

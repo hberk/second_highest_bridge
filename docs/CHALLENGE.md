@@ -930,3 +930,32 @@ Two user boards where declarer led trumps that did no good.
   discard rules: `COUNT_DISCARD` picks the suit, then `DISCARD_SUIT_PLAN` picks
   the card in it. `test_shipped_rules_together_on_the_users_deals` holds deals
   13, 102, 206 and 215 with every rule as shipped.
+
+## A promise the cards prove false, and keeping the first round (6♣ doubled, 2026-12-01)
+
+- The user's board: 6♣ doubled by East, North ♠AQJT8632 ♥T7 ♦3 ♣T4, dummy West
+  ♠K5 ♥8543 ♦T652 ♣AKQ, East ♠— ♥AQ ♦AQ87 ♣J876532, South (the user)
+  ♠974 ♥KJ962 ♦KJ94 ♣9. East ruffed the spade lead and never led a trump;
+  North ruffed two diamonds and South one: down 5.
+- Why: the robots read a person's call as the robots would mean it
+  (`meanings.gib_alert`), and South's double of 6♣ reads "Penalty: 4+ ♣".
+  Three clubs were out, so no layout could meet it: `TableCount.splits`
+  returned none, `_draw_plan` gave up ("no layouts, no draw") and the fallback
+  led diamonds. Every rule that reads the count (`floor`, `fits_auction`,
+  `splits`) was reasoning from an impossible hand.
+- `ai.FALSE_PROMISE_DROPPED` (`TableCount._credible`): a hidden seat's length
+  promise in a suit is dropped once it has shown out of the suit or the unseen
+  cards can't make it up, and all the hidden hands' promises in a suit go when
+  together they need more cards than are unseen. A robot's alert is true of
+  its hand (machine-checked), so this never fires at a robot table: 0 of 200
+  robot boards changed. It matters only when a person is at the table.
+- With the promise dropped East led the 5♣, not the J♣. Both lose one trump
+  trick to North's T4 (`_trump_losers` counts the same), and the J's average
+  is even 0.11 worse over the 3-0 splits, so the lower card won the tie. But
+  the 5 loses the round to South's 9 and gives the defence the lead (7 tricks
+  for East double dummy, the same as the Q♦); the J under dummy's Q wins it
+  (of J 9 Q 4 the J is second-highest) and draws the 9 (8 tricks).
+- `ai.DRAW_WIN_FIRST` (`_first_round_lost`): among trump leads within
+  `DRAW_WIN_MARGIN` (0.25) average trump losers of the best, `_draw_plan`
+  leads the one least likely, over the layouts, to lose the first round.
+  `tests/test_card_play_rules.py` holds the board.

@@ -109,7 +109,7 @@ remains the reference.
   `felt.css` keeps content clear of the notch and home bar with the
   safe-area insets.
 - **Bidding training (2026-10-27, the user's idea and design).** A tab of
-  its own (`TrainerView`, state in `trainer.svelte.ts`, apart from `Game`):
+  its own (`TrainerView`, state in `trainer.svelte.ts`, apart from `Game`; its deals and scoring in plain `trainingDeals.ts`, which the Worker shares to check shared boards):
   you bid South with a robot North, robots bid East and West, and the board
   ends with the auction. While you bid, your hand shows its judgement points
   (`Fan`'s `jp` tags, and the total with HCP and shape). When the auction

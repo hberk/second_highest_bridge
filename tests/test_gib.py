@@ -1707,6 +1707,25 @@ def test_cuebid_raise_of_a_minor_needs_length():
     assert call == '2H' and why.startswith('Cuebid: 5+'), (call, why)
 
 
+def test_cuebidder_bids_five_of_partners_minor_with_a_singleton():
+    """The user's board, 2026-12-01: 1♦ (2♣) P (2♦) P (3♣) P, East ♠Q ♥QT
+    ♦KQJ874 ♣AKT6 (19 JP) passed: its 3NT met the no-3NT-with-a-singleton
+    guard, which passed partner's 3♣. 5♣ makes 12 tricks. CUE_MINOR_GAME
+    bids five; without a singleton the 3NT stays."""
+    east = 'QS QH 10H KD QD JD 8D 7D 4D AC KC 10C 6C'
+    calls = ('1D', '2C', 'Pass', '2D', 'Pass', '3C', 'Pass')
+    call, why = bid(east, *calls, dealer='South')
+    assert call == '5C', (call, why)
+    old, gib.CUE_MINOR_GAME = gib.CUE_MINOR_GAME, None
+    try:
+        call, _ = bid(east, *calls, dealer='South')
+        assert call == 'Pass', call
+    finally:
+        gib.CUE_MINOR_GAME = old
+    call, _ = bid('QS 9S QH 10H KD QD JD 8D 7D AC KC 10C 6C', *calls, dealer='South')
+    assert call == '3NT', call
+
+
 def test_preemptive_jump_raise_of_a_minor_needs_five():
     """The user's rule, 2026-11-17 (P 1♣ (1♥) 3♣ on ♠A5 ♥94 ♦JT942 ♣A642):
     a 1♣ opener may hold three, so the pre-emptive jump raise of a minor over
@@ -1986,6 +2005,19 @@ def test_jam_over_partners_weak_jump_overcall_when_not_vulnerable():
     assert call == '3S', call
 
 
+def test_no_limit_raise_over_partners_weak_jump_overcall():
+    """The user's board, 2026-12-01: 1♠ (3♥) P with ♠A54 ♥A84 ♦Q5 ♣QJ954
+    cue-bid 3♠ as a limit raise and 4♥ went down. Over a pre-empt the
+    advancer places the contract (WJO_PLACE): pass here, game on 14+ JP."""
+    north = 'AS 5S 4S AH 8H 4H QD 5D QC JC 9C 5C 4C'
+    assert bid(north, '1S', '3H', 'Pass', dealer='East')[0] == 'Pass'
+    big = 'AS 5S 4S AH 8H 4H KD QD AC KC QC 5C 4C'
+    assert bid(big, '1S', '3H', 'Pass', dealer='East')[0] == '4H'
+    # A two-level jump: a pre-emptive raise to three, not a 3♣ cuebid.
+    assert bid(north.replace('QC JC 9C 5C 4C', 'QC JC 9C 5C 4D'), '1C', '2H', 'Pass',
+               dealer='East')[0] == '3H'
+
+
 def test_2nt_over_their_overcall_is_natural_not_jacoby():
     # P 1♥ (1♠) 2NT P: 2NT showed 11-12 and a spade stopper, so five hearts
     # have no fit and no game force (user's item 20: 4♥ went one down, 3NT
@@ -2257,11 +2289,18 @@ def test_penalty_bars_split_part_score_and_game():
 def test_no_competing_past_the_six_level():
     """Without the jam the deal ran P P 1♠ 2♥ 2♠ 3♥ 3♠ 4♥ 4♠ 5♥ 5♠ 6♥ 6♠ 7♥:
     each side void in the other's suit counted 13 tricks. Over their bid
-    nobody now goes past six."""
+    nobody now goes past six (with ai.SIX_OVER_FIVE off: on, it stops at
+    5♠ doubled)."""
     hands = {s: hand(t) for s, t in _D30.items()}
-    saved = gib.JAM_OVERCALL_VUL
+    saved = gib.JAM_OVERCALL_VUL, ai.SIX_OVER_FIVE
     try:
         gib.JAM_OVERCALL_VUL = None
+        auction = AuctionState(dealer='South', vulnerability='E/W')
+        while not auction.is_complete:
+            p = auction.current_player()
+            auction.apply_call(p, ai.ai_bid(p, hands[p], auction))
+        assert auction.get_contract()['level'] == 5, auction.calls
+        ai.SIX_OVER_FIVE = False
         auction = AuctionState(dealer='South', vulnerability='E/W')
         while not auction.is_complete:
             p = auction.current_player()
@@ -2271,7 +2310,7 @@ def test_no_competing_past_the_six_level():
         assert '7H' not in calls and auction.get_contract()['level'] == 6, calls
         assert ai.COMPETE_CAP_ALERT.format(6) in ai._robot_alerts(auction).values()
     finally:
-        gib.JAM_OVERCALL_VUL = saved
+        gib.JAM_OVERCALL_VUL, ai.SIX_OVER_FIVE = saved
 
 
 def test_advancer_bids_game_over_a_three_level_takeout_double():
@@ -3121,10 +3160,12 @@ def test_double_fit_after_the_lower_cuebid_over_michaels():
     saved = gib.DOUBLE_FIT_CUE
     try:
         gib.DOUBLE_FIT_CUE = False
+        gib.INTERFERENCE_READ = False     # the old reading: 2♥ was natural
         assert bid(opener, '1C', '2C', '2H', 'Pass', dealer='North')[0] == '3D'
         assert bid(responder, '1C', '2C', '2H', 'Pass', '3D', 'Pass', dealer='North')[0] == '4D'
     finally:
         gib.DOUBLE_FIT_CUE = saved
+        gib.INTERFERENCE_READ = True
 
 
 def test_opener_passes_a_minimum_over_their_bid_after_the_cuebid_raise():

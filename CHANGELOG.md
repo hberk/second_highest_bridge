@@ -8,7 +8,58 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
-## v0.1.10-alpha (unreleased)
+## v0.1.11-alpha (unreleased)
+
+Opponent-aware bidding, two trump-drawing fixes, and board sharing and new
+tables from Firefox.
+
+**The site**
+- Firefox sends `Origin: null` on the site's own requests (the site's
+  no-referrer policy), so its finished boards were dropped and it couldn't
+  create a table with friends. The Worker now takes a same-origin request
+  with a null Origin.
+- Security (the scan's two medium findings): every Worker path is limited to
+  60 requests a minute per address, the site opens at most 50 tables a day,
+  and shared boards are limited to 120 an hour per address and 20,000 a day.
+  The server works out a shared board's scores itself from the deal, never
+  from the request, and refuses a robot score that can't happen on the deal.
+- Security: a script could spend the site's free daily allowance and put the
+  tables to rest for everyone. The Worker now limits each address to 60
+  requests a minute, answers repeated health checks from memory, and opens
+  at most 50 tables a day.
+- Security: shared boards could carry made-up scores. The server now checks
+  that a challenge or training board is the deal it names, works out the
+  player's score, losses and par itself, and refuses a robot score that can't
+  happen on that deal.
+
+**The robots' bidding** (every figure in
+[docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md))
+- Partner's bids are read with the opponents' in view: a bid of their suit
+  is a cuebid that raises partner, and after their bid over our opening the
+  splinter, Jacoby 2NT and fourth-suit-forcing conventions are off.
+- An advancer who passed partner's two-suiter stays passed; a short hand runs
+  from partner's doubled suit to its own seven-card suit; a passed partner
+  with four trumps competes to three over their two-level bid.
+- All of these together, against all off on 3 x 1,000 fresh deals: +0.25,
+  +0.71 and +0.56 a board.
+- No six of a suit over their five-level bid in a competitive auction (after
+  our own 4NT or 5NT a six is still the slam): 1♣ (1♥) 2♣ (4♠) 5♣ (5♠) 6♣
+  doubled went -800.
+- After partner's sign-off in the minor, the cuebidder with 17+ judgement
+  points and a singleton or void bids five of the minor (1♦ (2♣) P (2♦) P
+  (3♣) P P, where 5♣ made 12 tricks).
+- Over partner's weak jump overcall the advancer places the contract: game
+  in a major on two or more trumps and 14+ judgement points, 3NT balanced
+  with a stopper on as many, otherwise a pre-emptive raise to three on 6+
+  judgement points; no cuebid or 2NT invitation ((1♠) 3♥ (P) 3♠ was a cuebid that ended in 4♥ down one).
+
+**The robots' card play**
+- A bidding promise the cards prove false is dropped from declarer's count of
+  the hidden hands, so a declarer who can't place the cards still draws
+  trumps; among equal trump draws, the one that keeps the first round wins
+  (J♣, not 5♣, under dummy's AKQ).
+
+## v0.1.10-alpha (2026-12-01)
 
 The approved bidding changes from the Nov 24-28 boards, anonymous board
 sharing, visitor counts, and bidding training's tricks table by declarer.

@@ -9,7 +9,7 @@ import {
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
-import { advanceRaiseGuard, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
+import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
 // meanings.ts imports this module; its functions are only called, never at load.
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
@@ -1146,6 +1146,7 @@ export function aiBidExplained(player: Seat, hand: Card[], auction: AuctionState
     ?? penaltyOrBase(player, hand, auction, known);
   let capped = competeCap(player, auction, decision);
   capped = stoodPass(player, auction, capped) ?? capped;
+  capped = saveDouble(player, auction, capped) ?? capped;
   if (SHOWN_FIRST_AGREED) capped = [capped[0], agreedNotSupport(player, auction, capped[0], capped[1])];
   if (!robotSaid.has(auction)) robotSaid.set(auction, new Map());
   robotSaid.get(auction)!.set(auction.calls.length, capped);
@@ -1309,12 +1310,62 @@ function stoodPass(player: Seat, auction: AuctionState, decision: Decision): Dec
 export const COMPETE_MAX: number | null = 6;
 export const COMPETE_CAP_ALERT = 'Not past the {} level in competition.';
 
+/** Their five-level save over our constructive major game is doubled, not
+ *  outbid. See ai.py. false: bid on as before. */
+export const SAVE_DOUBLE: boolean = false;
+const SAVE_DOUBLE_ALERT = 'Penalty: their save over our game.';
+
+function saveDouble(player: Seat, auction: AuctionState, decision: Decision): Decision | null {
+  const bid = parseBid(decision[0]);
+  const hb = auction.highestBid;
+  if (!SAVE_DOUBLE || !bid || bid[0] !== 5 || (bid[1] !== 'H' && bid[1] !== 'S') || !hb) return null;
+  if (PARTNERSHIP[hb[2]] === PARTNERSHIP[player] || hb[0] !== 5 || auction.doubled !== 'None') return null;
+  const ours = auction.calls.filter(([w, c]) => PARTNERSHIP[w] === PARTNERSHIP[player] && c !== 'Pass');
+  const game = ours.findIndex(([, c]) => c === `4${bid[1]}`);
+  if (game < 0 || new Set(ours.slice(0, game + 1).map(([w]) => w)).size < 2 || game < 2) return null;
+  const at = auction.calls.findIndex(([w, c]) => c === `4${bid[1]}` && PARTNERSHIP[w] === PARTNERSHIP[player]);
+  let prev = -1;
+  for (let i = 0; i < at; i++) {
+    if (PARTNERSHIP[auction.calls[i][0]] === PARTNERSHIP[player] && auction.calls[i][1] !== 'Pass') prev = i;
+  }
+  if (auction.calls.slice(prev + 1, at).some(([, c]) => c !== 'Pass')) return null; // competing
+  if (!auction.legalCalls().includes('X')) return null;
+  return ['X', SAVE_DOUBLE_ALERT];
+}
+
 function competeCap(player: Seat, auction: AuctionState, decision: Decision): Decision {
   const bid = parseBid(decision[0]);
   const hb = auction.highestBid;
   if (COMPETE_MAX === null || !bid || !hb || PARTNERSHIP[hb[2]] === PARTNERSHIP[player]) return decision;
-  return bid[0] > COMPETE_MAX ? ['Pass', COMPETE_CAP_ALERT.replace('{}', String(COMPETE_MAX))] : decision;
+  if (bid[0] > COMPETE_MAX) return ['Pass', COMPETE_CAP_ALERT.replace('{}', String(COMPETE_MAX))];
+  if (SIX_OVER_FIVE && bid[0] === 6 && hb[0] === 5 && bid[1] !== 'NT' && !ourKeycardAsk(player, auction)) {
+    if (SIX_OVER_FIVE_X && auction.doubled === 'None' && auction.legalCalls().includes('X')) {
+      return ['X', SIX_OVER_FIVE_X_ALERT];
+    }
+    return ['Pass', SIX_OVER_FIVE_ALERT];
+  }
+  return decision;
 }
+
+/** Has our side asked for keycards (4NT with a suit agreed)? See ai.py. */
+function ourKeycardAsk(player: Seat, auction: AuctionState): boolean {
+  const ours = auction.calls.filter(([w, c]) => PARTNERSHIP[w] === PARTNERSHIP[player] && c !== 'Pass')
+    .map(([, c]) => c);
+  if (!SIX_OVER_FIVE_ASK) return ours.some((c) => c === '4NT' || c === '5NT');
+  const contest = INTERFERENCE_READ ? auctionContest(auction.calls, player) : null;
+  return ours.some((c, i) => c === '4NT' && agreedTrump(ours.slice(0, i), false, contest) !== null
+    && !quantitative(ours.slice(0, i)));
+}
+
+/** No six of a suit over their five-level bid (the user's board, 2026-12-01),
+ *  except after our 4NT or 5NT, where six is the slam. See ai.py. */
+export const SIX_OVER_FIVE = true;
+export const SIX_OVER_FIVE_ALERT = 'No six over their five-level bid.';
+/** Only a keycard ask makes the six a slam (see ai.py). false: any 4NT or 5NT. */
+export const SIX_OVER_FIVE_ASK = true;
+/** The six we don't bid becomes a penalty double of their undoubled five (see ai.py). */
+export const SIX_OVER_FIVE_X: boolean = false;
+export const SIX_OVER_FIVE_X_ALERT = 'Penalty: no six over their five-level bid.';
 
 /** What this function said on each auction object, by call index. Left out,
  *  `alerts` is the robots' alerts for the calls since made (`_robot_alerts`
@@ -1669,6 +1720,10 @@ const FULL_DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
 
 /** One seat's knowledge of the table, worked out once per card by `aiPlay` and
  *  read by every play rule (see ai.py). */
+/** The table count drops a bidding promise the cards have proved false: a
+ *  person's call read as the robots would mean it (see ai.py). */
+export const FALSE_PROMISE_DROPPED = true;
+
 export class TableCount {
   readonly partner: Seat;
   readonly left: Seat;
@@ -1678,11 +1733,12 @@ export class TableCount {
   readonly unseen: Card[];
   readonly gone: Set<string>;
   private outCache: Record<string, Set<string>> | null = null;
+  readonly shown: Shown | null;
 
   constructor(readonly player: Seat, readonly hand: Card[], readonly trick: AnyPlay[],
     readonly trump: string | null, readonly played: Card[],
     readonly visible: Partial<Record<Seat, Card[]>> = {},
-    readonly history: AnyPlay[][] | null = null, readonly shown: Shown | null = null) {
+    readonly history: AnyPlay[][] | null = null, shown: Shown | null = null) {
     this.partner = PARTNERS[player];
     const i = PLAYERS.indexOf(player);
     this.left = PLAYERS[(i + 1) % 4];
@@ -1692,6 +1748,32 @@ export class TableCount {
     for (const cards of Object.values(visible)) for (const c of cards!) this.seen.add(cardKey(c));
     this.unseen = FULL_DECK.filter((c) => !this.seen.has(cardKey(c)));
     this.gone = new Set([...played, ...trick.map(([, c]) => c)].map(cardKey));
+    this.shown = shown && FALSE_PROMISE_DROPPED ? this.credible(shown) : shown;
+  }
+
+  /** `shown` without the promises the cards have proved false (see ai.py). */
+  private credible(shown: Shown): Shown {
+    const hidden = PLAYERS.filter((p) => p !== this.player && !(p in this.visible));
+    const drop: [Seat, Suit][] = [];
+    for (const suit of SUITS) {
+      const left = this.unseen.filter((c) => c.suit === suit).length;
+      const need: [Seat, number][] = [];
+      for (const seat of hidden) {
+        const n = (shown[seat]?.[suit] ?? 0) - this.playedIn(seat, suit);
+        if (n <= 0) continue;
+        if (this.out[seat].has(suit) || n > left) drop.push([seat, suit]);
+        else need.push([seat, n]);
+      }
+      if (need.reduce((a, [, n]) => a + n, 0) > left) for (const [seat] of need) drop.push([seat, suit]);
+    }
+    if (!drop.length) return shown;
+    const cleaned: Shown = { ...shown };
+    for (const [seat, suit] of drop) {
+      const floors = { ...(cleaned[seat] ?? {}) };
+      delete floors[suit];
+      cleaned[seat] = floors;
+    }
+    return cleaned;
   }
 
   /** Suits each seat has shown out of, this trick included. */
@@ -3543,23 +3625,54 @@ function drawPlan(player: Seat, hand: Card[], trump: string | null, played: Card
   if (!layouts.length) return null;
 
   const memo = new Map<string, number>();
-  const scored: [number, number, number, Card][] = [];
+  const scored: [number, number, number, number, Card][] = [];
   for (const c of hand.filter((x) => x.suit === trump).sort((a, b) => value(a) - value(b))) {
     let total = 0;
     let worst = 0;
     let weights = 0;
+    let first = 0;
     for (const [leftTrumps, rightTrumps, weight] of layouts) {
       const losers = afterLead(value(c), mine.filter((v) => v !== value(c)), theirsPartner,
         leftTrumps, rightTrumps, memo);
       total += losers * weight;
       weights += weight;
       worst = Math.max(worst, losers);
+      if (DRAW_WIN_FIRST) first += firstRoundLost(value(c), theirsPartner, leftTrumps, rightTrumps) * weight;
     }
-    scored.push([total / weights, worst, value(c), c]);
+    scored.push([total / weights, worst, first / weights, value(c), c]);
   }
-  const best = minBy(scored, (t) => [t[0], t[1], t[2]]);
+  let best = minBy(scored, (t) => [t[0], t[1], t[2], t[3]]);
+  if (DRAW_WIN_FIRST) {
+    // Within the margin of the fewest losers, keep the first round.
+    const near = scored.filter((t) => t[0] <= best[0] + DRAW_WIN_MARGIN);
+    best = minBy(near, (t) => [t[2], t[0], t[1], t[3]]);
+  }
   if (NO_FUTILE_DRAW && outstanding.length >= 2 && best[0] >= outstanding.length) return FUTILE_DRAW;
-  return best[3];
+  return best[4];
+}
+
+/** Among trumps that lose as many trump tricks, drawPlan leads the one least
+ *  likely to lose the first round (see ai.py's DRAW_WIN_FIRST). */
+export const DRAW_WIN_FIRST = true;
+export const DRAW_WIN_MARGIN = 0.25;
+
+/** 1 if the defence wins the round `led` starts, both sides playing for the
+ *  trick alone, else 0 (see ai.py's _first_round_lost). */
+function firstRoundLost(led: number, partner: Trumps, left: Trumps, right: Trumps): number {
+  let worst = 0;
+  for (const b of suitOptions(left, [led, ...partner, ...right])) {
+    let ours = 1;
+    for (const c of suitOptions(partner, [led, ...left, ...right])) {
+      let theirs = 0;
+      for (const d of suitOptions(right, [led, ...partner, ...left])) {
+        const winner = trickWinner([led, b, c, d]);
+        theirs = Math.max(theirs, winner === 1 || winner === 3 ? 1 : 0);
+      }
+      ours = Math.min(ours, theirs);
+    }
+    worst = Math.max(worst, ours);
+  }
+  return worst;
 }
 
 // ── Defender plans the suit it leads (see ai.py) ─────────────────────────────

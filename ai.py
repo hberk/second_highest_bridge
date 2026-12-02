@@ -1650,6 +1650,7 @@ def ai_bid_explained(player: str, hand: list[Card], auction: AuctionState,
                 or _penalty_or_base(player, hand, auction, alerts))
     decision = _compete_cap(player, auction, decision)
     decision = _stood_pass(player, auction, decision) or decision
+    decision = _save_double(player, auction, decision) or decision
     if SHOWN_FIRST_AGREED:
         decision = decision[0], _agreed_not_support(player, auction, decision[0], decision[1])
     auction.__dict__.setdefault('_robot_said', {})[len(auction.calls)] = decision
@@ -1762,6 +1763,41 @@ COMPETE_MAX: int | None = 6
 COMPETE_CAP_ALERT = "Not past the {} level in competition."
 
 
+#: Their five-level save over our constructive major game is doubled, not
+#: outbid (seed 9M deal 16: 1♠ (2♠) 3♥ P 4♠ P P (5♥), and West bid 5♠,
+#: +650, where 5♥ doubled was down six, +1,700). A five-level bid in our
+#: game suit becomes a double when both of us bid before the game, so the
+#: game came on values, not as a pre-empt, and the opponents had only
+#: passed since our call before it (bid over theirs, it was competitive).
+#: False: bid on as before. Off: fresh deals, 3 x 5,000, -0.09, +0.01,
+#: +0.03 a board (17, 5, 4 auctions; their 5-level save made doubled, or
+#: our 5M made), and ADVANCE_FIRST_ONLY already fixes deal 16.
+SAVE_DOUBLE = False
+SAVE_DOUBLE_ALERT = "Penalty: their save over our game."
+
+
+def _save_double(player: str, auction: AuctionState, decision: tuple) -> tuple | None:
+    bid = parse_bid(decision[0])
+    hb = auction.highest_bid
+    if not SAVE_DOUBLE or not bid or bid[0] != 5 or bid[1] not in ('H', 'S') or not hb:
+        return None
+    if PARTNERSHIP[hb[2]] == PARTNERSHIP[player] or hb[0] != 5 or auction.doubled != 'None':
+        return None
+    ours = [(w, c) for w, c in auction.calls if PARTNERSHIP[w] == PARTNERSHIP[player] and c != 'Pass']
+    game = next((i for i, (_, c) in enumerate(ours) if c == f"4{bid[1]}"), None)
+    if game is None or len({w for w, _ in ours[:game + 1]}) < 2 or game < 2:
+        return None
+    at = next(i for i, (w, c) in enumerate(auction.calls)
+              if c == f"4{bid[1]}" and PARTNERSHIP[w] == PARTNERSHIP[player])
+    prev = max(i for i in range(at) if PARTNERSHIP[auction.calls[i][0]] == PARTNERSHIP[player]
+               and auction.calls[i][1] != 'Pass')
+    if any(c != 'Pass' for _, c in auction.calls[prev + 1:at]):
+        return None                     # the game was bid over theirs: competing
+    if 'X' not in auction.legal_calls():
+        return None
+    return 'X', SAVE_DOUBLE_ALERT
+
+
 def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
     bid = parse_bid(decision[0])
     hb = auction.highest_bid
@@ -1769,7 +1805,48 @@ def _compete_cap(player: str, auction: AuctionState, decision: tuple) -> tuple:
         return decision
     if bid[0] > COMPETE_MAX:
         return 'Pass', COMPETE_CAP_ALERT.format(COMPETE_MAX)
+    if (SIX_OVER_FIVE and bid[0] == 6 and hb[0] == 5 and bid[1] != 'NT'
+            and not _our_keycard_ask(player, auction)):
+        if SIX_OVER_FIVE_X and auction.doubled == 'None' and 'X' in auction.legal_calls():
+            return 'X', SIX_OVER_FIVE_X_ALERT
+        return 'Pass', SIX_OVER_FIVE_ALERT
     return decision
+
+
+def _our_keycard_ask(player: str, auction: AuctionState) -> bool:
+    """Has our side asked for keycards (a 4NT with a suit agreed, read with the
+    opponents' bids in view)? Then a six is the slam, not competition. Without
+    SIX_OVER_FIVE_ASK, any 4NT or 5NT of ours counts, natural ones too."""
+    ours = [c for w, c in auction.calls if PARTNERSHIP[w] == PARTNERSHIP[player] and c != 'Pass']
+    if not SIX_OVER_FIVE_ASK:
+        return any(c in ('4NT', '5NT') for c in ours)
+    contest = gib.auction_contest(auction.calls, player) if gib.INTERFERENCE_READ else None
+    return any(c == '4NT' and gib.agreed_trump(ours[:i], False, contest) is not None
+               and not gib._quantitative(ours[:i]) for i, c in enumerate(ours))
+
+
+#: No six of a suit over their five-level bid (the user's board, 2026-12-01:
+#: E 1♣ (1♥) 2♣ (4♠) 5♣ P P (5♠) 6♣ X, -800 with 5♠ making 11; "bidding
+#: 6 over 5 is rarely profitable"). East's 6♣ came from the same count (a
+#: spade void read as five tricks) that had already bid 5♣. Fresh deals,
+#: seeds 7M/8M/9M x 3,000: +0.24, -0.10, -0.10 a board as bid (12-20
+#: auctions a seed); +0.30, -0.06, +0.01 with every failing contested 5+
+#: contract scored as doubled, as people would double it. Only after my own
+#: five: +0.02 / +0.05, fewer boards. Neutral, kept as the user's pick.
+#: Our keycard auctions are not competition: after our 4NT or 5NT a six
+#: over their bid is the slam (1H 2NT 4H 4NT 5C (5D) 6H).
+#: False is the old behaviour (bid by the count, capped by COMPETE_MAX).
+SIX_OVER_FIVE = True
+SIX_OVER_FIVE_ALERT = "No six over their five-level bid."
+#: Only a keycard ask (4NT with a suit agreed) makes the six a slam; a
+#: natural or two-suited 4NT doesn't (PR #79 review). False: any 4NT or 5NT.
+SIX_OVER_FIVE_ASK = True
+#: The six we don't bid becomes a penalty double of their undoubled five,
+#: not a pass that lets their save play undoubled (PR #79 review). Off, the
+#: user's pick 2026-12-02: 3 x 2,000 fresh deals -0.10, +0.07, -0.01 a board,
+#: and on the user's board it doubled 5♠, which makes.
+SIX_OVER_FIVE_X = False
+SIX_OVER_FIVE_X_ALERT = "Penalty: no six over their five-level bid."
 
 
 #: A pass over partner's call still stands (the user's rule, 2026-11-28:
@@ -2293,6 +2370,18 @@ _FULL_DECK = [Card(s, r) for s in SUITS for r in RANKS]
 # is the one place a seat's knowledge is derived: a rule asks it, and a test
 # (`tests/test_table_count.py`) keeps the derivations here.
 
+# A person's call is read as the robots would mean it (`meanings.gib_alert`),
+# and the person may mean something else. On a user's board (6♣ doubled by
+# East) South doubled holding one club, the robots read "Penalty: 4+ ♣", and
+# with three clubs out no layout was left: `_draw_plan` found no split and
+# gave up, so East never drew a trump and North and South made three ruffs.
+# A promise the cards prove false is dropped from the count.
+
+#: The table count drops a bidding promise the cards have proved false
+#: (measurement switch).
+FALSE_PROMISE_DROPPED = True
+
+
 class TableCount:
     """One seat's knowledge of the table: built once per card by `ai_play`.
 
@@ -2328,6 +2417,41 @@ class TableCount:
         #: Cards gone from play: the finished tricks and this one.
         self.gone = set(played) | {c for _, c in trick}
         self._out: dict | None = None
+        if shown and FALSE_PROMISE_DROPPED:
+            self.shown = self._credible(shown)
+
+    def _credible(self, shown: dict) -> dict:
+        """`shown` without the promises the cards have proved false.
+
+        A robot's alert is true of its hand, but a person's call is read as
+        the robots would mean it, and the person may mean something else. A
+        promise no layout can meet would leave `splits` with no layout and
+        `floor` above the cards left, so each rule that asks would give up or
+        reason from an impossible hand. So a seat's length in a suit is
+        dropped once it has shown out of the suit or the unseen cards can't
+        make it up, and the hidden hands' promises in a suit all go when
+        together they need more cards than are unseen."""
+        hidden = [p for p in PLAYERS if p != self.player and p not in self.visible]
+        drop = set()
+        for suit in SUITS:
+            left = len(self.unseen_in(suit))
+            need = {}
+            for seat in hidden:
+                n = (shown.get(seat) or {}).get(suit, 0) - self.played_in(seat, suit)
+                if n <= 0:
+                    continue
+                if suit in self.out[seat] or n > left:
+                    drop.add((seat, suit))
+                else:
+                    need[seat] = n
+            if sum(need.values()) > left:
+                drop |= {(seat, suit) for seat in need}
+        if not drop:
+            return shown
+        cleaned = dict(shown)
+        for seat, suit in drop:
+            cleaned[seat] = {s: n for s, n in cleaned[seat].items() if s != suit}
+        return cleaned
 
     @property
     def out(self) -> dict[str, set[str]]:
@@ -3926,6 +4050,41 @@ NO_FUTILE_DRAW = True
 #: `_draw_plan`'s answer when drawing would gain nothing.
 _FUTILE_DRAW = object()
 
+# Two trumps can lose the same number of trump tricks and still not be worth
+# the same: one loses the trick now, the other wins it and loses later, if at
+# all. On a user's board (6♣ doubled by East, trick 2) East held J876532 to
+# dummy's AKQ, North T4 and South the lone 9. The J under dummy's honour wins
+# the round and draws the 9 (of J 9 Q 4 the J is second-highest); the 5 loses
+# to the 9 and hands the defence the lead, to cash or set up its ruffs. Both
+# lose one trump trick to North's T, so the count tied and the lower card, the
+# 5, was led (a trick worse double dummy). So among equal draws, the card that
+# keeps the first round is led.
+
+#: Among trumps that lose as many trump tricks, `_draw_plan` leads the one
+#: least likely to lose the first round (measurement switch).
+DRAW_WIN_FIRST = True
+#: How many more trump losers, on average over the layouts, a card that keeps
+#: the first round may cost and still be led.
+DRAW_WIN_MARGIN = 0.25
+
+
+def _first_round_lost(led: int, partner: tuple, left: tuple, right: tuple) -> int:
+    """1 if the defence wins the round `led` starts, both sides playing for the
+    trick alone, else 0. Seats play leader, left, partner, right."""
+    worst = 0
+    for b in _options(left, (led,) + partner + right):
+        ours = 1
+        for c in _options(partner, (led,) + left + right):
+            theirs = 0
+            for d in _options(right, (led,) + partner + left):
+                played = [(0, led), (1, b), (2, c), (3, d)]
+                trumps = sorted((v, who) for who, v in played if v is not None)
+                winner = trumps[0][1] if len(trumps) == 1 else trumps[-2][1]
+                theirs = max(theirs, 1 if winner in (1, 3) else 0)
+            ours = min(ours, theirs)
+        worst = max(worst, ours)
+    return worst
+
 # The same blind spot when `_draw_trump` declines for its own reasons: on a
 # user's board (deal 102, hearts by East, trick 5) East held K83 of spades to
 # dummy's 2, dummy ruffed the second spade, and East held the K♠ with dummy
@@ -4092,6 +4251,7 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
         total = 0
         worst = 0
         weights = 0
+        first = 0
         for left_trumps, right_trumps, weight in layouts:
             # This card is led; the rest of the trick is played by the search.
             losers = _after_lead(card.value(), tuple(v for v in mine if v != card.value()),
@@ -4099,11 +4259,18 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
             total += losers * weight
             weights += weight
             worst = max(worst, losers)
-        scored.append((total / weights, worst, card.value(), card))
-    best = min(scored, key=lambda t: t[:3])
+            if DRAW_WIN_FIRST:
+                first += _first_round_lost(card.value(), tuple(theirs_partner),
+                                           left_trumps, right_trumps) * weight
+        scored.append((total / weights, worst, first / weights, card.value(), card))
+    best = min(scored, key=lambda t: t[:4])
+    if DRAW_WIN_FIRST:
+        # Within the margin of the fewest losers, keep the first round.
+        near = [t for t in scored if t[0] <= best[0] + DRAW_WIN_MARGIN]
+        best = min(near, key=lambda t: (t[2],) + t[:2] + (t[3],))
     if NO_FUTILE_DRAW and len(outstanding) >= 2 and best[0] >= len(outstanding):
         return _FUTILE_DRAW
-    return best[3]
+    return best[4]
 
 
 # ── Crossing to the trump hand to draw trumps ──────────────────────────────

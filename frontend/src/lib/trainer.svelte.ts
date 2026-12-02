@@ -3,71 +3,24 @@
 // scored double dummy by lookup and compared with par, so the recap shows the
 // moment the auction ends (docs/FRONTEND.md, "Bidding training").
 //
-// The deals are their own (`data/training_deals.json`, from
-// research/solve_training_deals.py), never the challenge library's: a hand
-// met in training would be a hand already seen in Challenge (the user's call,
-// 2026-10-27). Like the library, every deal is solved in all five strains for
-// all four declarers, so any contract the auction reaches has an exact count.
-import training from '$root/data/training_deals.json';
+// The deals and their scoring are in trainingDeals.ts, which the Worker
+// shares to score a shared board.
 import { STRAINS, parseHand, type Card, type Seat, type Side, type Strain, type Suit, type Vulnerability } from './engine/card';
 import { AuctionState, DEALER_ROTATION, PLAYERS, VUL_ROTATION, cleanAlert, type CallRecord, type Contract } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
 import { Hand } from './engine/gib';
-import { parFromTricks, scoreFor, type Par } from './engine/challenge';
+import { type Par } from './engine/challenge';
+import {
+  AUCTION_GUARD, TRAINING_DEALS, contractScore, robotAuction, trainingDealIds, trainingHands, trainingPar,
+} from './trainingDeals';
 import { callMeanings } from './meanings';
 import { robotReadings, type Readings } from './alerts';
 import { browserStorage } from './saves';
 
-interface TrainingDeal {
-  id: number;
-  hands: Record<Seat, string>;
-  /** "<strain>:<declarer>" -> tricks the declaring side takes, double dummy. */
-  tricks: Record<string, number>;
-}
-
-const DEALS = new Map<number, TrainingDeal>(
-  (training.deals as TrainingDeal[]).map((d) => [d.id, d]),
-);
+export { contractScore, nsTricks, trainingDealIds, trainingPar } from './trainingDeals';
 
 const HUMAN: Seat = 'South';
 export const TRAINING_KEY = 'shb-training-v1';
-/** A safety stop for the robots' loop. Not challenge.ts's 60: a person can
- *  drive a legal auction far past that (it can run to 319 calls), and a
- *  stop short of the end leaves a robot to call and nothing to tap. */
-const AUCTION_GUARD = 320;
-
-export function trainingDealIds(): number[] {
-  return [...DEALS.keys()].sort((a, b) => a - b);
-}
-
-function handsOf(dealId: number): Record<Seat, Card[]> {
-  const raw = DEALS.get(dealId)!.hands;
-  return Object.fromEntries(PLAYERS.map((s) => [s, parseHand(raw[s])])) as Record<Seat, Card[]>;
-}
-
-/** N/S's tricks in `strain` with `declarer`, or the better partner's. */
-export function nsTricks(dealId: number, strain: Strain, declarer?: Seat): number {
-  const t = DEALS.get(dealId)!.tricks;
-  const seats: Seat[] = declarer ? [declarer] : ['North', 'South'];
-  // E/W declaring: N/S take what E/W don't.
-  return Math.max(...seats.map((s) => (s === 'East' || s === 'West' ? 13 - t[`${strain}:${s}`] : t[`${strain}:${s}`])));
-}
-
-/** Duplicate par from N/S, both sides bidding: challenge.ts's `par`, on these deals. */
-export function trainingPar(dealId: number, vulnerability: Vulnerability): Par {
-  const t = DEALS.get(dealId)!.tricks;
-  const seats: Record<Side, Seat[]> = { 'N/S': ['North', 'South'], 'E/W': ['East', 'West'] };
-  return parFromTricks((strain, side) => Math.max(...seats[side].map((s) => t[`${strain}:${s}`])),
-    'N/S', vulnerability);
-}
-
-/** The double dummy score from N/S of a contract on a training deal. */
-export function contractScore(dealId: number, contract: Contract | null): { tricks: number; score: number } {
-  if (!contract) return { tricks: 0, score: 0 };
-  const t = DEALS.get(dealId)!.tricks[`${contract.strain}:${contract.declarer}`];
-  return { tricks: t, score: scoreFor('N/S', contract, t) };
-}
-
 /** One of your calls, looked at after the auction. */
 export interface CallCheck {
   index: number;
@@ -158,13 +111,13 @@ function isLogEntry(v: unknown): v is TrainingLogEntry {
 /** A saved board against today's par. Par was once N/S's best contract
  *  alone; the score stands, so only par and the gap are worked out again. */
 function repriced(e: TrainingLogEntry): TrainingLogEntry {
-  if (!DEALS.has(e.deal_id) || e.board_num < 1) return e;
+  if (!TRAINING_DEALS.has(e.deal_id) || e.board_num < 1) return e;
   const par = trainingPar(e.deal_id, VUL_ROTATION[(e.board_num - 1) % 16]).score;
   return { ...e, par, diff: e.score - par };
 }
 
 function isCurrent(v: unknown): v is CurrentBoard {
-  return isObject(v) && isCount(v.boardNum) && (v.boardNum as number) > 0 && DEALS.has(v.dealId as number)
+  return isObject(v) && isCount(v.boardNum) && (v.boardNum as number) > 0 && TRAINING_DEALS.has(v.dealId as number)
     && Array.isArray(v.calls)
     && v.calls.every((c) => Array.isArray(c) && c.length === 2 && PLAYERS.includes(c[0]) && typeof c[1] === 'string')
     && isObject(v.alerts) && Object.values(v.alerts).every((a) => typeof a === 'string');
@@ -186,20 +139,6 @@ export function misfits(alert: string, hand: Card[]): string[] {
     if (h.len[suit] < +m[1]) out.push(`${h.len[suit]} ${m[2]}`);
   }
   return out;
-}
-
-/** The robots in all four seats on a deal, dealt as board `boardNum`. */
-function robotAuction(dealId: number, boardNum: number) {
-  const hands = handsOf(dealId);
-  const robots = new AuctionState(DEALER_ROTATION[(boardNum - 1) % 4], VUL_ROTATION[(boardNum - 1) % 16]);
-  const robotAlerts: Record<number, string> = {};
-  while (!robots.isComplete && robots.calls.length < AUCTION_GUARD) {
-    const who = robots.currentPlayer();
-    const [call, why] = aiBidExplained(who, hands[who], robots, robotAlerts);
-    robotAlerts[robots.calls.length] = why;
-    robots.applyCall(who, call);
-  }
-  return { robots, robotAlerts };
 }
 
 /** Today's robots' score on a board already trained: rerun rather than
@@ -331,7 +270,7 @@ export class Trainer {
     this.dealId = saved.dealId;
     this.dealer = dealer;
     this.vulnerability = vulnerability;
-    this.hands = handsOf(saved.dealId);
+    this.hands = trainingHands(saved.dealId);
     this.calls = saved.calls;
     this.alerts = saved.alerts;
     this.recap = null;
@@ -351,7 +290,7 @@ export class Trainer {
     this.dealId = dealId ?? pool[Math.floor(this.random() * pool.length)];
     this.dealer = DEALER_ROTATION[(n - 1) % 4];
     this.vulnerability = VUL_ROTATION[(n - 1) % 16];
-    this.hands = handsOf(this.dealId);
+    this.hands = trainingHands(this.dealId);
     this.calls = [];
     this.alerts = {};
     this.recap = null;
@@ -444,7 +383,7 @@ export class Trainer {
       parting,
       checks,
       dd: Object.fromEntries(STRAINS.map((s) =>
-        [s, Object.fromEntries(PLAYERS.map((seat) => [seat, DEALS.get(id)!.tricks[`${s}:${seat}`]]))])) as Record<Strain, Record<Seat, number>>,
+        [s, Object.fromEntries(PLAYERS.map((seat) => [seat, TRAINING_DEALS.get(id)!.tricks[`${s}:${seat}`]]))])) as Record<Strain, Record<Seat, number>>,
       judge: { you: you.judge, partner: partner.judge },
       hcp: { you: you.hcp, partner: partner.hcp },
       fit: { suit: fitSuit, length: you.len[fitSuit] + partner.len[fitSuit] },

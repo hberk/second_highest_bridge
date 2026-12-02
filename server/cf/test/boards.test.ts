@@ -5,9 +5,13 @@ import { mkdtempSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unstable_dev, type Unstable_DevWorker } from 'wrangler';
-import { rowFor, storeBoards, type BoardRow } from '../src/boards';
+import { rowFor, rowsFor, storeBoards, type BoardRow } from '../src/boards';
 import { playedShare, trainingShare, type SharedBoard } from '../../../frontend/src/lib/shareRecord';
-import { fromLin } from '../../../frontend/src/lib/lin';
+import { fromLin, toLin } from '../../../frontend/src/lib/lin';
+import { grade, robotTable } from '../../../frontend/src/lib/engine/challenge';
+import { contractScore, robotAuction, trainingPar } from '../../../frontend/src/lib/trainingDeals';
+import type { ChallengeLogEntry, HistoryRecord } from '../../../frontend/src/lib/saves';
+import type { CallRecord } from '../../../frontend/src/lib/engine/auction';
 
 const DAY = '2026-11-28';
 const RANKS = 'AKQJT98765432';
@@ -28,6 +32,28 @@ function soloLin(): string {
 }
 
 const solo = (): SharedBoard => ({ v: 1, mode: 'solo', app: '0.1.9-alpha', lin: soloLin() });
+
+/** Challenge deal 17 played by the robots in all four seats, as board 1: a
+ *  real board on a real deal, with the app's own grade of it. */
+const CHALLENGE_ID = 17;
+const table = robotTable(CHALLENGE_ID, 'North', 'None');
+const robotRecord: HistoryRecord = {
+  board_num: 1, dealer: 'North', vulnerability: 'None', initial_hands: table.initial_hands,
+  auction_calls: table.calls, bid_alerts: {}, contract: table.contract, passed_out: table.contract === null,
+  tricks_log: table.tricks_log, tricks_taken: table.tricks_taken, result: table.result,
+} as HistoryRecord;
+const robotGrade = grade(CHALLENGE_ID, 'N/S', table.contract, table.declarer_tricks, 'None');
+const honest: ChallengeLogEntry = {
+  deal_id: CHALLENGE_ID, board_num: 1, you: robotGrade.actual, robot: robotGrade.actual, margin: 0,
+  your_bidding_loss: robotGrade.bidding_loss, your_play_loss: robotGrade.play_loss,
+  robot_bidding_loss: robotGrade.bidding_loss, robot_play_loss: robotGrade.play_loss,
+};
+const challengeBoard = (entry: Partial<ChallengeLogEntry> = {}): SharedBoard =>
+  playedShare(robotRecord, { ...honest, ...entry });
+
+/** Training deal 5 as board 1: South opens 1♠ and everyone passes. */
+const TRAINING_CALLS: CallRecord[] = [['North', 'Pass'], ['East', 'Pass'], ['South', '1S'], ['West', 'Pass'], ['North', 'Pass'], ['East', 'Pass']];
+const robotTrainingScore = contractScore(5, robotAuction(5, 1).robots.getContract()).score;
 
 describe('a shared board becomes one anonymous row', () => {
   it('stores a solo board from its LIN, written again without names or alerts', () => {
@@ -51,20 +77,51 @@ describe('a shared board becomes one anonymous row', () => {
     expect((rowFor(shared, DAY) as BoardRow).lin).toBe(shared.lin);
   });
 
-  it('keeps a challenge board\'s grade, and works out the margin itself', () => {
-    const record = fromLin(soloLin());
-    const graded = { deal_id: 17, board_num: 1, you: 210, robot: 140, margin: 999,
-      your_bidding_loss: 0, your_play_loss: 0, robot_bidding_loss: 50, robot_play_loss: 20 };
-    const row = rowFor(playedShare(record, graded), DAY) as BoardRow;
-    expect(row).toMatchObject({ mode: 'challenge', deal_id: 17, you: 210, robot: 140, margin: 70, robot_bidding_loss: 50 });
+  it('grades a challenge board itself, and takes the robot\'s grade only if the deal allows it', () => {
+    // What the app sends for itself is ignored: the server grades the board.
+    const row = rowFor(challengeBoard({ you: 9999, your_bidding_loss: -500, your_play_loss: 0 }), DAY) as BoardRow;
+    expect(typeof row).toBe('object');
+    expect(row).toMatchObject({
+      mode: 'challenge', deal_id: CHALLENGE_ID, you: robotGrade.actual, robot: robotGrade.actual, margin: 0,
+      your_bidding_loss: robotGrade.bidding_loss, your_play_loss: robotGrade.play_loss,
+      robot_bidding_loss: robotGrade.bidding_loss, robot_play_loss: robotGrade.play_loss, par: robotGrade.par.score,
+    });
+    // Another deal's id: the cards aren't that deal's.
+    expect(rowFor(challengeBoard({ deal_id: CHALLENGE_ID + 1 }), DAY)).toBe('deal');
+    expect(rowFor({ ...challengeBoard(), deal_id: 99_999 }, DAY)).toBe('deal');
+    expect(rowFor({ ...solo(), mode: 'challenge', deal_id: CHALLENGE_ID, challenge: honest }, DAY)).toBe('deal');
+    // A robot score no result on this deal gives, or losses that don't add up.
+    expect(rowFor(challengeBoard({ robot: 123 }), DAY)).toBe('robot');
+    expect(rowFor(challengeBoard({ robot_play_loss: honest.robot_play_loss + 10 }), DAY)).toBe('robot');
+    expect(rowFor(challengeBoard({ robot: -7600, robot_bidding_loss: 50, robot_play_loss: 20 }), DAY)).toBe('robot');
+    // Passed out: no score, no play loss, the whole par lost in the bidding.
+    const passed = rowFor(challengeBoard({ robot: 0, robot_play_loss: 0, robot_bidding_loss: robotGrade.par.score }), DAY) as BoardRow;
+    expect(passed).toMatchObject({ robot: 0, robot_bidding_loss: robotGrade.par.score });
   });
 
-  it('stores a training board by its deal and calls, replayed', () => {
-    const b = trainingShare(5, 1, [['North', 'Pass'], ['East', 'Pass'], ['South', '1S'], ['West', 'Pass'], ['North', 'Pass'], ['East', 'Pass']],
-      { score: 140, par: 420, robotScore: 170 });
+  it('scores a training board itself, and takes the robots\' score only if the deal allows it', () => {
+    const b = trainingShare(5, 1, TRAINING_CALLS, { score: 9999, par: 9999, robotScore: robotTrainingScore });
     const row = rowFor(b, DAY) as BoardRow;
+    const you = contractScore(5, { level: 1, strain: 'S', declarer: 'South', side: 'N/S', tricks_needed: 7, doubled: 'None', vulnerability: 'None' } as never).score;
     expect(row).toMatchObject({ mode: 'training', deal_id: 5, board_num: 1, auction: 'P P 1S P P P', contract: '1S',
-      declarer: 'South', you: 140, robot: 170, margin: -30, par: 420, lin: null, tricks: null });
+      declarer: 'South', you, robot: robotTrainingScore, margin: you - robotTrainingScore,
+      par: trainingPar(5, 'None').score, lin: null, tricks: null });
+    expect(rowFor(trainingShare(5, 1, TRAINING_CALLS, { score: 0, par: 0, robotScore: 123 }), DAY)).toBe('robot');
+    expect(rowFor({ ...b, deal_id: 99_999 }, DAY)).toBe('deal');
+  });
+
+  it('checks a full batch in a few milliseconds (a Worker request gets 10 ms of CPU)', () => {
+    const text = JSON.stringify({ boards: Array.from({ length: 20 }, (_, i) => (i % 2 ? challengeBoard() : solo())) });
+    rowsFor(text);
+    const runs: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const t = performance.now();
+      expect(rowsFor(text).rows.length).toBe(20);
+      runs.push(performance.now() - t);
+    }
+    runs.sort((a, b) => a - b);
+    console.log(`20 boards checked: median ${runs[10].toFixed(2)} ms, slowest ${runs[19].toFixed(2)} ms`);
+    expect(runs[10]).toBeLessThan(10);
   });
 
   it('refuses what is not a finished, legal board, or carries anything else', () => {
@@ -75,7 +132,7 @@ describe('a shared board becomes one anonymous row', () => {
       [{ ...solo(), app: 'Mozilla/5.0 (iPhone)' }, 'app'],
       [{ ...solo(), lin: soloLin().replace('pc|SA|', 'pc|HA|') }, 'lin'],
       [{ ...solo(), lin: 'x'.repeat(5000) }, 'lin'],
-      [{ ...solo(), mode: 'challenge', deal_id: 1, challenge: { you: 1e9 } }, 'challenge'],
+      [{ ...challengeBoard(), challenge: { robot: 1e9 } }, 'challenge'],
       [{ v: 1, mode: 'training', app: '1', deal_id: 5, board_num: 1, calls: ['1S'], training: { score: 0, par: 0, robot_score: 0 } }, 'calls'],
       [{ v: 1, mode: 'training', app: '1', deal_id: 5, board_num: 1, calls: ['Pass', 'Pass', 'Pass', 'Pass', 'Pass'], training: { score: 0, par: 0, robot_score: 0 } }, 'calls'],
     ];
@@ -123,21 +180,27 @@ describe('the Worker stores a batch in D1', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const post = (body: string, origin = ORIGIN) => fetch(`${url}/boards`, { method: 'POST', headers: { origin }, body });
+  const post = (body: string, origin = ORIGIN, site?: string) => fetch(`${url}/boards`,
+    { method: 'POST', headers: { origin, ...(site ? { 'sec-fetch-site': site } : {}) }, body });
 
   it('stores what the app sends, ignores other sites, and limits an address', async () => {
     const res = await post(JSON.stringify({ boards: [solo()] }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ stored: 1, refused: [] });
     expect((await post(JSON.stringify({ boards: [solo()] }), 'https://evil.example')).status).toBe(204);
+    // Firefox's beacon: Origin "null" under the site's no-referrer policy, but same-origin.
+    expect((await post(JSON.stringify({ boards: [solo()] }), 'null', 'cross-site')).status).toBe(204);
+    expect((await post(JSON.stringify({ boards: [solo()] }), 'null', 'same-origin')).status).toBe(200);
     const rows = await (await fetch(`${url}/dev/boards`)).json() as BoardRow[];
-    expect(rows.length).toBe(1);
+    expect(rows.length).toBe(2);
     expect(rows[0]).toMatchObject({ mode: 'solo', contract: '1S', tricks: 13 });
     expect(rows[0].day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(JSON.stringify(rows)).not.toContain('127.0.0.1');
-    expect((await post('{}')).status).toBe(200);
-    expect((await post('{}')).status).toBe(200);
-    expect((await post('{}')).status).toBe(429);
+    // Nothing to store costs no limit; the limit counts boards, not requests.
+    expect(await (await post('{}')).json()).toEqual({ stored: 0, refused: [] });
+    expect((await post(JSON.stringify({ boards: [solo(), solo()] }))).status).toBe(429);
+    expect((await post(JSON.stringify({ boards: [solo()] }))).status).toBe(200);
+    expect((await post(JSON.stringify({ boards: [solo()] }))).status).toBe(429);
     expect((await fetch(`${url}/boards`)).status).toBe(404);
   });
 });

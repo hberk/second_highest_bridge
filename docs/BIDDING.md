@@ -540,6 +540,17 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     +4.0, +4.2; 104 of 115 changed auctions better). A doubleton as short
     (`MINOR_SHORT = 2`): +0.27, +0.36, +0.23 with a third of 331 worse.
     `/mnt/project-files/minor-no-stopper/`.
+  - **The cuebidder's five of partner's minor** (`CUE_MINOR_GAME` 17,
+    `CUE_MINOR_GAME_SHORT`; the user's board 2026-12-01: 1♦ (2♣) P (2♦) P
+    (3♣) P P with ♠Q ♥QT ♦KQJ874 ♣AKT6, 19 JP; 5♣ makes 12). After our
+    minor overcall, my cuebid and partner's sign-off in the minor,
+    `_cuebid_raise_reply` bid 3NT on 13+ and `_minor_not_notrump` turned it
+    into a pass of 3m because of the singleton: the guard undid a game the
+    hand had already judged opposite a minimum. Now 17+ JP with a singleton
+    or void bids 5m; without one 3NT stays. Seeds 7M-9M x 2,000: +0.01, 0.00,
+    +0.01, 3 auctions in 24,000 boards. 5m on every game-going hand lost
+    (13 JP: -0.39 on seed 9M; it replaced making 3NTs).
+    `/mnt/project-files/cue-minor-game/`.
   - **The minor-suit game bar by fit length** (study, 2026-11-28; the
     user asked how 5♣/5♦ came to need 32). It was never measured on its own:
     `GAME` 32 came from the 2026-10-23 sweep, driven by 3NT. In constructive
@@ -1284,6 +1295,17 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   without the jump overcaller's pass +0.25, +0.52, +0.14. The pass costs
   about 0.17 a board, games the re-raise found; kept by the user's rule.
   Scripts and scores: the project's `agreed-suit/` folder.
+- **No limit raise over partner's weak jump overcall** (`gib.WJO_PLACE`,
+  `_place_over_wjo`; the user's rule, 2026-12-01: "limit raises shouldn't
+  exist over a preempt", (1♠) 3♥ (P) 3♠ on ♠A54 ♥A84 ♦Q5 ♣QJ954 cue-bid a
+  limit raise, 4♥ one down). `_advance` treated every suit overcall alike and
+  cue-bid on 3+ support and 10+ HCP. Now the advancer places the contract as
+  `preempt` answers a pre-empt opening: 4M on 2+ trumps and WJO_GAME_JUDGE
+  (14, the user's pick) judgement points, 3NT balanced with their suit stopped
+  on as many, else a pre-emptive raise to three on 3+ trumps and 6+ HCP; no
+  cuebid, no 2NT and no 12-14 notrump invitation. 3,000 fresh deals x 3:
+  **+0.14, +0.22, +0.25 a board** (t +1.1, +1.8, +2.4); game on 16 +0.03,
+  +0.06, +0.27. Project folder `wjo-place/`.
 - **Jam over partner's simple major overcall** (`gib.JAM_OVERCALL_VUL`, in
   `_jam_spot`; the user's training deal 30, 2026-11-04: P P 1♠ (2♥) 2♠ with
   ♠AJ752 ♥JT632 ♦J4 ♣J, "west should just jam 4H immediately"). With five
@@ -1301,6 +1323,22 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   board in 3,000). A ceiling at five measured -0.39, -0.41; at game -1.06,
   -0.70. A void worth less, to the user's question (3, 2, 1 tricks):
   -0.93, -1.46, -1.71 on seed 7, so it stays 5. Scripts: `runaway-7h/`.
+- **No six over their five** (`ai.SIX_OVER_FIVE`, in `_compete_cap`; the
+  user's board, 2026-12-01: E 1♣ (1♥) 2♣ (4♠) 5♣ P P (5♠) 6♣ X, -800
+  with 5♠ making 11, "bidding 6 over 5 is rarely profitable"). East's 5♣
+  and 6♣ both came from `_rebid` -> `_own_suit_raised` -> `_place` on one
+  count (7.66 + 2.06 + 5 for the spade void): the second bid added
+  nothing. Over their five-level bid no suit bid goes to six. 3,000 fresh
+  deals x 3: +0.24, -0.10, -0.10 a board as bid; +0.30, -0.06, +0.01 with
+  every failing contested 5+ contract scored as doubled (`rescore.py`;
+  people double those, the robots mostly don't). Re-scored that way the
+  Nov 13 cap's "6 over their 5" class turns from -2,030 to +4,920 points;
+  6 over their 6 stays a loss (their slams make). Measured and dropped:
+  no `_rebid` bid at five over theirs -0.73, -0.75, -0.40; a sacrifice
+  priced as doubled -0.36, -0.48, -0.01; doubling their five-level bid
+  over our game -0.56, -0.43, -0.15 (with a quick trick -0.39, -0.35,
+  -0.15: their contract makes doubled, or the double replaces our winning
+  push). Scripts: `runaway-6c/`.
 - **Partner's choice after our Michaels stands** (`ai.TWO_SUITER_CHOICE`,
   `TWO_SUITER_RAISE_HCP = 17`, `_two_suiter_choice`; the user's deal,
   2026-11-03: 1♠ 2♠ X 3♥ P 4♥ on ♠9 ♥Q8742 ♦AJ ♣AKJT2 opposite ♥A3, -1,700
@@ -1710,6 +1748,23 @@ average, not on that board.
   pre-emptive spade bid it was alerted as, not a cue showing hearts. Fresh
   deals 3 x 3,000: -0.03, +0.01, +0.03 a board (t -1.85, +0.29, +1.87), 23
   auctions changed (8 better, 14 worse), noise; on so the alerts stay true.
+- **Our bids are read with the opponents' in view** (`gib.INTERFERENCE_READ`,
+  2026-12-01; the user: "I don't get why we ever ignore the opponents").
+  `Ctx.seq` holds our side's bids only, so the readers of what partner showed
+  (`shown_suit`, `_shown_lengths`, `agreed_trump`) took 1♥ (2NT) 3♠ (X) for
+  "1♥ 3♠", a splinter (seed 9M deal 935, 3♠X -1,100 on seven hearts). Now a
+  bid of a suit they showed first is a cuebid, raising partner's last natural
+  suit (1♥ (2♣) 3♣ is heart support); once they bid over our opening, the
+  splinter, Jacoby 2NT and fourth-suit-forcing conventions are off and those
+  calls are natural; their cuebid of our suit isn't their suit. Fresh deals
+  3 x 1,000: +0.69, +0.65, +0.19 a board. With it: a short hand runs from
+  partner's doubled suit to its own seven-card suit, never past four
+  (`MISFIT_RUN` 7); an advancer who passed partner's two-suiter stays passed
+  (`ADVANCE_FIRST_ONLY`, deal 16, +0.57, +0.20, +0.11); a passed partner
+  with four trumps competes to three over their two-level bid
+  (`FOURTH_SEAT_COMPETE`, deal 894). All four on: +0.25, +0.71, +0.56
+  (`/mnt/project-files/opp-aware-dec1/RESULTS.md`). Doubling their five-level
+  save over our game (`ai.SAVE_DOUBLE`) measured -0.09, +0.01, +0.03 and is off.
 
 ## The previous system (`ai.USE_GIB = False`)
 

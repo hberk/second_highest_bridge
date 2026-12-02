@@ -409,3 +409,22 @@ def test_a_suit_shown_only_by_their_double_is_bid_naturally():
     a = auction_after('1D', '1H', 'X', '2S', '3D', '4H', 'Pass', dealer='East')
     north = hand('KS JS 8S 6S 5S 4S 3S QH 9D 8D 9C 6C 5C')
     assert ai.ai_bid('North', north, a) == '4S'
+
+
+def test_no_six_over_their_five():
+    """ai.SIX_OVER_FIVE (the user's board, 2026-12-01): E 1♣ (1♥) 2♣ (4♠)
+    5♣ P P (5♠) 6♣ X, -800 with 5♠ making 11. The count that bid 5♣ (a
+    spade void read as five tricks) bid 6♣ again; East now passes 5♠
+    (SIX_OVER_FIVE_X, the double, is off)."""
+    east = hand('AH QH AD QD 8D 7D JC 8C 7C 6C 5C 3C 2C')
+    a = auction_after('1C', '1H', '2C', '4S', '5C', 'Pass', 'Pass', '5S', dealer='East')
+    assert ai.ai_bid_explained('East', east, a) == ('Pass', ai.SIX_OVER_FIVE_ALERT)
+    old = ai.SIX_OVER_FIVE, ai.SIX_OVER_FIVE_X
+    try:
+        ai.SIX_OVER_FIVE_X = True
+        assert ai.ai_bid_explained('East', east, a) == ('X', ai.SIX_OVER_FIVE_X_ALERT)
+        ai.SIX_OVER_FIVE_X = False
+        ai.SIX_OVER_FIVE = False
+        assert ai.ai_bid('East', east, a) == '6C'
+    finally:
+        ai.SIX_OVER_FIVE, ai.SIX_OVER_FIVE_X = old
