@@ -626,7 +626,10 @@ server too), the fixtures, solo play, Challenge, LIN. The server imports
 needs for sampling), all plain TypeScript. It must **not** import
 `engine/challenge.ts`, whose `$root/data/solved_deals.json` import is a Vite
 alias that esbuild (and wrangler) doesn't know and would bundle 400 deals for
-nothing; a test in `server/` fails if the bundle contains `solved_deals`.
+nothing; a test in `server/` fails if the bundle contains `solved_deals`. The
+Cloudflare Worker is the exception, on purpose (2026-12-02): it checks shared
+boards against both deal libraries (`server/cf/src/grading.ts`), so
+`wrangler.jsonc` and `server/cf/vitest.config.ts` alias `$root`.
 
 ## Milestones
 
@@ -840,7 +843,15 @@ GitHub environment `cloudflare` that only main may use.
   429 that isn't this server's JSON as resting. `/healthz` calls the `Limiter`
   object, so a spent Durable Object allowance answers 503 `resting` there
   even when its wording isn't recognised (the first unrecognised error is
-  marked in the log). A proxy's 503 page in front of the homelab doesn't read
+  marked in the log). A script can send any Origin, so the allowance itself is
+  guarded (2026-12-02, the security scan): every Worker path counts against 60
+  requests a minute an address (`PER_ADDRESS`, Cloudflare's rate-limiting
+  binding, which needs no Durable Object call; over it is a JSON 429, which
+  the app doesn't read as resting); a `/healthz` answer is reused for 5 s per
+  Worker instance; and the site opens at most 50 tables a day
+  (`TABLES_PER_DAY`, counted in the `Limiter`'s own SQLite so an eviction can't
+  reset it). A table kept busy by a script still spends duration until its
+  week runs out; the daily cap bounds how many such tables there can be. A proxy's 503 page in front of the homelab doesn't read
   as resting.
 - **Visitor counts** (2026-11-19, `server/cf/src/visits.ts`): Cloudflare Web
   Analytics needs a domain on the account, which workers.dev isn't, so the

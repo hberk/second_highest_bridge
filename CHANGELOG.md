@@ -18,6 +18,14 @@ tables from Firefox.
   no-referrer policy), so its finished boards were dropped and it couldn't
   create a table with friends. The Worker now takes a same-origin request
   with a null Origin.
+- Security: a script could spend the site's free daily allowance and put the
+  tables to rest for everyone. The Worker now limits each address to 60
+  requests a minute, answers repeated health checks from memory, and opens
+  at most 50 tables a day.
+- Security: shared boards could carry made-up scores. The server now checks
+  that a challenge or training board is the deal it names, works out the
+  player's score, losses and par itself, and refuses a robot score that can't
+  happen on that deal.
 
 **The robots' bidding** (every figure in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md))

@@ -2,6 +2,11 @@
 // the D1 database `bridge_boards`: one row per board, so the robots can be
 // studied on everyone's play, not only on boards we deal ourselves.
 //
+// A score is stored only if the server can stand behind it (grading.ts): the
+// player's own score, losses and par are worked out here from the board and
+// the deal, never taken from the request, and the robot's score must be a
+// result that can happen on that deal.
+//
 // What a row never holds: an address, a name, an id of a player or a device,
 // or any text a person typed. The app sends none of those, and this file
 // rebuilds every row from the board itself, so a forged request can't add
@@ -19,6 +24,9 @@ import type { HistoryRecord } from '../../../frontend/src/lib/saves';
 import {
   MAX_SHARE_BATCH, MAX_SHARE_BYTES, SHARE_MODES, type SharedBoard,
 } from '../../../frontend/src/lib/shareRecord';
+import {
+  challengeGrade, isChallengeHands, isTrainingDeal, possibleRobotGrade, possibleTrainingRobot, trainingScores,
+} from './grading';
 
 /** The table, made on first use (no migration step in the deploy). The
  *  columns are what docs/SHARED_BOARDS.md explains and its queries read. */
@@ -109,11 +117,13 @@ export function rowFor(b: unknown, day: string): BoardRow | string {
 
   if (mode === 'training') {
     // Bidding only: the deal is data/training_deals.json's `deal_id`, dealt
-    // as board `board_num`, so only the calls are sent.
+    // as board `board_num`, so only the calls are sent. Your score and par
+    // are worked out here; the robots' score must be one the deal allows.
     const t = b.training;
-    if (!isId(b.deal_id) || !Number.isInteger(b.board_num) || (b.board_num as number) < 1 || (b.board_num as number) > 1e6) return 'board';
+    if (!isId(b.deal_id) || !isTrainingDeal(b.deal_id)) return 'deal';
+    if (!Number.isInteger(b.board_num) || (b.board_num as number) < 1 || (b.board_num as number) > 1e6) return 'board';
     if (!Array.isArray(b.calls) || b.calls.length > 100 || !b.calls.every((c) => typeof c === 'string' && c.length <= 4)) return 'calls';
-    if (!isObject(t) || !isPoints(t.score) || !isPoints(t.par) || !isPoints(t.robot_score)) return 'training';
+    if (!isObject(t) || !isPoints(t.robot_score)) return 'training';
     const n = b.board_num as number;
     const auction = new AuctionState(DEALER_ROTATION[(n - 1) % 4], VUL_ROTATION[(n - 1) % 16]);
     try {
@@ -123,10 +133,12 @@ export function rowFor(b: unknown, day: string): BoardRow | string {
     }
     if (!auction.isComplete) return 'calls';
     const contract = auction.getContract();
+    if (!possibleTrainingRobot(b.deal_id, auction.vulnerability, t.robot_score)) return 'robot';
+    const { score, par } = trainingScores(b.deal_id, contract, auction.vulnerability);
     return {
       ...empty, deal_id: b.deal_id, board_num: n, dealer: auction.dealer, vul: auction.vulnerability,
       auction: callsText(auction.calls), contract: contractText(contract), declarer: contract?.declarer ?? null,
-      you: t.score, robot: t.robot_score, margin: t.score - t.robot_score, par: t.par,
+      you: score, robot: t.robot_score, margin: score - t.robot_score, par,
     };
   }
 
@@ -146,28 +158,33 @@ export function rowFor(b: unknown, day: string): BoardRow | string {
     lin: toLin({ ...r, bid_alerts: {} }),
   };
   if (mode === 'challenge') {
+    // The deal must be the one `deal_id` names; your numbers are graded here
+    // as the app grades them, and the robot's must be a grade the deal allows.
     const c = b.challenge;
-    if (!isId(b.deal_id)) return 'deal';
-    if (!isObject(c)) return 'challenge';
-    const keys = ['you', 'robot', 'your_bidding_loss', 'your_play_loss', 'robot_bidding_loss', 'robot_play_loss'] as const;
-    if (!keys.every((k) => isPoints(c[k]))) return 'challenge';
-    Object.assign(row, { deal_id: b.deal_id, margin: (c.you as number) - (c.robot as number) },
-      Object.fromEntries(keys.map((k) => [k, c[k]])));
+    if (!isId(b.deal_id) || !isChallengeHands(b.deal_id, r.initial_hands)) return 'deal';
+    if (!isObject(c) || !isPoints(c.robot) || !isPoints(c.robot_bidding_loss) || !isPoints(c.robot_play_loss)) return 'challenge';
+    if (!possibleRobotGrade(b.deal_id, r.vulnerability, c.robot, c.robot_bidding_loss, c.robot_play_loss)) return 'robot';
+    const g = challengeGrade(b.deal_id, r.contract, r.tricks_taken, r.vulnerability);
+    Object.assign(row, {
+      deal_id: b.deal_id, you: g.actual, robot: c.robot, margin: g.actual - c.robot,
+      your_bidding_loss: g.bidding_loss, your_play_loss: g.play_loss,
+      robot_bidding_loss: c.robot_bidding_loss, robot_play_loss: c.robot_play_loss, par: g.par.score,
+    });
   }
   return row;
 }
 
 let ready: Promise<unknown> | null = null;
 
-/** Store a batch the app sent. Returns how many rows went in; a refused
- *  board is skipped, never the batch. */
-export async function storeBoards(db: D1Database, text: string, now = new Date()): Promise<{ stored: number; refused: string[] }> {
-  if (text.length > MAX_SHARE_BYTES) return { stored: 0, refused: ['too big'] };
+/** The rows of a batch the app sent, and why any board was refused; a
+ *  refused board is skipped, never the batch. */
+export function rowsFor(text: string, now = new Date()): { rows: BoardRow[]; refused: string[] } {
+  if (text.length > MAX_SHARE_BYTES) return { rows: [], refused: ['too big'] };
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return { stored: 0, refused: ['not JSON'] };
+    return { rows: [], refused: ['not JSON'] };
   }
   const boards = isObject(body) && Array.isArray(body.boards) ? body.boards.slice(0, MAX_SHARE_BATCH) : [];
   const day = now.toISOString().slice(0, 10);
@@ -178,9 +195,20 @@ export async function storeBoards(db: D1Database, text: string, now = new Date()
     if (typeof row === 'string') refused.push(row);
     else rows.push(row);
   }
-  if (!rows.length) return { stored: 0, refused };
+  return { rows, refused };
+}
+
+/** Write rows, making the table on first use. */
+export async function insertRows(db: D1Database, rows: BoardRow[]): Promise<void> {
+  if (!rows.length) return;
   ready ??= db.prepare(SCHEMA).run().catch((e) => { ready = null; throw e; });
   await ready;
   await db.batch(rows.map((row) => db.prepare(INSERT).bind(...COLUMNS.map((k) => row[k]))));
+}
+
+/** Store a batch the app sent. Returns how many rows went in. */
+export async function storeBoards(db: D1Database, text: string, now = new Date()): Promise<{ stored: number; refused: string[] }> {
+  const { rows, refused } = rowsFor(text, now);
+  await insertRows(db, rows);
   return { stored: rows.length, refused };
 }

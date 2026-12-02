@@ -36,6 +36,14 @@
   // which needs the deploy token to hold D1 Edit; src/boards.ts makes the
   // table on first use.
   "d1_databases": [{ "binding": "BOARDS", "database_name": "bridge_boards" }],
+  // Requests one address may make to the Worker's own paths a minute
+  // (src/worker.ts): counted by Cloudflare, without a Durable Object call.
+  // The app makes a handful; the limit stops a script spending the day's
+  // allowance. The namespace id is any number unique in the account.
+  "ratelimits": [{ "name": "PER_ADDRESS", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  // challenge.ts reaches the deal library through Vite's alias; the Worker
+  // checks shared boards against it (src/grading.ts).
+  "alias": { "$root": "../.." },
   "vars": { "ALLOWED_ORIGINS": "https://bridge.second-highest.workers.dev" },
   "observability": { "enabled": true }
 }
