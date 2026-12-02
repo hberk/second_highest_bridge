@@ -18,6 +18,11 @@ tables from Firefox.
   no-referrer policy), so its finished boards were dropped and it couldn't
   create a table with friends. The Worker now takes a same-origin request
   with a null Origin.
+- Security (the scan's two medium findings): every Worker path is limited to
+  60 requests a minute per address, the site opens at most 50 tables a day,
+  and shared boards are limited to 120 an hour per address and 20,000 a day.
+  The server works out a shared board's scores itself from the deal, never
+  from the request, and refuses a robot score that can't happen on the deal.
 - Security: a script could spend the site's free daily allowance and put the
   tables to rest for everyone. The Worker now limits each address to 60
   requests a minute, answers repeated health checks from memory, and opens
