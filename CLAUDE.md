@@ -28,6 +28,7 @@ python tests/test_card_play_rules.py      # the card-play rules from deals 92, 1
 python tests/test_slam_deals.py           # slam deal generator: filter, screen, finish, resume
 python tests/test_table_count.py          # the table count: rules read it, it's true of the deal
 python tests/test_presolve_cache.py       # robot-line presolve: value cache, slowest-first order
+python tests/test_suit_combos.py          # suit combination solver: exact best lines, October's solved list
 ```
 
 `run_all.py` reports a test that raises `unittest.SkipTest` as SKIP (the Rust
@@ -103,7 +104,7 @@ Full Bridge Bidding (Auction) from 1♣ to 7NT with Pass, Double (X), and Redoub
 | path | what | detail |
 |---|---|---|
 | `card.py` | `Card`, `deal()`, suits/strains/ranks, bid parsing | [ARCHITECTURE](docs/ARCHITECTURE.md) |
-| `bridge/` | auction, trick (the rules oracle), scoring, LIN | [ARCHITECTURE](docs/ARCHITECTURE.md) |
+| `bridge/` | auction, trick (the rules oracle), scoring, LIN, suit combinations (`suit_combos.py`) | [ARCHITECTURE](docs/ARCHITECTURE.md) |
 | `bridge/solver/` | double dummy solver | [SOLVER](docs/SOLVER.md) |
 | `gib.py`, `ai.py` | robot bidding (GIB first, the previous system as fallback), hand evaluation, card play | [BIDDING](docs/BIDDING.md), [CHALLENGE](docs/CHALLENGE.md) |
 | `challenge.py`, `data/solved_deals.json` | head-to-head mode on 400 solved deals | [CHALLENGE](docs/CHALLENGE.md) |
