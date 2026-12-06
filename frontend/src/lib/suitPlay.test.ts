@@ -1,0 +1,101 @@
+// Suit play, played out: the defenders' replies, the grade of each card, and
+// the summary the result card shows.
+import { describe, expect, it } from 'vitest';
+import puzzles from '../../../data/suit_puzzles.json';
+import { SuitPlay, drawLayout, type SuitPuzzle } from './suitPlay';
+import { SuitTrainer } from './suitTrainer.svelte';
+import { parseHolding } from './engine/suitCombos';
+
+const A9432: SuitPuzzle = { id: 0, north: 'A9432', south: 'K5', target: 4, chance: 0.68, difficulty: 1.03, level: 'medium' };
+
+/** Play the first card that keeps the best chance, whenever it's ours. */
+function playBest(p: SuitPlay) {
+  while (p.turn) {
+    const [seat, card] = p.assess()!.bestCards[0];
+    p.play(seat, card);
+  }
+}
+
+function layoutOf(p: SuitPlay, west: string): number {
+  return p.sol.splits.findIndex(([, w]) => w === parseHolding(west));
+}
+
+describe('suit play', () => {
+  it('grades a small first lead and lets the defenders punish it', () => {
+    const probe = new SuitPlay(A9432, 0);
+    const p = new SuitPlay(A9432, layoutOf(probe, 'QJT87'));
+    expect(p.turn).toBe('lead');
+    p.play('N', 0); // the 2
+    expect(p.trick.map(([s, r]) => [s, r])).toEqual([['N', 0], ['E', 4]]); // East's 6
+    expect(p.steps[0].lead).toBe(true);
+    expect(p.steps[0].chance).toBeCloseTo(0.499, 3);
+    expect(p.steps[0].best).toBeCloseTo(0.68, 3);
+    expect(p.steps[0].bestCards).toEqual([['N', 12], ['N', 7], ['S', 11], ['S', 3]]);
+    expect(p.turn).toBe('S');
+    playBest(p);
+    expect(p.done).toBe(true);
+    expect(p.made).toBe(false);
+    expect(p.yourChance).toBeCloseTo(0.499, 3);
+  });
+
+  it('the best line makes the target on a 4-2 split', () => {
+    const probe = new SuitPlay(A9432, 0);
+    const p = new SuitPlay(A9432, layoutOf(probe, 'QJT8'));
+    playBest(p);
+    expect(p.made).toBe(true);
+    expect(p.steps.every((s) => s.chance === s.best)).toBe(true);
+    expect(p.splits().find((r) => r.west === 3)!.made).toBeLessThan(0.05);
+  });
+
+  it('draws layouts by their chance', () => {
+    const p = new SuitPlay(A9432, 0);
+    expect(drawLayout(p.sol, () => 0)).toBe(0);
+    expect(drawLayout(p.sol, () => 0.999999)).toBe(p.sol.splits.length - 1);
+  });
+
+  it('the puzzle list is ranked easy to hard', () => {
+    const list = puzzles as SuitPuzzle[];
+    expect(list.length).toBeGreaterThan(20);
+    for (let i = 1; i < list.length; i++) expect(list[i].difficulty).toBeGreaterThanOrEqual(list[i - 1].difficulty);
+  });
+});
+
+describe('the puzzle list', () => {
+  it('every tenth puzzle solves in the browser to the chance and difficulty stored', () => {
+    const list = puzzles as SuitPuzzle[];
+    for (let i = 0; i < list.length; i += 10) {
+      const p = new SuitPlay(list[i], 0);
+      expect(Math.round(p.sol.value * 10000) / 10000).toBe(list[i].chance);
+      expect(Math.round(p.sol.difficulty() * 1000) / 1000).toBe(list[i].difficulty);
+      expect(p.sol.exact).toBe(true);
+    }
+  }, 300_000);
+
+  it('has fifty puzzles at each level', () => {
+    const list = puzzles as SuitPuzzle[];
+    for (const level of ['easy', 'medium', 'hard']) expect(list.filter((p) => p.level === level).length).toBe(50);
+  });
+});
+
+describe('the trainer', () => {
+  it('plays a puzzle through, keeps the result and moves on', () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } as Storage;
+    const t = new SuitTrainer(storage, () => 0.5);
+    t.start(true);
+    const p = t.play!;
+    while (p.turn) {
+      const [seat, card] = p.assess()!.bestCards[0];
+      t.playCard(seat, card);
+    }
+    expect(t.results[t.puzzle.id]).toBe(1);
+    expect(t.record('easy')).toEqual({ tried: 1, best: 1 });
+    t.next(true);
+    expect(t.number).toBe(2);
+    const again = new SuitTrainer(storage, () => 0.5);
+    expect(again.number).toBe(2);
+    expect(again.results).toEqual(t.results);
+    again.setLevel('hard', true);
+    expect(again.puzzle.level).toBe('hard');
+  });
+});

@@ -5,7 +5,8 @@
   import { settings } from './lib/settings.svelte';
   import HomeView from './lib/views/HomeView.svelte';
   import TableView from './lib/views/TableView.svelte';
-  import TrainerView from './lib/views/TrainerView.svelte';
+  import TrainingView from './lib/views/TrainingView.svelte';
+  import { SuitTrainer } from './lib/suitTrainer.svelte';
   import DesktopTableView from './lib/views/DesktopTableView.svelte';
   import DeskHeader from './lib/components/DeskHeader.svelte';
   import { viewport } from './lib/viewport.svelte';
@@ -37,6 +38,7 @@
 
   const game = new Game();
   const trainer = new Trainer();
+  const suit = new SuitTrainer();
 
   /** Finished boards, shared anonymously once each is over (share.ts,
    *  docs/SHARED_BOARDS.md): only on the live site (`npm run site` sets
@@ -151,7 +153,7 @@
 
 {#snippet section()}
   {#if screen === 'training'}
-    <TrainerView {trainer} />
+    <TrainingView {trainer} {suit} />
   {:else if screen === 'challenge'}
     <ChallengeView {game} ondealt={() => go('table')} />
   {:else if screen === 'howto'}
@@ -188,7 +190,7 @@
 {:else if screen === 'training'}
   <div class="tabbed-table">
     <TabStrip {screen} {game} onnav={go} />
-    <div class="tabbed"><TrainerView {trainer} /></div>
+    <div class="tabbed"><TrainingView {trainer} {suit} /></div>
   </div>
 {:else if screen !== 'howto'}
   <div class="screen">

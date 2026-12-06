@@ -172,3 +172,11 @@ def test_twist_three_three_is_the_bad_split():
     low = {r: p for seat, r, p in sol.first_cards() if seat == 'N'}
     # leading small first: the greedy search of October said 5%; the whole front finds 49.9%
     assert round(100 * low[0], 1) == 49.9
+
+
+def test_difficulty_ranks_traps():
+    # any card makes two tricks with A9432 opposite K5 bar a few; QJ32 opposite A54 is full of traps
+    easy = solve('A9432', 'K5', 2).difficulty()
+    hard = solve('QJ32', 'A54', 2).difficulty()
+    assert round(easy, 2) == 0.25 and round(hard, 2) == 1.72
+    assert solve('A9432', 'K5', 1).difficulty() == 0

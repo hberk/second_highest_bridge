@@ -143,6 +143,23 @@ remains the reference.
   past 319 calls, the longest legal auction (a stop at 60, as in
   `challenge.ts`, froze a board a person had bid long). `trainer.test.ts` bids
   boards to the end, checks the recap's arithmetic and renders it.
+- **Suit play (2026-12-06, the user's idea).** The Training tab's second
+  mode (`TrainingView`: a Bidding | Suit play switch, kept in
+  `shb-training-mode`). One suit in North and South, no trump, a target; you
+  lead from either hand and the defenders hold one layout, drawn by its
+  chance, playing their best against the best line from wherever you are
+  (`suitPlay.ts`). Each card is graded by `engine/suitCombos.ts`, a
+  line-for-line port of `bridge/suit_combos.py` held to it by
+  `suitCombos.test.ts` (chances, layouts made, first cards, difficulty, lines
+  and node counts, exact). The result card shows your line's chance (the best
+  chance scaled by what each card kept of it) against the best, the cards that
+  cost, the best line against this layout and the best line by split. The 150
+  puzzles (`data/suit_puzzles.json`, from `research/make_suit_puzzles.py`)
+  come in three levels, thirds by `Solution.difficulty` (the share of losing
+  choices along the best line, summed and weighted by layout chance); each is
+  solved in the browser as it opens (median 64 ms, slowest 3.5 s in Node),
+  since a puzzle's search is capped at 60,000 positions. Progress and results
+  are kept in `shb-suit-v1` (`suitTrainer.svelte.ts`).
 - **Two-tap bidding with meanings** (`BidPad.svelte`, `meanings.ts`). Every
   call is a button. The first tap opens a box saying what the call would mean
   here; tapping the same button again makes it; the box also takes a

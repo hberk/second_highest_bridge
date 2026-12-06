@@ -38,6 +38,7 @@ from ai import ai_bid_explained, ai_play, eval_hand_sh, hcp, shown_lengths, visi
 from bridge import lin  # noqa: E402
 from bridge.scoring import score_contract  # noqa: E402
 from bridge.solver import replay  # noqa: E402
+from bridge import suit_combos  # noqa: E402
 from card import Card, SUITS, RANKS, STRAINS  # noqa: E402
 from game import (AuctionState, DEALER_ROTATION, VUL_ROTATION,  # noqa: E402
                   clockwise_from, legal_plays, resolve_trick)
@@ -317,6 +318,29 @@ def export_dd(games: list[dict]) -> list[dict]:
     return out
 
 
+SUIT_CASES = [('A9432', 'K5', 4), ('A9432', 'K5', 2), ('QJ32', 'A54', 2), ('QJ32', 'A54', 4),
+              ('AQT2', '543', 2), ('K2', '543', 2), ('A32', 'QJT', 1), ('AKJ2', '543', 2),
+              ('KJ3', '542', 2), ('AQ', '32', 1)]
+
+
+def export_suit_combos() -> list[dict]:
+    """Suit play's solver (bridge/suit_combos.py) on ten puzzles: the best
+    chance, the layouts it makes, every first card, the difficulty, the line
+    against a few layouts, and the search's node count. suitCombos.test.ts
+    checks the TS port against each."""
+    out = []
+    for n, s, target in SUIT_CASES:
+        sol = suit_combos.solve(n, s, target)
+        k = len(sol.splits)
+        lines = {i: [[[seat, r] for seat, r in plays] + [w] for plays, w in sol.line(i)]
+                 for i in sorted({0, k // 3, k // 2, k - 1})}
+        out.append({'north': n, 'south': s, 'target': target, 'value': sol.value, 'exact': sol.exact,
+                    'first': list(sol.first) if sol.first else None, 'per_layout': sol.per_layout,
+                    'first_cards': [list(x) for x in sol.first_cards()], 'difficulty': sol.difficulty(),
+                    'lines': lines, 'nodes': len(sol.search.memo)})
+    return out
+
+
 def write(name: str, data) -> None:
     path = OUT / name
     path.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False),
@@ -337,6 +361,7 @@ def main() -> None:
     write('lin.json', export_lin(games))
     write('lin_hostile.json', export_hostile_lin(games))
     write('dd.json', export_dd(games))
+    write('suit_combos.json', export_suit_combos())
 
 
 if __name__ == '__main__':

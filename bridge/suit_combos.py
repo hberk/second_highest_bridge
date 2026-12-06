@@ -158,15 +158,15 @@ class Search:
         hit = self.memo.get(key)
         if hit is not None:
             return hit
-        unplayed = n | s | (self.out & ~pe & ~pw)
         front: dict = {}
+        unplayed = n | s | (self.out & ~pe & ~pw)
         for seat, hand in (('N', n), ('S', s)):
-            if not hand:
-                continue
             for r in self.reps(hand, unplayed):
                 child = self.play(ORDER[seat], 1, ((seat, r),), *self._take(seat, r, n, s), pe, pw, won, live)
                 for v in child:
                     front.setdefault(v, (seat, r, v))
+                if live in child:   # every layout made: no other card can do better
+                    return self._keep(key, {live: front[live]})
         front = self.prune(front)
         self.memo[key] = front
         return front
@@ -198,7 +198,6 @@ class Search:
                 for v in self.play(order, pos + 1, plays + ((seat, None),), n, s, pe, pw, won, live):
                     front[v] = (None, v)
             else:
-                # the cards on this trick still count: they decide who wins it
                 unplayed = n | s | (self.out & ~pe & ~pw)
                 for _, c in plays:
                     if c is not None:
@@ -207,11 +206,38 @@ class Search:
                     child = self.play(order, pos + 1, plays + ((seat, r),), *self._take(seat, r, n, s), pe, pw, won, live)
                     for v in child:
                         front.setdefault(v, (r, v))
+                    if live in child:
+                        return self._keep(key, {live: front[live]})
                 front = self.prune(front)
         else:
             front = self._defend(order, pos, plays, seat, n, s, pe, pw, won, live)
         self.memo[key] = front
         return front
+
+    def _keep(self, key, front: dict) -> dict:
+        self.memo[key] = front
+        return front
+
+    def lead_choices(self, n: int, s: int, pe: int, pw: int, won: int, live: int) -> list:
+        """[(seat, rank, front after leading it)], one card per run of equals."""
+        unplayed = n | s | (self.out & ~pe & ~pw)
+        out = []
+        for seat, hand in (('N', n), ('S', s)):
+            for r in self.reps(hand, unplayed):
+                out.append((seat, r, self.play(ORDER[seat], 1, ((seat, r),), *self._take(seat, r, n, s), pe, pw, won, live)))
+        return out
+
+    def follow_choices(self, order, pos: int, plays: tuple, n: int, s: int, pe: int, pw: int, won: int, live: int) -> list:
+        """[(rank, front after playing it)] for declarer's hand order[pos]."""
+        seat = order[pos]
+        hand = n if seat == 'N' else s
+        # the cards on this trick still count: they decide who wins it
+        unplayed = n | s | (self.out & ~pe & ~pw)
+        for _, c in plays:
+            if c is not None:
+                unplayed |= 1 << c
+        return [(r, self.play(order, pos + 1, plays + ((seat, r),), *self._take(seat, r, n, s), pe, pw, won, live))
+                for r in self.reps(hand, unplayed)]
 
     def options(self, seat: str, pe: int, pw: int, live: int) -> dict:
         """{card or None: the live layouts where seat can play it}."""
@@ -277,6 +303,26 @@ class Solution:
     def line(self, i: int) -> list[tuple[tuple, str]]:
         """Play the line against layout i, the defenders playing their best
         against it: [(plays, winner seat), ...]."""
+        return self._walk(i)
+
+    def difficulty(self) -> float:
+        """How many traps the line holds: at each card declarer chooses along
+        it, the share of the choices that lower the chance, added up over the
+        play and averaged over the layouts by their chance. 0: any card works."""
+        total = 0.0
+        for i, (_, _, p) in enumerate(self.splits):
+            shares = []
+            self._walk(i, lambda best, opts: shares.append(
+                sum(o < best - 1e-12 for o in opts) / len(opts)) if len(opts) > 1 else None)
+            run = 0.0   # a plain loop, not sum(): 3.12's sum() rounds differently from the TS port
+            for x in shares:
+                run += x
+            total += p * run
+        return total
+
+    def _walk(self, i: int, visit=None) -> list[tuple[tuple, str]]:
+        """The line against layout i. `visit(best, options)` sees each card
+        declarer chooses: the chance at the node and after each choice."""
         s = self.search
         n, sh, pe, pw, won = self.north, self.south, 0, 0, 0
         live, vec = self.live, self.vector
@@ -286,14 +332,20 @@ class Solution:
             prov = front.get(vec)
             if prov is None:   # the target is made, or out of reach
                 break
+            if visit:
+                visit(s.weight(s.best(front)), [s.weight(s.best(f)) for _, _, f in s.lead_choices(n, sh, pe, pw, won, live)])
             seat, r, vec = prov
             order = ORDER[seat]
             plays = ((seat, r),)
             n, sh = s._take(seat, r, n, sh)
             for pos in (1, 2, 3):
                 who = order[pos]
-                prov = s.play(order, pos, plays, n, sh, pe, pw, won, live)[vec]
+                front = s.play(order, pos, plays, n, sh, pe, pw, won, live)
+                prov = front[vec]
                 if who in 'NS':
+                    if visit and (n if who == 'N' else sh):
+                        visit(s.weight(s.best(front)),
+                              [s.weight(s.best(f)) for _, f in s.follow_choices(order, pos, plays, n, sh, pe, pw, won, live)])
                     r, vec = prov
                     n, sh = s._take(who, r, n, sh)
                 else:
