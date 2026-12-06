@@ -175,8 +175,8 @@ def test_twist_three_three_is_the_bad_split():
 
 
 def test_difficulty_ranks_traps():
-    # any card makes two tricks with A9432 opposite K5 bar a few; QJ32 opposite A54 is full of traps
+    # A9432 opposite K5, two tricks: its one trap costs little; QJ32 opposite A54 has costly ones
     easy = solve('A9432', 'K5', 2).difficulty()
     hard = solve('QJ32', 'A54', 2).difficulty()
-    assert round(easy, 2) == 0.25 and round(hard, 2) == 1.72
+    assert round(easy, 3) == 0.023 and round(hard, 3) == 0.929
     assert solve('A9432', 'K5', 1).difficulty() == 0

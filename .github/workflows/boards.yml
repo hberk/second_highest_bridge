@@ -57,7 +57,9 @@ jobs:
         if: github.event_name != 'schedule'
         with:
           name: boards
-          path: boards.jsonl
+          path: |
+            boards.jsonl
+            boards-suit.jsonl
           if-no-files-found: ignore
           retention-days: 7
       - name: Publish STATS.md on the stats branch

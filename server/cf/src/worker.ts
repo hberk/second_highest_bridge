@@ -141,6 +141,9 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (path === '/dev/boards' && req.method === 'GET' && env.BRIDGE_DEV === '1' && env.BOARDS) {
       return json(200, (await env.BOARDS.prepare('SELECT * FROM boards ORDER BY id').all()).results);
     }
+    if (path === '/dev/suit' && req.method === 'GET' && env.BRIDGE_DEV === '1' && env.BOARDS) {
+      return json(200, (await env.BOARDS.prepare('SELECT * FROM suit_plays ORDER BY id').all()).results);
+    }
 
     const ws = WS_PATH.exec(path);
     if (ws && req.method === 'GET') {

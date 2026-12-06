@@ -166,6 +166,11 @@ export class SuitPlay {
     return c;
   }
 
+  /** The share of the best line's chance your cards kept: 1 is the best line. */
+  get kept(): number {
+    return this.sol.value > 0 ? this.yourChance / this.sol.value : 1;
+  }
+
   /** The best line against this layout, the defenders playing their best. */
   bestLine(): Trick[] {
     return this.sol.line(this.layout);

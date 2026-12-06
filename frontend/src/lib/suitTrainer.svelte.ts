@@ -25,6 +25,8 @@ export class SuitTrainer {
   /** Bumped after every card, since SuitPlay changes in place. */
   version = $state(0);
   loading = $state(false);
+  /** Called once a puzzle is played out (App.svelte shares it on the live site). */
+  onFinish: ((play: SuitPlay) => void) | null = null;
 
   constructor(private storage: Storage | null = typeof localStorage === 'undefined' ? null : localStorage,
     private random: () => number = Math.random) {
@@ -83,8 +85,9 @@ export class SuitTrainer {
     if (!p) return;
     p.play(seat, card);
     if (p.done) {
-      this.results = { ...this.results, [p.puzzle.id]: p.sol.value > 0 ? p.yourChance / p.sol.value : 1 };
+      this.results = { ...this.results, [p.puzzle.id]: p.kept };
       this.save();
+      this.onFinish?.(p);
     }
     this.version++;
   }

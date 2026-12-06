@@ -27,6 +27,7 @@ A record (`shareRecord.ts`, `SharedBoard`) holds:
 | solo | the board as LIN: hands, calls, play, claim |
 | challenge | the LIN, the deal's id in `data/solved_deals.json`, and the grade: your score and the robots', and each side's bidding and play loss against par |
 | training | the deal's id in `data/training_deals.json`, the board number (dealer and vulnerability), the calls, and your score, the robots' and par |
+| suit | a Suit play puzzle (since 2026-12-06): the puzzle's id in `data/suit_puzzles.json`, West's cards (East holds the rest), every card of the play, and the share of the best line's chance your cards kept |
 
 and the app's version. **Never**: a name, a player or device id, a cookie, an
 address, the alert text (a self-alert is typed text) or a board's label. The
@@ -71,6 +72,26 @@ which `boards.ts` creates on first use:
 | `par` | training: par on the board |
 | `lin` | solo and challenge: the whole board as LIN, to replay in History or research/ |
 
+**Suit play puzzles** go to their own table, **`suit_plays`**, made with
+`boards` (`server/cf/src/suitPlays.ts`). The play is replayed there: the puzzle
+must exist, West's cards must be cards North and South lack, every card must
+come from its seat's hand, a seat discards only when out of the suit, and the
+play runs until North and South are both out. The tricks, and whether the
+target was made, are counted there. The one number taken from the app is
+`kept`: grading it needs the suit solver, far past a Worker's 10 ms, so it is
+only range-checked (0 to 1), and the stored play can be graded again offline
+with `bridge/suit_combos.py`.
+
+| column | holds |
+|---|---|
+| `day`, `app` | as in `boards` |
+| `puzzle_id`, `level`, `target` | the puzzle, its level and the tricks it asks for |
+| `west` | West's cards (`QJT8`, `-` for none); East holds the rest |
+| `tricks`, `made` | declarer's tricks in the suit, and 1 if the target was made |
+| `kept` | the share of the best line's chance your cards kept: 1 is the best line |
+| `best`, `difficulty` | the puzzle's best chance and difficulty score, when it was played |
+| `plays` | every card, tricks split by ` / `: `N2 E6 S5 W7 / NA E- SK WT / ...` |
+
 Free plan: D1 allows 5 GB, 100,000 rows written and 5 million read a day, apart
 from the Durable Object allowance the tables use. A row is under 1 KB.
 
@@ -113,6 +134,15 @@ FROM boards WHERE mode = 'challenge' GROUP BY deal_id ORDER BY AVG(margin) DESC 
 -- Bidding training: the deals where players out-bid the robots by most
 SELECT deal_id, COUNT(*) AS boards, ROUND(AVG(margin)) AS avg_margin, ROUND(AVG(par - robot)) AS robots_short_of_par
 FROM boards WHERE mode = 'training' GROUP BY deal_id ORDER BY AVG(margin) DESC LIMIT 20;
+
+-- Suit play: per level, how often players make the target and find the best line
+SELECT level, COUNT(*) AS plays, ROUND(100 * AVG(made)) AS made_pct, ROUND(100 * AVG(kept >= 0.9999)) AS best_line_pct,
+       ROUND(100 * AVG(kept)) AS chance_kept_pct
+FROM suit_plays GROUP BY level ORDER BY AVG(difficulty);
+
+-- Suit play: the puzzles players find hardest, against their difficulty score
+SELECT puzzle_id, level, difficulty, COUNT(*) AS plays, ROUND(100 * AVG(kept >= 0.9999)) AS best_line_pct
+FROM suit_plays GROUP BY puzzle_id HAVING plays >= 3 ORDER BY best_line_pct, difficulty DESC LIMIT 20;
 
 -- Contracts the robots declared and went down in (North, East or West declaring)
 SELECT contract, COUNT(*) AS played, SUM(tricks < CAST(substr(contract, 1, 1) AS INTEGER) + 6) AS down

@@ -291,6 +291,14 @@ export class Search {
 
 export type Trick = { plays: Play[]; winner: PSeat };
 
+/** One choice: the chance each card gives up, as a share of the best, averaged over the cards. */
+function trapCost(best: number, opts: number[]): number {
+  if (best <= 0) return 0;
+  let lost = 0;
+  for (const o of opts) if (o < best - 1e-12) lost += (best - o) / best;
+  return lost / opts.length;
+}
+
 export class Solution {
   readonly search: Search;
   readonly splits: Layout[];
@@ -344,7 +352,7 @@ export class Solution {
     this.splits.forEach(([, , p], i) => {
       const shares: number[] = [];
       this.walk(i, (best, opts) => {
-        if (opts.length > 1) shares.push(opts.filter((o) => o < best - 1e-12).length / opts.length);
+        if (opts.length > 1) shares.push(trapCost(best, opts));
       });
       let sum = 0;
       for (const x of shares) sum += x;

@@ -21,7 +21,7 @@
   import { RemoteTable } from './lib/table/remote.svelte';
   import { TABLE_ID_RE, restingAt } from './lib/table/protocol';
   import { shareBoard } from './lib/share';
-  import { playedShare, trainingShare } from './lib/shareRecord';
+  import { playedShare, suitShare, trainingShare } from './lib/shareRecord';
 
   type Screen = 'home' | 'table' | 'training' | 'challenge' | 'history' | 'howto' | 'remote';
   const SCREENS: Screen[] = ['home', 'table', 'training', 'challenge', 'history', 'howto'];
@@ -54,6 +54,9 @@
         shareBoard(shareStorage, trainingShare(board.dealId, board.boardNum, board.calls,
           { score: recap.score, par: recap.par.score, robotScore: recap.robotScore }));
       }
+    };
+    suit.onFinish = (play) => {
+      if (settings.shareResults) shareBoard(shareStorage, suitShare(play.puzzle.id, play.west, play.tricks, play.kept));
     };
   }
 

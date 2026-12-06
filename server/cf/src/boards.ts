@@ -24,6 +24,7 @@ import type { HistoryRecord } from '../../../frontend/src/lib/saves';
 import {
   MAX_SHARE_BATCH, MAX_SHARE_BYTES, SHARE_MODES, type SharedBoard,
 } from '../../../frontend/src/lib/shareRecord';
+import { SUIT_COLUMNS, SUIT_INSERT, SUIT_SCHEMA, suitRowFor, type SuitRow } from './suitPlays';
 import {
   challengeGrade, isChallengeHands, isTrainingDeal, possibleRobotGrade, possibleTrainingRobot, trainingScores,
 } from './grading';
@@ -103,8 +104,8 @@ function nsScore(r: HistoryRecord): number | null {
   return r.result.winner === 'N/S' ? r.result.points : -r.result.points;
 }
 
-/** The row for one shared board, or why it was refused. */
-export function rowFor(b: unknown, day: string): BoardRow | string {
+/** The row for one shared board (a Suit play puzzle goes to its own table), or why it was refused. */
+export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
   if (!isObject(b) || b.v !== 1) return 'not a board';
   const mode = b.mode as string;
   if (!SHARE_MODES.includes(mode as SharedBoard['mode'])) return 'mode';
@@ -114,6 +115,8 @@ export function rowFor(b: unknown, day: string): BoardRow | string {
     you: null, robot: null, margin: null, your_bidding_loss: null, your_play_loss: null,
     robot_bidding_loss: null, robot_play_loss: null, par: null, lin: null,
   };
+
+  if (mode === 'suit') return suitRowFor(b, day);
 
   if (mode === 'training') {
     // Bidding only: the deal is data/training_deals.json's `deal_id`, dealt
@@ -178,7 +181,7 @@ let ready: Promise<unknown> | null = null;
 
 /** The rows of a batch the app sent, and why any board was refused; a
  *  refused board is skipped, never the batch. */
-export function rowsFor(text: string, now = new Date()): { rows: BoardRow[]; refused: string[] } {
+export function rowsFor(text: string, now = new Date()): { rows: (BoardRow | SuitRow)[]; refused: string[] } {
   if (text.length > MAX_SHARE_BYTES) return { rows: [], refused: ['too big'] };
   let body: unknown;
   try {
@@ -188,7 +191,7 @@ export function rowsFor(text: string, now = new Date()): { rows: BoardRow[]; ref
   }
   const boards = isObject(body) && Array.isArray(body.boards) ? body.boards.slice(0, MAX_SHARE_BATCH) : [];
   const day = now.toISOString().slice(0, 10);
-  const rows: BoardRow[] = [];
+  const rows: (BoardRow | SuitRow)[] = [];
   const refused: string[] = [];
   for (const b of boards) {
     const row = rowFor(b, day);
@@ -198,12 +201,16 @@ export function rowsFor(text: string, now = new Date()): { rows: BoardRow[]; ref
   return { rows, refused };
 }
 
-/** Write rows, making the table on first use. */
-export async function insertRows(db: D1Database, rows: BoardRow[]): Promise<void> {
+const isSuitRow = (row: BoardRow | SuitRow): row is SuitRow => 'puzzle_id' in row;
+
+/** Write rows, making the tables on first use. */
+export async function insertRows(db: D1Database, rows: (BoardRow | SuitRow)[]): Promise<void> {
   if (!rows.length) return;
-  ready ??= db.prepare(SCHEMA).run().catch((e) => { ready = null; throw e; });
+  ready ??= db.batch([db.prepare(SCHEMA), db.prepare(SUIT_SCHEMA)]).catch((e) => { ready = null; throw e; });
   await ready;
-  await db.batch(rows.map((row) => db.prepare(INSERT).bind(...COLUMNS.map((k) => row[k]))));
+  await db.batch(rows.map((row) => isSuitRow(row)
+    ? db.prepare(SUIT_INSERT).bind(...SUIT_COLUMNS.map((k) => row[k]))
+    : db.prepare(INSERT).bind(...COLUMNS.map((k) => row[k]))));
 }
 
 /** Store a batch the app sent. Returns how many rows went in. */

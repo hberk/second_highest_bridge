@@ -155,11 +155,17 @@ remains the reference.
   chance scaled by what each card kept of it) against the best, the cards that
   cost, the best line against this layout and the best line by split. The 150
   puzzles (`data/suit_puzzles.json`, from `research/make_suit_puzzles.py`)
-  come in three levels, thirds by `Solution.difficulty` (the share of losing
-  choices along the best line, summed and weighted by layout chance); each is
+  come in three levels, thirds by `Solution.difficulty` (along the best line,
+  each choice that lowers the chance counts by the share of the chance it
+  gives up, averaged over the choices, summed over the play and weighted by
+  layout chance: the user asked on 2026-12-06 that a costly trap count more
+  than a cheap one); each is
   solved in the browser as it opens (median 64 ms, slowest 3.5 s in Node),
   since a puzzle's search is capped at 60,000 positions. Progress and results
-  are kept in `shb-suit-v1` (`suitTrainer.svelte.ts`).
+  are kept in `shb-suit-v1` (`suitTrainer.svelte.ts`), and each finished
+  puzzle is shared like a finished board (mode `suit`,
+  [SHARED_BOARDS.md](SHARED_BOARDS.md)), so the levels can be checked against
+  how people actually do.
 - **Two-tap bidding with meanings** (`BidPad.svelte`, `meanings.ts`). Every
   call is a button. The first tap opens a box saying what the call would mean
   here; tapping the same button again makes it; the box also takes a

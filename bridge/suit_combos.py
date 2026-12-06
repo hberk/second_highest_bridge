@@ -269,6 +269,17 @@ class Search:
         return cur
 
 
+def _trap_cost(best: float, opts: list[float]) -> float:
+    """One choice: the chance each card gives up, as a share of the best, averaged over the cards."""
+    if best <= 0:
+        return 0.0
+    lost = 0.0
+    for o in opts:
+        if o < best - 1e-12:
+            lost += (best - o) / best
+    return lost / len(opts)
+
+
 class Solution:
     """The best line for a target: its chance, its first card, the layouts it
     makes, and a way to play it out against any layout."""
@@ -306,14 +317,15 @@ class Solution:
         return self._walk(i)
 
     def difficulty(self) -> float:
-        """How many traps the line holds: at each card declarer chooses along
-        it, the share of the choices that lower the chance, added up over the
+        """How costly the line's traps are: at each card declarer chooses along
+        it, each choice that lowers the chance counts by the share of the
+        chance it gives up (a card that loses everything counts 1, one that
+        loses a tenth of it 0.1), averaged over the choices; added up over the
         play and averaged over the layouts by their chance. 0: any card works."""
         total = 0.0
         for i, (_, _, p) in enumerate(self.splits):
             shares = []
-            self._walk(i, lambda best, opts: shares.append(
-                sum(o < best - 1e-12 for o in opts) / len(opts)) if len(opts) > 1 else None)
+            self._walk(i, lambda best, opts: shares.append(_trap_cost(best, opts)) if len(opts) > 1 else None)
             run = 0.0   # a plain loop, not sum(): 3.12's sum() rounds differently from the TS port
             for x in shares:
                 run += x
