@@ -435,6 +435,9 @@ describe('the running score and the rematch (MP12)', () => {
     expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1]);
     playBoard(s, c);
     expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1, 2]);
+  });
+});
+
 describe('claims', () => {
   it('declarer claims on lead; the table checks it again, and refuses anyone else', () => {
     const c = ctx({ random: prng(33) });
