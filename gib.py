@@ -371,7 +371,7 @@ ILLEGAL = []
 #: hand (the 2026-12-07 handoff survey). False is off.
 LEBENSOHL_WEAK_TWO = True
 LEBENSOHL_INVITE = 8
-LEBENSOHL_GF = 12
+LEBENSOHL_GF: int | None = 12
 LEBENSOHL_STRONG = 18
 LEBENSOHL_ACCEPT = 15
 #: Measured variants: 'judge' (judgement points) or 'points' (HCP plus a
@@ -382,6 +382,10 @@ LEBENSOHL_ACCEPT = 15
 LEBENSOHL_COUNT = 'judge'
 LEBENSOHL_GAME_JUMP: int | None = None
 LEBENSOHL_NT_ACCEPT = True
+#: ...a jump to three where two of the suit is available (over 2♦ or 2♥)
+#: as the invitation, or two of it on 0-11; and LEBENSOHL_GF None treats a
+#: game-forcing hand as invitational (no cuebid or notrump game).
+LEBENSOHL_JUMP_INVITE = True
 
 
 def _lebensohl_spot(ctx: Ctx) -> tuple | None:
@@ -428,10 +432,10 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
     if ctx.me == advancer and not ours:
         five = [s for s in unbid if h.len[s] >= 5]
         if (five and LEBENSOHL_GAME_JUMP is not None and h.points >= LEBENSOHL_GAME_JUMP
-                and ctx.ok(f"4{five[0]}")):
+                and ctx.ok(f"4{five[0]}") and not ctx.ok(f"2{five[0]}")):
             m = max(five, key=lambda s: (h.len[s], SUITS.index(s)))
             return f"4{m}", f"5+ {SYM[m]}, {LEBENSOHL_GAME_JUMP}+ points. To play."
-        if pts >= LEBENSOHL_GF:
+        if LEBENSOHL_GF is not None and pts >= LEBENSOHL_GF:
             if five and ctx.ok(f"4{five[0]}"):
                 m = max(five, key=lambda s: (h.len[s], SUITS.index(s)))
                 return f"4{m}", f"5+ {SYM[m]}, game values. To play."
@@ -444,6 +448,8 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
             return None
         s = _lebensohl_long(h, their)
         two = f"2{s}"
+        if not LEBENSOHL_JUMP_INVITE and ctx.ok(two):
+            return two, "Longest suit other than theirs. Answering the double."
         if pts >= LEBENSOHL_INVITE:
             call = f"3{s}"
             if ctx.ok(call):
@@ -462,7 +468,7 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
             return '3C', "Relay, forced. Artificial."
         return None
     if ctx.me == advancer and ours[:2] == ['2NT', '3C'] and len(ours) == 2:
-        if pts >= LEBENSOHL_GF:
+        if LEBENSOHL_GF is not None and pts >= LEBENSOHL_GF:
             if four and ctx.ok(cue):
                 return cue, f"Game forcing, a four-card unbid major, a {t} stopper. Artificial."
             if ctx.ok('3NT'):
