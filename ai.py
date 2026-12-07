@@ -2457,7 +2457,7 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
 #: map by IMPs lost: par was often 3NT): 2NT invites on NEG_X_NT_RAISE[0]+
 #: judgement points, 3NT on NEG_X_NT_RAISE[1]+. Opener, 1x (1y) X (P) 1NT (P)
 #: 2NT (P) ?, accepts on NEG_X_NT_ACCEPT+. None: off.
-NEG_X_NT_RAISE: tuple | None = None
+NEG_X_NT_RAISE: tuple | None = (14, 16)
 NEG_X_NT_ACCEPT = 14
 
 

@@ -510,6 +510,7 @@ from the variant's side; t as above.
 | 12-07 | ...responder balances 1x (P) 1y (2z) P (P) with a double on 0-2 of theirs and 8+ judgement points; opener leaves it in with three of theirs, else raises y with three, rebids five of x or bids a four-card suit (`EXPERT_BALANCE_X`) | +0.04, +0.03, -0.01 | +0.78, +0.59, -0.63 | 7 (5, 2), 6 (4, 2), 6 (2, 4) | on (your pick) |
 | 12-07 | ...the takeout doubler with extras over (1x) X (P) 2y (P): raise with four (17+, 15+ over a jump advance), 2NT strong balanced with a stopper, or a five-card suit (`EXPERT_DOUBLER_EXTRAS`). The raises of a jump advance went down | -0.04, -0.00, 0.00 | -1.89, -1.00, 0.00 | 9 (0, 6), 7 (0, 1), 0 | off |
 | 12-07 | ...the three kept rules together (the two reopening doubles, partner taking the three-level one out, and the balancing double; `r3/`) | +0.05, +0.29, +0.09 | +0.66, +2.12, +1.18 | 35 (20 better, 15 worse), 25 (16, 9), 27 (16, 11) | on (your pick) |
+| 12-07 | The gap map by IMPs lost (`/mnt/project-files/gap-cost-dec7/`): the negative doubler over opener's 1NT rebid, 1x (1y) X (P) 1NT (P), 2NT invites and 3NT on more, opener accepts on 14 (`NEG_X_NT_RAISE`; seeds 7M, 8M, 9M, 2,000 deals each; `/mnt/project-files/neg-x-nt/`) at 14-16 judgement points / 12-14 / 13-15 / 16-18 | 0.00, +0.04, 0.00 / -0.04, +0.01, 0.00 / 0.00, +0.01, 0.00 / 0.00, 0.00, 0.00 | 0.00, +1.36, 0.00 / -1.72, +0.35, 0.00 / 0.00, +0.35, 0.00 / 0 | 3 (0 better, 0 worse), 4 (2, 0), 0 / 3 (0, 3), 5 (2, 3), 0 / 3, 5, 0 / 0, 2, 0 | on at 14-16 (your pick) |
 
 ### The previous system (`ai_bid`)
 

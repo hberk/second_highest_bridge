@@ -1486,6 +1486,19 @@ def test_expert_gap_rules():
     assert bid('KS 10S 7S 4H 3H 2H AD KD 8D 5D 2D 7C 2C', *balance, 'X', 'Pass')[0] == '2H'
 
 
+def test_negative_doubler_raises_openers_1nt():
+    """1x (1y) X (P) 1NT (P): GIB's catch-all passed every hand "No game."
+    (the 2026-12-07 gap map by IMPs lost). 2NT on 14-15 judgement points,
+    3NT on 16+; opener accepts the invite on 14+ (NEG_X_NT_RAISE)."""
+    calls = ('1C', '1H', 'X', 'Pass', '1NT', 'Pass')
+    assert bid('KS 9S 3S 2S QH 5H 3H AD 10D 9D QC 10C 9C', *calls) == ('2NT', 'Invites 3NT.')
+    assert bid('KS QS 3S 2S QH 5H 3H KD 10D 9D QC 10C 9C', *calls) == ('3NT', 'Game values. To play.')
+    assert bid('AS 9S 3S 2S KH 5H 3H AD 10D 9D QC 10C 9C', *calls)[0] == 'Pass'     # 13
+    assert bid('AS QS 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', *calls, '2NT', 'Pass') == (
+        '3NT', 'Accepting the invitation.')
+    assert bid('JS 4S 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', *calls, '2NT', 'Pass')[0] == 'Pass'
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_') and callable(fn):

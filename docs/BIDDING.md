@@ -1514,6 +1514,16 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   the ones a defined rule answers, advancing a takeout double among them: on
   4,000 boards 4,547 of 5,092 handoffs remain real gaps, most of them the
   fallback's generic rebids (`_place`, `_rebid_alone`, `_response`).
+- **The negative doubler raises opener's 1NT** (2026-12-07, the gap map by
+  IMPs lost; ROBOT_PROGRESS 12-07). Ranking the gaps by IMPs lost against par
+  (3,200 library boards, `/mnt/project-files/gap-cost-dec7/`) put GIB's
+  catch-all for responder first, but the traces showed most of that cost comes
+  from earlier calls; the one gap call that was itself wrong is 1x (1y) X (P)
+  1NT (P), passed "No game." on every hand. Now 2NT invites on 14-15
+  judgement points and 3NT on 16+, the system's notrump line (28 with
+  opener's 12-14); opener accepts on 14 (`ai.NEG_X_NT_RAISE = (14, 16)`,
+  `NEG_X_NT_ACCEPT`). 0.00, +0.04, 0.00 a board over three sets of 2,000
+  (2 better, none worse); 12-14 lost.
 - **Three rules from expert calls at the gaps** (2026-12-07, ROBOT_PROGRESS
   12-07). 39,586 championship boards (1996-2002) replayed through the robots:
   of 64,147 expert calls where GIB hands off and no defined rule answers,

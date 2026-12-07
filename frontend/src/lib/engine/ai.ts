@@ -1436,10 +1436,14 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
   if (settingsAi.useGib) {
     const decision = gibBid(player, hand, auction);
     if (decision) {
-      if (OPENER_OVERCALL_REBID && decision[0] === 'Pass') {
-        return overcallRebidRules(player, hand, auction, legal, decision) ?? decision;
+      let d = decision;
+      if (OPENER_OVERCALL_REBID && d[0] === 'Pass') {
+        d = overcallRebidRules(player, hand, auction, legal, d) ?? d;
       }
-      return decision;
+      if (NEG_X_NT_RAISE && d[0] === 'Pass') {
+        d = negXNtRaise(player, hand, auction, legal) ?? d;
+      }
+      return d;
     }
   }
   let decision = previousSystem(player, hand, auction, legal);
@@ -1833,6 +1837,35 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
       }
     }
     return null;
+  }
+  return null;
+}
+
+/** The negative doubler over opener's 1NT rebid, 1x (1y) X (P) 1NT (P) ?:
+ *  2NT invites, 3NT on more; opener accepts the invite on a maximum. See ai.py. */
+export const NEG_X_NT_RAISE: [number, number] | null = [14, 16];
+export const NEG_X_NT_ACCEPT = 14;
+
+function negXNtRaise(player: Seat, hand: Card[], auction: AuctionState,
+                     legal: string[]): Decision | null {
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  if (v.length < 6 || !v[0][0] || v[1][0]) return null;
+  const b0 = parseBid(calls[0]), b1 = parseBid(calls[1]);
+  const isSuit = (x: string) => (SUITS as readonly string[]).includes(x);
+  if (!(b0 && b1 && b0[0] === 1 && b1[0] === 1 && isSuit(b0[1]) && isSuit(b1[1])
+        && calls[2] === 'X' && calls[3] === 'Pass' && calls[4] === '1NT' && calls[5] === 'Pass')) return null;
+  const h = new Hand(hand);
+  const [lo, hi] = NEG_X_NT_RAISE!;
+  const n = auction.calls.length;
+  if (v.length === 6 && auction.calls[n - 4][0] === player) {
+    if (h.judge >= hi && legal.includes('3NT')) return ['3NT', 'Game values. To play.'];
+    if (h.judge >= lo && legal.includes('2NT')) return ['2NT', 'Invites 3NT.'];
+    return null;
+  }
+  if (v.length === 8 && calls[6] === '2NT' && calls[7] === 'Pass' && auction.calls[n - 4][0] === player
+      && h.judge >= NEG_X_NT_ACCEPT && legal.includes('3NT')) {
+    return ['3NT', 'Accepting the invitation.'];
   }
   return null;
 }
