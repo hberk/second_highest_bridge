@@ -28,6 +28,8 @@ export type ClientMessage =
   | { type: 'stand' }
   | { type: 'call'; id: string; at: number; call: string; alert?: string }
   | { type: 'card'; id: string; at: number; seat: Seat; card: Card }
+  // Declarer claims this many of the tricks left, on lead (claim.ts checks it).
+  | { type: 'claim'; id: string; at: number; tricks: number }
   | { type: 'deal' }
   | { type: 'robot'; seat: Seat }
   | { type: 'reclaim' }
@@ -205,6 +207,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (!keys(m, ['type', 'id', 'at', 'seat', 'card'])) return null;
       if (!isStr(m.id, 40) || !INTENT_RE.test(m.id) || !isCount(m.at) || !isSeat(m.seat) || !isCard(m.card)) return null;
       return { type: 'card', id: m.id, at: m.at, seat: m.seat, card: { suit: m.card.suit as Suit, rank: m.card.rank as string } };
+    case 'claim':
+      if (!keys(m, ['type', 'id', 'at', 'tricks'])) return null;
+      if (!isStr(m.id, 40) || !INTENT_RE.test(m.id) || !isCount(m.at) || !isCount(m.tricks) || (m.tricks as number) > 13) return null;
+      return { type: 'claim', id: m.id, at: m.at, tricks: m.tricks as number };
     case 'lock':
       if (!keys(m, ['type', 'locked']) || typeof m.locked !== 'boolean') return null;
       return { type: 'lock', locked: m.locked };

@@ -19,10 +19,12 @@
   import Strain from '../components/Strain.svelte';
   import Scorecard from '../components/Scorecard.svelte';
   import SessionScore from '../components/SessionScore.svelte';
+  import ClaimSheet from '../components/ClaimSheet.svelte';
 
   let { game, onreview }: { game: TableSource; onreview?: () => void } = $props();
 
   const m = new TableModel(() => game);
+  let claimOpen = $state(false);
   useFastPlay(() => game);
 
   const me = $derived(m.me);
@@ -278,7 +280,13 @@
         </section>
       {/if}
 
+      {#if m.claimFrom}
+        <button class="btn full" onclick={() => (claimOpen = true)}>Claim tricks</button>
+      {/if}
+
       <SessionScore history={game.history} challengeLog={game.challengeLog} passedOut={game.passedOutCount} open />
     </aside>
   </div>
 </div>
+
+<ClaimSheet open={claimOpen} model={m} onclose={() => (claimOpen = false)} />

@@ -15,6 +15,7 @@ import {
 } from '../engine/auction';
 import { aiBidExplained, aiPlay, visibleHands } from '../engine/ai';
 import { scoreContract, type ScoreResult } from '../engine/scoring';
+import { checkClaim } from '../claim';
 import type { TrickLog } from '../engine/challenge';
 import type { HistoryRecord } from '../saves';
 import { robotReadings, robotShown, type Readings } from '../alerts';
@@ -46,6 +47,8 @@ export interface Action {
   call?: string;
   card?: Card;
   alert?: string;
+  /** Declarer's claim: this many of the tricks left, the rest to the defence. */
+  claim?: number;
 }
 
 export interface Board {
@@ -129,7 +132,15 @@ export function derive(board: Board): Derived {
   const played: Card[] = [];
   const tricksTaken: Record<Side, number> = { 'N/S': 0, 'E/W': 0 };
   let contract: Contract | null = null;
+  let claimed = false;
   for (const a of board.actions) {
+    if (a.claim !== undefined && contract) {
+      const left = 13 - tricksLog.length;
+      tricksTaken[contract.side] += a.claim;
+      tricksTaken[contract.side === 'N/S' ? 'E/W' : 'N/S'] += left - a.claim;
+      claimed = true;
+      break;
+    }
     if (a.call !== undefined) {
       if (a.alert !== undefined) alerts[calls.length] = a.alert;
       humanCall.push(a.human);
@@ -152,7 +163,7 @@ export function derive(board: Board): Derived {
     }
   }
   const passedOut = auction.passedOut;
-  const phase = !auction.isComplete ? 'bidding' : passedOut || tricksLog.length === 13 ? 'done' : 'playing';
+  const phase = !auction.isComplete ? 'bidding' : passedOut || claimed || tricksLog.length === 13 ? 'done' : 'playing';
   let toAct: Seat | null = null;
   if (phase === 'bidding') toAct = auction.currentPlayer();
   else if (phase === 'playing') {
@@ -302,6 +313,27 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
         return refuse('illegal', "That card can't be played now.");
       }
       b.actions.push({ seat: m.seat, human: true, card: { suit: m.card.suit, rank: m.card.rank } });
+      return ok;
+    }
+    case 'claim': {
+      const b = s.board;
+      const d = b ? derive(b) : null;
+      const c = d?.contract;
+      if (!b || !d || !c || d.phase !== 'playing' || d.trick.length) return refuse('not_now', 'You can claim on your lead.');
+      if (me.seat !== c.declarer || ownerOf(s, me.seat)?.id !== me.id || !d.toAct || actorOf(d, d.toAct) !== me.seat) {
+        return refuse('not_your_turn', 'Declarer claims, on their lead.');
+      }
+      if (m.at !== b.actions.length) return refuse('stale', 'The table moved on; try again.');
+      const left = 13 - d.tricksLog.length;
+      if (m.tricks < 1 || m.tricks > left) return refuse('illegal', `There are ${left} tricks left.`);
+      // The browser checked it first; the table checks again, with only what
+      // declarer can see, so the answer is the same.
+      const verdict = checkClaim({
+        hands: { [c.declarer]: d.hands[c.declarer], [c.dummy]: d.hands[c.dummy] }, side: c.side, trump: c.strain,
+        plays: d.tricksLog.flatMap((t) => t.plays), leader: d.toAct,
+      }, m.tricks);
+      if (verdict !== 'holds') return refuse('illegal', verdict === 'fails' ? 'Not a sure claim.' : 'Too early to check that claim.');
+      b.actions.push({ seat: me.seat, human: true, claim: m.tricks });
       return ok;
     }
     case 'robot': {

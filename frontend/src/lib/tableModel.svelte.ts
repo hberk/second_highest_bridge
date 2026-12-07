@@ -14,6 +14,7 @@ import type { ChallengeLogEntry, ChallengeResult, Phase } from './game.svelte';
 import type { HistoryRecord } from './saves';
 import { otherSideOf, partnerOf, seatAt, sideOf } from './seats';
 import { settings } from './settings.svelte';
+import type { ClaimPosition } from './claim';
 
 export const SEATS: Seat[] = ['North', 'East', 'South', 'West'];
 
@@ -60,6 +61,9 @@ export interface TableSource {
   undoBid?(): void;
   /** A person's name in the seat, at a multiplayer table; null for a robot. */
   playerName?(p: Seat): string | null;
+  /** Declarer claims this many of the tricks left, once claim.ts says the
+   *  claim holds. Ends the board. */
+  claim?(tricks: number): void;
 }
 
 /** Vulnerability from your side of the table. */
@@ -156,6 +160,31 @@ export class TableModel {
    *  won when "Always show Next trick" is off (you just lead). Leading a
    *  card works either way. */
   showNext = $derived(this.game.phase === 'trick_done' && (!this.leadNext || settings.alwaysNext));
+
+  /** The seat you would lead from if you claimed now: you declare, and it's
+   *  your lead, from your hand or dummy's. Null when you can't claim. */
+  claimFrom = $derived.by((): Seat | null => {
+    const g = this.game;
+    if (!g.claim || this.contract?.declarer !== this.me || g.gameOver) return null;
+    if (this.leadNext) return this.leadNext;
+    return g.phase === 'playing' && !g.trick.length && (this.who === this.me || this.who === this.partner) ? this.who : null;
+  });
+  /** Tricks still to play. */
+  tricksLeft = $derived(13 - this.game.tricksLog.length);
+
+  /** What the claim check needs: only cards declarer can see. */
+  claimPosition(): ClaimPosition | null {
+    const c = this.contract;
+    const from = this.claimFrom;
+    if (!c || !from) return null;
+    return {
+      hands: { [this.me]: $state.snapshot(this.game.hands[this.me]), [this.partner]: $state.snapshot(this.game.hands[this.partner]) },
+      side: c.side,
+      trump: c.strain,
+      plays: $state.snapshot(this.game.tricksLog.flatMap((t) => t.plays)) as Play[],
+      leader: from,
+    };
+  }
 
   /** Whether a seat's cards can be tapped now. */
   canPlay(p: Seat): boolean {

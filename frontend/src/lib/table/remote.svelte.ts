@@ -429,6 +429,14 @@ export class RemoteTable implements TableSource {
     this.act({ type: 'card', id: this.intentId(), at: b.at, seat: player, card: { suit: c.suit, rank: c.rank } });
   }
 
+  /** Claim on your lead: the browser has checked it (claim.ts). */
+  claim(tricks: number): void {
+    if (this.hold === 'trick') this.nextTrick();
+    const b = this.shown;
+    if (!b || this.hold !== 'none' || this.queue.length || b.phase !== 'playing' || b.trick.length) return;
+    this.act({ type: 'claim', id: this.intentId(), at: b.at, tricks });
+  }
+
   startPlay(): void {
     if (this.hold !== 'contract') return;
     this.hold = 'none';
