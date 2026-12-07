@@ -4169,7 +4169,7 @@ function reverseRaised(ctx: Ctx, suit?: Suit): boolean {
 
 /** A reopening double on a doubleton in their suit needs extra values. */
 export const REOPEN_DOUBLETON_HCP = 15;
-const REOPEN = 'Reopening double: takeout. Partner may pass for penalty.';
+export const REOPEN = 'Reopening double: takeout. Partner may pass for penalty.';
 
 /** Their suit, when the auction began 1x (y) P (P) -- our one-level
  *  opening, their natural overcall at the one or two level, two passes --

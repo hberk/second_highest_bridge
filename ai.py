@@ -2347,7 +2347,7 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
         others = [s for s in SUITS if s not in (x, y)]
         if (EXPERT_REOPEN_TWO and lvl <= 2 and h.len[y] == 2
                 and all(h.len[s] >= 3 for s in others)):
-            return 'X', f"Reopening: 2 {sym[y]}, 3+ in the other suits."
+            return 'X', gib.REOPEN   # GIB's own reopening double: one alert
         if (EXPERT_REOPEN_THREE and lvl == 3 and h.len[y] <= 1
                 and h.judge >= EXPERT_REOPEN_THREE_JUDGE):
             return 'X', f"Reopening: short in {sym[y]}, extra values."
@@ -2357,27 +2357,31 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
     if (EXPERT_REOPEN_THREE and len(v) == 6 and v[0][0] and auction.calls[-4][0] == player
             and bids[0] and bids[0][0] == 1 and suit(0) and suit(1) and bids[1][0] == 3
             and calls[2] == 'Pass' and calls[3] == 'Pass' and calls[4] == 'X'
-            and calls[5] == 'Pass' and base[0] == 'Pass'):
+            and calls[5] == 'Pass'):
         x, y = suit(0), suit(1)
+        answer = "Natural, answering the reopening double."   # whatever the length
+        if base[0] != 'Pass':
+            # Another rule's bid here keeps its call and takes the same words.
+            return base[0], answer
         leave = EXPERT_REOPEN_THREE_LEAVE
         if leave is not None and h.len[y] >= leave:
             return 'Pass', f"Penalty: {leave}+ {sym[y]}."
         if h.len[x] >= 3:
             call = _cheapest(x, 3, legal)
             if call and parse_bid(call)[0] <= 4:
-                return call, f"3+ {sym[x]}, answering the double."
+                return call, answer
         for s in sorted((s for s in SUITS if s not in (x, y) and h.len[s] >= 4),
                         key=lambda s: (s not in gib.MAJORS, -h.len[s], SUITS.index(s))):
             call = _cheapest(s, 3, legal)
             if call and parse_bid(call)[0] <= (4 if s in gib.MAJORS else 3):
-                return call, f"4+ {sym[s]}, answering the double."
+                return call, answer
         if leave is None or h.len[y] < leave:
             # Never leave it in: the longest other suit, or opener's suit.
             own = [s for s in SUITS if s != y]
             best = max(own, key=lambda s: (h.len[s], s == x, -SUITS.index(s)))
             call = _cheapest(best, 3, legal)
             if call and parse_bid(call)[0] <= 4:
-                return call, f"Longest suit other than theirs, {sym[best]}. Answering the double."
+                return call, answer
         return None
 
     # Responder balances: 1x (P) 1y (2z) P (P) ?
@@ -2396,24 +2400,31 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
             and bids[0] and bids[0][0] == 1 and suit(0) and calls[1] == 'Pass'
             and bids[2] and bids[2][0] == 1 and suit(2) and bids[3] and bids[3][0] == 2
             and suit(3) and calls[4] == 'Pass' and calls[5] == 'Pass' and calls[6] == 'X'
-            and calls[7] == 'Pass' and base[0] == 'Pass'):
+            and calls[7] == 'Pass'):
         x, y, z = suit(0), suit(2), suit(3)
+        # One alert for every answer, so the call never tells the cards. Every
+        # hand is answered here: at most 2 of z, 2 of y, 4 of x and 3 of the
+        # fourth suit is 11 cards, so no hand falls through to another rule.
+        answer = "Natural, answering partner's balancing double."
+        if base[0] != 'Pass':
+            # Another rule's bid here keeps its call and takes the same words.
+            return base[0], answer
         if h.len[z] >= 3:
             return 'Pass', f"Penalty: 3+ {sym[z]}."
         if h.len[y] >= 3:
             call = _cheapest(y, 2, legal)
             if call and parse_bid(call)[0] <= 3:
-                return call, f"3+ {sym[y]}, answering the double."
+                return call, answer
         if h.len[x] >= 5:
             call = _cheapest(x, 2, legal)
             if call and parse_bid(call)[0] <= 3:
-                return call, f"5+ {sym[x]}, answering the double."
+                return call, answer
         for s in sorted((s for s in SUITS if s not in (x, y, z) and h.len[s] >= 4),
                         key=lambda s: (-h.len[s], SUITS.index(s))):
             call = _cheapest(s, 2, legal)
             if call and parse_bid(call)[0] <= 3:
-                return call, f"4+ {sym[s]}, answering the double."
-        return None
+                return call, answer
+        return None   # never reached: such a hand would hold at most 11 cards
 
     # The doubler with extras: (1x) X (P) 2y (P) ?
     if (EXPERT_DOUBLER_EXTRAS and len(v) == 5 and not v[0][0] and v[1][0]

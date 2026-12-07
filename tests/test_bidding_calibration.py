@@ -546,6 +546,35 @@ def test_a_bid_alert_depends_only_on_the_auction_and_the_call():
             auction.apply_call(who, call)
     assert len(seen) > 1000, "too few bids exercised to mean anything"
 
+    # Spots too rare in random auctions, where the expert-call rules
+    # (ai._expert_gap_rules) once worded the same call by the hand (the PR #83
+    # review): every hand dealt to the seat on turn, the auction fixed.
+    spots = [
+        'North 1H 1S Pass Pass',                 # opener reopens
+        'North 1H 2C Pass Pass',
+        'North 1H 3C Pass Pass',
+        'North 1H 3C Pass Pass X Pass',          # answers to the 3-level reopening
+        'North 1S 3D Pass Pass X Pass',
+        'North 1D Pass 1H 2C Pass Pass',         # responder balances
+        'North 1D Pass 1H 2C Pass Pass X Pass',  # opener answers it
+        'North 1C Pass 1S 2H Pass Pass X Pass',
+    ]
+    for spot in spots:
+        dealer, *prefix = spot.split()
+        alerts: dict = {}
+        for _ in range(600):
+            hands = deal()
+            auction = AuctionState(dealer=dealer, vulnerability='None')
+            for call in prefix:
+                auction.apply_call(auction.current_player(), call)
+            who = auction.current_player()
+            call, why = ai.ai_bid_explained(who, hands[who], auction)
+            if call != 'Pass':
+                first = alerts.setdefault(call, why)
+                assert first == why, (
+                    f"same call, same auction, different alert -- it reads the "
+                    f"hand out: {spot} {call}: {first!r} vs {why!r}")
+
 
 if __name__ == '__main__':
     for name, fn in list(globals().items()):

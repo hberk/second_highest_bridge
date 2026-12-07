@@ -9,7 +9,7 @@ import {
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
-import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, LOTT_MAX, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
+import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, LOTT_MAX, nameTheSuit, REOPEN, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
 // meanings.ts imports this module; its functions are only called, never at load.
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
@@ -1727,7 +1727,7 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
     const x = suit(0)!, y = suit(1)!, l = lvl(1);
     const others = SUITS.filter((s) => s !== x && s !== y);
     if (EXPERT_REOPEN_TWO && l <= 2 && h.len[y] === 2 && others.every((s) => h.len[s] >= 3)) {
-      return ['X', `Reopening: 2 ${SUIT_SYM[y]}, 3+ in the other suits.`];
+      return ['X', REOPEN]; // GIB's own reopening double: one alert
     }
     if (EXPERT_REOPEN_THREE && l === 3 && h.len[y] <= 1 && h.judge >= EXPERT_REOPEN_THREE_JUDGE) {
       return ['X', `Reopening: short in ${SUIT_SYM[y]}, extra values.`];
@@ -1738,20 +1738,23 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
   // Partner answers the three-level reopening: 1x (3y) P (P) X (P) ?
   if (EXPERT_REOPEN_THREE && v.length === 6 && v[0][0] && auction.calls[n - 4][0] === player
       && lvl(0) === 1 && suit(0) && suit(1) && lvl(1) === 3 && calls[2] === 'Pass'
-      && calls[3] === 'Pass' && calls[4] === 'X' && calls[5] === 'Pass' && base[0] === 'Pass') {
+      && calls[3] === 'Pass' && calls[4] === 'X' && calls[5] === 'Pass') {
     const x = suit(0)!, y = suit(1)!;
+    const answer = 'Natural, answering the reopening double.'; // whatever the length
+    // Another rule's bid here keeps its call and takes the same words.
+    if (base[0] !== 'Pass') return [base[0], answer];
     const leave = EXPERT_REOPEN_THREE_LEAVE;
     if (leave !== null && h.len[y] >= leave) return ['Pass', `Penalty: ${leave}+ ${SUIT_SYM[y]}.`];
     if (h.len[x] >= 3) {
       const call = cheapest(x, 3, legal);
-      if (call && parseBid(call)![0] <= 4) return [call, `3+ ${SUIT_SYM[x]}, answering the double.`];
+      if (call && parseBid(call)![0] <= 4) return [call, answer];
     }
     const fours = SUITS.filter((s) => s !== x && s !== y && h.len[s] >= 4)
       .sort((a, b) => (Number(!major(a)) - Number(!major(b))) || (h.len[b] - h.len[a])
         || (SUITS.indexOf(a) - SUITS.indexOf(b)));
     for (const s of fours) {
       const call = cheapest(s, 3, legal);
-      if (call && parseBid(call)![0] <= (major(s) ? 4 : 3)) return [call, `4+ ${SUIT_SYM[s]}, answering the double.`];
+      if (call && parseBid(call)![0] <= (major(s) ? 4 : 3)) return [call, answer];
     }
     if (leave === null || h.len[y] < leave) {
       const own = SUITS.filter((s) => s !== y);
@@ -1762,9 +1765,7 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
         if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) best = s;
       }
       const call = cheapest(best, 3, legal);
-      if (call && parseBid(call)![0] <= 4) {
-        return [call, `Longest suit other than theirs, ${SUIT_SYM[best]}. Answering the double.`];
-      }
+      if (call && parseBid(call)![0] <= 4) return [call, answer];
     }
     return null;
   }
@@ -1783,22 +1784,26 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
   if (EXPERT_BALANCE_X && v.length === 8 && v[0][0] && auction.calls[n - 8][0] === player
       && lvl(0) === 1 && suit(0) && calls[1] === 'Pass' && lvl(2) === 1 && suit(2)
       && lvl(3) === 2 && suit(3) && calls[4] === 'Pass' && calls[5] === 'Pass'
-      && calls[6] === 'X' && calls[7] === 'Pass' && base[0] === 'Pass') {
+      && calls[6] === 'X' && calls[7] === 'Pass') {
     const x = suit(0)!, y = suit(2)!, z = suit(3)!;
+    // One alert for every answer, so the call never tells the cards. Every
+    // hand is answered here (one that isn't would hold at most 11 cards).
+    const answer = "Natural, answering partner's balancing double.";
+    if (base[0] !== 'Pass') return [base[0], answer];
     if (h.len[z] >= 3) return ['Pass', `Penalty: 3+ ${SUIT_SYM[z]}.`];
     if (h.len[y] >= 3) {
       const call = cheapest(y, 2, legal);
-      if (call && parseBid(call)![0] <= 3) return [call, `3+ ${SUIT_SYM[y]}, answering the double.`];
+      if (call && parseBid(call)![0] <= 3) return [call, answer];
     }
     if (h.len[x] >= 5) {
       const call = cheapest(x, 2, legal);
-      if (call && parseBid(call)![0] <= 3) return [call, `5+ ${SUIT_SYM[x]}, answering the double.`];
+      if (call && parseBid(call)![0] <= 3) return [call, answer];
     }
     const fours = SUITS.filter((s) => s !== x && s !== y && s !== z && h.len[s] >= 4)
       .sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
     for (const s of fours) {
       const call = cheapest(s, 2, legal);
-      if (call && parseBid(call)![0] <= 3) return [call, `4+ ${SUIT_SYM[s]}, answering the double.`];
+      if (call && parseBid(call)![0] <= 3) return [call, answer];
     }
     return null;
   }

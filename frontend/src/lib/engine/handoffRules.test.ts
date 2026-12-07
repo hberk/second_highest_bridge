@@ -68,13 +68,13 @@ test('Lebensohl over their weak two doubled', () => {
 
 // tests/test_gib.py: test_expert_gap_rules.
 test('rules from expert calls at the handoff gaps', () => {
-  expect(bid('JS 9S 3S AH QH 8H 7H 2H 8D 3D KC 10C 2C', ['1H', '2D', 'Pass', 'Pass'])).toEqual(['X', 'Reopening: 2 ♦, 3+ in the other suits.']);
+  expect(bid('JS 9S 3S AH QH 8H 7H 2H 8D 3D KC 10C 2C', ['1H', '2D', 'Pass', 'Pass'])).toEqual(['X', 'Reopening double: takeout. Partner may pass for penalty.']);
   expect(bid('JS 9S AH QH 8H 7H 2H 8D 3D 4D KC 10C 2C', ['1H', '2D', 'Pass', 'Pass'])[0]).toBe('Pass');
   expect(bid('KS 9S 3S AH QH 8H 7H 2H KD QD 10D 2D 3C', ['1H', '3C', 'Pass', 'Pass'])).toEqual(['X', 'Reopening: short in ♣, extra values.']);
   expect(bid('KS 9S 3S QH 8H 7H 6H 2H KD 10D 4D 2D 3C', ['1H', '3C', 'Pass', 'Pass'])[0]).toBe('Pass');
   const afterX = ['1H', '3C', 'Pass', 'Pass', 'X', 'Pass'];
-  expect(bid('KS 10S 7S 3S 4H 9D 8D 5D 2D 9C 8C 7C 2C', afterX)).toEqual(['3S', '4+ ♠, answering the double.']);
-  expect(bid('QS 7S 9H 4H 3H KD QD 10D 8D 9C 8C 5C 2C', afterX)).toEqual(['3H', '3+ ♥, answering the double.']);
+  expect(bid('KS 10S 7S 3S 4H 9D 8D 5D 2D 9C 8C 7C 2C', afterX)).toEqual(['3S', 'Natural, answering the reopening double.']);
+  expect(bid('QS 7S 9H 4H 3H KD QD 10D 8D 9C 8C 5C 2C', afterX)).toEqual(['3H', 'Natural, answering the reopening double.']);
   expect(bid('QS 7S 3S 9H 4H KD QD 10D 8D 9C 8C 5C 2C', afterX)[0]).toBe('3D');
   const balance = ['1D', 'Pass', '1H', '2C', 'Pass', 'Pass'];
   expect(bid('KS 10S 7S 3S QH 9H 4H 2H 9D 5D 2D 8C 2C', balance)).toEqual(['X', 'Balancing: short in ♣.']);

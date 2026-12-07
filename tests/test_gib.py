@@ -335,7 +335,7 @@ def test_opener_reopens_with_a_double_when_short_in_their_suit():
     # A doubleton and a minimum doubles only with 3+ in both other suits
     # (EXPERT_REOPEN_TWO, 2026-12-07); not with a short suit, nor a long suit on a minimum.
     assert bid('KS 8S QH 9H 7H AD KD 8D 4D 3D 9C 5C 3C', '1D', '1S', 'Pass', 'Pass') == (
-        'X', 'Reopening: 2 \u2660, 3+ in the other suits.')
+        'X', 'Reopening double: takeout. Partner may pass for penalty.')
     assert bid('KS 8S QH 9H 7H 6H AD KD 8D 4D 3D 9C 5C', '1D', '1S', 'Pass', 'Pass')[0] != 'X'
     assert bid('10S AH 3H AD KD JD 6D 5D 4D 3D 9C 5C 3C', '1D', '1S', 'Pass', 'Pass')[0] == '2D'
     # Responder converts with length and honours in their suit, else answers.
@@ -1466,16 +1466,16 @@ def test_expert_gap_rules():
     three-level double out; responder's balancing double and opener's answer.
     The doubler's extras rule lost and stays off."""
     assert bid('JS 9S 3S AH QH 8H 7H 2H 8D 3D KC 10C 2C', '1H', '2D', 'Pass', 'Pass') == (
-        'X', 'Reopening: 2 \u2666, 3+ in the other suits.')
+        'X', 'Reopening double: takeout. Partner may pass for penalty.')
     assert bid('JS 9S AH QH 8H 7H 2H 8D 3D 4D KC 10C 2C', '1H', '2D', 'Pass', 'Pass')[0] == 'Pass'
     assert bid('KS 9S 3S AH QH 8H 7H 2H KD QD 10D 2D 3C', '1H', '3C', 'Pass', 'Pass') == (
         'X', 'Reopening: short in \u2663, extra values.')
     assert bid('KS 9S 3S QH 8H 7H 6H 2H KD 10D 4D 2D 3C', '1H', '3C', 'Pass', 'Pass')[0] == 'Pass'
     after_x = ('1H', '3C', 'Pass', 'Pass', 'X', 'Pass')
     assert bid('KS 10S 7S 3S 4H 9D 8D 5D 2D 9C 8C 7C 2C', *after_x) == (
-        '3S', '4+ \u2660, answering the double.')
+        '3S', 'Natural, answering the reopening double.')
     assert bid('QS 7S 9H 4H 3H KD QD 10D 8D 9C 8C 5C 2C', *after_x) == (
-        '3H', '3+ \u2665, answering the double.')
+        '3H', 'Natural, answering the reopening double.')
     assert bid('QS 7S 3S 9H 4H KD QD 10D 8D 9C 8C 5C 2C', *after_x)[0] == '3D'   # never left in
     balance = ('1D', 'Pass', '1H', '2C', 'Pass', 'Pass')
     assert bid('KS 10S 7S 3S QH 9H 4H 2H 9D 5D 2D 8C 2C', *balance) == (
