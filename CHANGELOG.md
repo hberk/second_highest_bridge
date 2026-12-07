@@ -40,9 +40,11 @@ requirements brought up to date.
   report has a Suit play section.
 
 **The robots' card play**
-- When declarer draws trumps, dummy's card to the first round is chosen from
-  what dummy can see, one card for each card West might play, not from the
-  whole layout (`DRAW_PARTNER_SEES`; a declarer heart-play board).
+- On the first round of a suit declarer plays, partner's card is chosen once
+  for each card the next defender might play, from what declarer's side can
+  see, not separately for each layout of the hidden cards
+  (`DRAW_PARTNER_SEES`; the user's heart-play board: South now leads the 8♥
+  and loses no heart wherever the K and 6 lie).
 
 **The robots' bidding**
 - Partner's doubled pre-empt is raised to the total trumps' level with three
