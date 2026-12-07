@@ -44,10 +44,8 @@ fixed and measured head to head, then shipped in one combined PR per batch
    (systems after our 1NT overcall) are what's left.
 3. **A3** Tricks 1-2 of the analysis solved in the background and saved with
    the board (the user's choice, 2026-10-24; mockups waiting for approval).
-4. **MP12** A running score across a table's boards, and a rematch: the
-   first item after the multiplayer release (MULTIPLAYER_PLAN).
-5. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
-6. **E8** (P2) Robot fixes picked from shared boards: first the script that
+4. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
+5. **E8** (P2) Robot fixes picked from shared boards: first the script that
    finds and traces where the robots lost on them.
 
 Done since the 2026-10-26 ranking: **E5** (the flaky test seeded), **B7**

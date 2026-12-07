@@ -10,7 +10,13 @@ what it was measured to be worth is in
 
 ## v0.1.12-alpha (2026-12-07)
 
-Suit play training, and the requirements brought up to date.
+Suit play training, a running score and rematch at tables, and the
+requirements brought up to date.
+
+**Tables with friends**
+- The result screen shows each side's points this match, board by board,
+  and the host can start a rematch: board 1 again, with the score at 0
+  (MP12).
 
 **Training**
 - A new Suit play trainer, beside Bidding in the Training tab: one suit in
@@ -25,7 +31,8 @@ Suit play training, and the requirements brought up to date.
   report has a Suit play section.
 
 **Docs**
-- `docs/REQUIREMENTS.md` is up to date with PRs #77 to #80.
+- `docs/REQUIREMENTS.md` is up to date with PRs #77 to #80, adds E8 (robot
+  fixes picked from shared boards) and marks MP12 met.
 
 The robots' bidding and card play don't change in this version.
 
