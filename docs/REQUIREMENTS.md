@@ -78,7 +78,7 @@ to Cloudflare on 2026-11-18 and the only site since 2026-11-22 (**MP1-MP11**,
 | P7a | Next trick button after every trick, also one you won (a setting, on by default) | P2 | Met (2026-11-22) | `settings.alwaysNext`, `game.test.ts` |
 | P8 | A passed-out board is recorded and counted | P1 | Met | `Game.passedOutCount` |
 | P9 | A session scoreboard: N/S total, made and set, running total, margin against the robots on challenge boards | P2 | Met | `SessionScore.svelte` |
-| P10 | Claim the rest of the tricks | Later | Open | not built; LIN imports claims already |
+| P10 | Declarer claims any number of the tricks left, on lead; it stands only if it holds however the defenders' cards lie, else play goes on | P2 | Met | `claim.ts`, `claim.test.ts` (against an explicit-layout search), `ClaimSheet.svelte`; a table re-checks each claim (`core.ts`). Beyond about 8 tricks left the check usually runs out and says so |
 
 ## 3. Bidding at the table
 
@@ -203,8 +203,6 @@ the ones the plan proposed for this file, with what holds them today.
   designed, not built. Tables were built first, on invite links, so accounts
   can attach later without reworking them; the backend (Workers + D1 or
   Supabase Auth) is still undecided.
-- **Claims** at a table and in solo (P10): under second-highest rules a claim
-  is hard to judge by eye; the solver could check one.
 - **Async duplicate** (friends play the same deals at their own tables),
   chat presets and kibitzers (MULTIPLAYER_PLAN).
 - **Undo a misclick** at the table: not asked for; would need a rule for

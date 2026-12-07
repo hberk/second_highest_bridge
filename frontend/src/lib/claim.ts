@@ -27,8 +27,10 @@ export interface ClaimPosition {
 
 export type ClaimVerdict = 'holds' | 'fails' | 'too-long';
 
-/** Positions searched before giving up: a few seconds on a phone. */
-export const CLAIM_NODE_LIMIT = 4_000_000;
+/** Positions searched before giving up: a few seconds on a phone. With 7
+ *  tricks left a check takes well under a second; with 9 or more it usually
+ *  runs out (robot-played library boards, 2026-12-07). */
+export const CLAIM_NODE_LIMIT = 3_000_000;
 
 class TooLong extends Error {}
 
@@ -217,6 +219,19 @@ class Search {
     return out;
   }
 
+  /** Whether two unseen cards of suit `s`, next to each other in rank, are
+   *  interchangeable for this defender now. They are unless the other one
+   *  could land in this same trick from partner's hand and decide it: after
+   *  this trick only one of them is left, so no later trick holds both. So
+   *  they are when partner has played to this trick already, or has shown
+   *  out of the suit, or the suit can't win this trick (not led, not trump). */
+  private unseenSafe(seat: number, s: number, led: number): boolean {
+    const partner = (seat + 2) % 4;
+    if ((this.voids[partner] >> s) & 1) return true;
+    if (this.trick.some(([p]) => p === partner)) return true;
+    return led >= 0 && s !== led && s !== this.trump;
+  }
+
   /** Every rank in the mask, high first. */
   private static ranks(cands: number): number[] {
     const out: number[] = [];
@@ -260,9 +275,7 @@ class Search {
       if ((this.voids[seat] >> s) & 1) continue;
       // Following, or (off the led suit) showing out of it.
       const showsOut = led >= 0 && s !== led;
-      const partner = (seat + 2) % 4;
-      const alone = ((this.voids[partner] >> s) & 1) === 1;
-      for (const r of alone ? this.representatives(this.pool[s], s) : Search.ranks(this.pool[s])) {
+      for (const r of this.unseenSafe(seat, s, led) ? this.representatives(this.pool[s], s) : Search.ranks(this.pool[s])) {
         const savedVoids = this.voids[seat];
         this.pool[s] &= ~(1 << r);
         this.count[seat]--;

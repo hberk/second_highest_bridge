@@ -144,8 +144,8 @@ function position(e: Ending, side: Side): ClaimPosition {
 describe('claim check', () => {
   it('agrees with the explicit-layout search on random endings', () => {
     let holds = 0, fails = 0;
-    for (let seed = 1; seed <= 400; seed++) {
-      const left = 2 + (seed % 3);          // 2-4 cards each
+    for (let seed = 1; seed <= 600; seed++) {
+      const left = 2 + (seed % 4);          // 2-4 cards each
       const extra = seed % 4;               // 0-3 cards of the trick already down
       const e = ending(seed, left, extra);
       for (let need = 1; need <= left; need++) {

@@ -225,6 +225,19 @@ remains the reference.
   boards imported from LIN don't (`imported`). Auto-play is off by default
   (since 2026-10-15). Last trick and the auction are buttons beside your
   hand.
+- **Claims** (2026-12-07; `claim.ts`, `ClaimSheet.svelte`): declarer, on
+  their side's lead, taps **Claim** and picks how many of the tricks left.
+  `checkClaim` decides with only the cards declarer can see: a game against an
+  adversary who places the unseen cards as play goes on (any layout that fits
+  the hand sizes and the suits shown out of), first trying 8 random layouts
+  double dummy for a quick "fails". It holds only if declarer's side takes that
+  many however the cards lie; if not, play goes on. Two unseen cards next in
+  rank are NOT interchangeable while partner may still play the other to the
+  same trick: under second-highest rules which defender holds the higher one
+  decides it (the explicit-layout test caught this). It runs in a worker
+  (`claimWorker.ts`). Instant with 7 tricks left; with 9 or more it usually
+  runs out of its 3M-position budget and says "Too early to check". A claimed
+  board's record stops early, as an imported LIN claim does.
 - **Double dummy in the replayer** (2026-10-21; `src/lib/dd/`,
   `dd.test.ts`). `research/solver-rs` compiled to WebAssembly
   (`research/solver-rs/wasm`, 50 KB), not a port of `bridge/solver`. At each
