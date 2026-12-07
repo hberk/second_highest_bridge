@@ -3113,6 +3113,69 @@ function afterLead(led: number, rest: Trumps, partner: Trumps, left: Trumps, rig
   return worst!;
 }
 
+/** Partner's card to the first round of a trump draw is chosen from what
+ *  partner sees, not from the layout (see ai.py's DRAW_PARTNER_SEES). */
+export const DRAW_PARTNER_SEES = true;
+
+/** Trump losers once `led` is on the table, one for each layout, partner's
+ *  card depending only on left's (see ai.py `_after_lead_seen`). */
+function afterLeadSeen(led: number, rest: Trumps, partner: Trumps,
+  layouts: [Trumps, Trumps, number][], memo: Map<string, number>): number[] {
+  const leadHand = [...rest, led];
+  const valueOf = (left: Trumps, right: Trumps, b: number | null, c: number | null): number => {
+    let worst: number | null = null;
+    for (const d of suitOptions(right, [...leadHand, ...partner, ...left])) {
+      const winner = trickWinner([led, b, c, d]);
+      const newOurs: [Trumps, Trumps] = [rest, partner.filter((x) => x !== c)];
+      const newTheirs: [Trumps, Trumps] = [left.filter((x) => x !== b), right.filter((x) => x !== d)];
+      let v: number;
+      if (winner === 0 || winner === 2) {
+        v = trumpLosers(newOurs, newTheirs, winner === 0 ? 0 : 1, memo);
+      } else if (newOurs[0].length || newOurs[1].length) {
+        v = 1 + Math.min(...[0, 1].filter((h) => newOurs[h].length)
+          .map((h) => trumpLosers(newOurs, newTheirs, h, memo)));
+      } else {
+        v = 1 + newTheirs[0].length + newTheirs[1].length;
+      }
+      if (worst === null || v > worst) worst = v;
+    }
+    return worst!;
+  };
+  const cardsOf = (cards: Trumps): (number | null)[] =>
+    cards.length ? [...new Set(cards)].sort((x, y) => x - y) : [null];
+  const ours = cardsOf(partner);
+  const table = new Map<string, number>();
+  const seenWith = new Map<number | null, [number, number][]>();
+  layouts.forEach(([left, right, weight], i) => {
+    for (const b of cardsOf(left)) {
+      if (!seenWith.has(b)) seenWith.set(b, []);
+      seenWith.get(b)!.push([i, weight]);
+      for (const c of ours) table.set(`${i},${b},${c}`, valueOf(left, right, b, c));
+    }
+  });
+  const answer = new Map<number | null, number | null>();
+  for (const [b, where] of seenWith) {
+    let best: [number, number] | null = null;
+    let pick: number | null = null;
+    for (const c of ours) {
+      let total = 0;
+      let worst = 0;
+      for (const [i, w] of where) {
+        const v = table.get(`${i},${b},${c}`)!;
+        total += v * w;
+        worst = Math.max(worst, v);
+      }
+      if (best === null || total < best[0] || (total === best[0] && worst < best[1])) {
+        best = [total, worst];
+        pick = c;
+      }
+    }
+    answer.set(b, pick);
+  }
+  return layouts.map(([left], i) =>
+    Math.max(...cardsOf(left).map((b) => table.get(`${i},${b},${answer.get(b)}`)!)));
+}
+
 // ── Crossing to the trump hand to draw trumps (see ai.py) ──────────────────
 
 export const ENTRY_TO_DRAW = true;
@@ -3631,9 +3694,11 @@ function drawPlan(player: Seat, hand: Card[], trump: string | null, played: Card
     let worst = 0;
     let weights = 0;
     let first = 0;
-    for (const [leftTrumps, rightTrumps, weight] of layouts) {
-      const losers = afterLead(value(c), mine.filter((v) => v !== value(c)), theirsPartner,
-        leftTrumps, rightTrumps, memo);
+    const rest = mine.filter((v) => v !== value(c));
+    const seen = DRAW_PARTNER_SEES ? afterLeadSeen(value(c), rest, theirsPartner, layouts, memo) : null;
+    for (const [i, [leftTrumps, rightTrumps, weight]] of layouts.entries()) {
+      const losers = seen !== null ? seen[i]
+        : afterLead(value(c), rest, theirsPartner, leftTrumps, rightTrumps, memo);
       total += losers * weight;
       weights += weight;
       worst = Math.max(worst, losers);
