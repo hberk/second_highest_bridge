@@ -8,7 +8,65 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
-## v0.1.11-alpha (unreleased)
+## v0.1.12-alpha (2026-12-07)
+
+Suit play training, a claim button, a running score and rematch at
+tables, three bidding rules for doubled and raised pre-empts, and the
+requirements brought up to date.
+
+**Claims**
+- Declarer can claim any number of the last tricks, solo or at a table,
+  from 8 tricks left. A claim holds only if it makes against every layout of
+  the defenders' cards; at a table the server checks it again before the
+  board ends, and refuses an earlier claim at once.
+- Shared boards say whether the board ended in a claim (a new `claimed`
+  column).
+
+**Tables with friends**
+- The result screen shows each side's points this match, board by board,
+  and the host can start a rematch: board 1 again, with the score at 0
+  (MP12). On a computer screen the Session line follows the match too.
+
+**Training**
+- A new Suit play trainer, beside Bidding in the Training tab: one suit in
+  notrump, a goal ("make 4 tricks"), and you lead from either hand while the
+  defenders hold one random layout and play their best. The result grades
+  your line by the share of layouts it makes on, against the best line, and
+  shows the best line split by split. 150 puzzles, ranked easy, medium and
+  hard by how much the tempting wrong cards cost. The solver is exact
+  (`bridge/suit_combos.py`, ported to the app with fixture parity).
+- Finished puzzles are shared like finished boards (the Worker replays the
+  play and stores it in a new D1 table, `suit_plays`), and the shared boards
+  report has a Suit play section.
+
+**The robots' card play**
+- On the first round of a suit declarer plays, partner's card is chosen once
+  for each card the next defender might play, from what declarer's side can
+  see, not separately for each layout of the hidden cards
+  (`DRAW_PARTNER_SEES`; the user's heart-play board: South now leads the 8♥
+  and loses no heart wherever the K and 6 lie).
+
+**The robots' bidding**
+- Partner's doubled pre-empt is raised to the total trumps' level with three
+  or more.
+- Over our pre-emptive raise and their four-level jump, opener bids five of
+  the major on extra shape, otherwise passes.
+- Lebensohl's 2NT relay over their doubled weak two, for a weak hand that
+  would have to bid at three (bridgebum).
+- Three rules from championship play at the handoff gaps: reopening doubles
+  with a doubleton or over a three-level overcall (partner takes the
+  three-level one out), and responder's balancing double.
+
+**Docs**
+- `docs/REQUIREMENTS.md` is up to date with PRs #77 to #80, adds E8 (robot
+  fixes picked from shared boards) and marks MP12 met.
+- Repo cleanup: stale research logs removed, `reports/` moved to
+  `docs/archive/`, `BIDDING.md` split into the GIB system, the previous
+  system (`BIDDING_PREVIOUS.md`) and the evaluation research
+  (`BIDDING_RESEARCH.md`), and two unused exports dropped.
+
+
+## v0.1.11-alpha (2026-12-02)
 
 Opponent-aware bidding, two trump-drawing fixes, and board sharing and new
 tables from Firefox.

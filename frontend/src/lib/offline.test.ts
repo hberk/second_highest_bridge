@@ -1,5 +1,5 @@
-// MP10 (docs/MULTIPLAYER_PLAN.md): solo play, Challenge and Bidding training
-// send nothing during play. The live site sends two things, neither while a
+// MP10 (docs/MULTIPLAYER_PLAN.md): solo play, Challenge, Bidding training and
+// Suit play send nothing during play. The live site sends two things, neither while a
 // board is being played: the anonymous visit beacon at page load, and, once a
 // board is over and only with Share results on, that board's anonymous record
 // (share.ts, docs/SHARED_BOARDS.md). Three checks, because no one alone is proof:
@@ -25,7 +25,8 @@ import { Game } from './game.svelte';
 import { Trainer } from './trainer.svelte';
 import { prng } from './meanings';
 import { legalPlays } from './engine/auction';
-import { playedShare, trainingShare, type SharedBoard } from './shareRecord';
+import { playedShare, suitShare, trainingShare, type SharedBoard } from './shareRecord';
+import { SuitTrainer } from './suitTrainer.svelte';
 import { shareBoard } from './share';
 import type { ChallengeLogEntry, HistoryRecord } from './saves';
 import TableView from './views/TableView.svelte';
@@ -201,6 +202,29 @@ describe('MP10: the only thing a board sends is its own record, once it is over'
     expect(calls).toEqual([]);
   });
 
+  it('hands each Suit play puzzle over once, after it is played out', () => {
+    const suit = new SuitTrainer(null, prng(11));
+    const seen: SharedBoard[] = [];
+    suit.onFinish = (play) => {
+      expect(play.done).toBe(true);
+      seen.push(suitShare(play.puzzle.id, play.west, play.tricks, play.kept));
+    };
+    for (let i = 0; i < 3; i++) {
+      suit.start(true);
+      const play = suit.play!;
+      while (play.turn) {
+        const can = play.playable();
+        const seat = can.N.length ? 'N' : 'S';
+        suit.playCard(seat, (seat === 'N' ? can.N : can.S)[0]);
+      }
+      suit.next(true);
+    }
+    expect(seen.length).toBe(3);
+    expect(Object.keys(seen[0]).sort()).toEqual(['app', 'mode', 'suit', 'v']);
+    expect(Object.keys(seen[0].suit!).sort()).toEqual(['kept', 'plays', 'puzzle', 'west']);
+    expect(calls).toEqual([]);
+  });
+
   it('sends a shared board to /boards and nowhere else, keeping it when the send fails', () => {
     const nav = globalThis.navigator as unknown as Record<string, unknown>;
     const sent: [string, string][] = [];
@@ -227,9 +251,9 @@ describe('MP10: the only thing a board sends is its own record, once it is over'
     expect(pkg.scripts.build).not.toContain('VITE_SHARE');
     expect(app).toMatch(/const SHARING = import\.meta\.env\.VITE_SHARE === '1';/);
     expect(app).toMatch(/if \(SHARING\) \{\s*game\.onBoardDone = /);
-    expect(code(app).match(/shareBoard\(/g)?.length).toBe(2);
+    expect(code(app).match(/shareBoard\(/g)?.length).toBe(3);
     // Each send sits right under the setting's check.
-    expect(code(app).match(/if \(settings\.shareResults[^)]*\)\s*\{?\s*shareBoard\(/g)?.length).toBe(2);
+    expect(code(app).match(/if \(settings\.shareResults[^)]*\)\s*\{?\s*shareBoard\(/g)?.length).toBe(3);
   });
 });
 
@@ -254,6 +278,7 @@ const ALLOWED: Record<string, { count: number; kind: 'server' | 'asset'; why: st
   'lib/dd/tableWorker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: the tricks table, on a tap" },
   'lib/dd/analysis.svelte.ts': { count: 2, kind: 'asset', why: "the solver's worker, and a HEAD of its script after a failed load" },
   'lib/dd/table.svelte.ts': { count: 1, kind: 'asset', why: "the tricks table's solver worker" },
+  'lib/claimCheck.ts': { count: 1, kind: 'asset', why: "the claim check's own worker script, on a claim" },
 };
 
 const PATTERN = /\bfetch\s*\(|\bnew\s+(?:WebSocket|XMLHttpRequest|EventSource|Worker|SharedWorker)\b|\bsendBeacon\b|\bimport\s*\(\s*['"`]https?:|\bopen\s*\(\s*['"`]https?:/g;

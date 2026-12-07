@@ -138,6 +138,13 @@ with the object's SQLite, alarms and the Hibernation API.
   made against the current state (`at` = the last event seq the client had);
   the call or card is legal (`legalCalls`, `legalPlays`). Refused intents get
   an `error` naming why, and change nothing.
+- **A claim** (`{type: 'claim', tricks}`) comes only from declarer, on their
+  side's lead with the trick empty. The browser checks it first (`claim.ts`,
+  in a worker); the table checks it again with the same code and only the cards
+  declarer can see, so a claim that holds there ends the board as a `claim`
+  action: `tricks` to declarer's side, the rest to the defence. A claim with
+  more than 8 tricks left (`CLAIM_MAX_LEFT`) is refused at once, with no
+  search: a long check cost the table seconds of CPU (the PR #83 review).
 - **Who plays which hand**, as at a real table:
 
   | situation | who plays dummy |
@@ -927,8 +934,14 @@ GitHub environment `cloudflare` that only main may use.
 ## After the first release
 
 In rough order, each its own plan when it's next:
-1. **Running score across a table's boards** and **rematch** (cheap: the
-   server already has every board).
+1. **Running score across a table's boards** and **rematch**: built
+   2026-12-07 (REQUIREMENTS MP12). The table keeps the match's score sheet in
+   its meta (`scores`, one line a finished board, by direction), and every
+   view carries it. The host's Rematch empties it and deals board 1 again
+   with board 1's dealer and vulnerability; `Board.num` keeps counting (the
+   store keys boards by it), `Board.match` is the number shown, and a
+   `BoardView` carries both (`num`, `serial`). A table saved before this
+   starts its score with the board on the table.
 2. **Accounts** (ONLINE_PLAN Phase 1): Supabase Auth or Workers + D1, still
    undecided. A table then accepts an account token in place of a player token,
    and writes `trusted=true` boards for its players from the server.

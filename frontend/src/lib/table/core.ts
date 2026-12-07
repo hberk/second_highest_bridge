@@ -15,10 +15,13 @@ import {
 } from '../engine/auction';
 import { aiBidExplained, aiPlay, visibleHands } from '../engine/ai';
 import { scoreContract, type ScoreResult } from '../engine/scoring';
+import { CLAIM_MAX_LEFT, checkClaim } from '../claim';
 import type { TrickLog } from '../engine/challenge';
 import type { HistoryRecord } from '../saves';
 import { robotReadings, robotShown, type Readings } from '../alerts';
-import { cleanName, type BoardView, type ClientMessage, type ErrorCode, type SeatView, type TableView } from './protocol';
+import {
+  cleanName, type BoardView, type ClientMessage, type ErrorCode, type ScoreLine, type SeatView, type TableView,
+} from './protocol';
 
 /** A robot acts this long after the last action, so the table plays at the
  *  pace of a real one. */
@@ -46,10 +49,17 @@ export interface Action {
   call?: string;
   card?: Card;
   alert?: string;
+  /** Declarer's claim: this many of the tricks left, the rest to the defence. */
+  claim?: number;
 }
 
 export interface Board {
+  /** The table's board count: what the store keys a board by. It never goes
+   *  back, so a rematch's boards don't overwrite the first match's. */
   num: number;
+  /** The board's number in its match, which sets the dealer and
+   *  vulnerability. Absent on a board dealt before rematches: then `num`. */
+  match?: number;
   dealer: Seat;
   vulnerability: Vulnerability;
   hands: Record<Seat, Card[]>;
@@ -68,6 +78,11 @@ export interface TableState {
   board: Board | null;
   /** Players who have asked for the next board. */
   ready: string[];
+  /** The match's finished boards, the board on the table not yet among them:
+   *  the running score (MP12). Absent on a table saved before it. */
+  scores?: ScoreLine[];
+  /** `boardNum` when the match began: 0, or the last board before a rematch. */
+  matchStart?: number;
   version: number;
 }
 
@@ -88,7 +103,7 @@ const refuse = (code: ErrorCode, message: string): Outcome => ({ ok: false, code
 export function newTable(id: string, now: number): TableState {
   return {
     id, createdAt: now, hostId: null, locked: false, players: [], robotSeats: [], boardNum: 0,
-    board: null, ready: [], version: 0,
+    board: null, ready: [], scores: [], matchStart: 0, version: 0,
   };
 }
 
@@ -129,7 +144,15 @@ export function derive(board: Board): Derived {
   const played: Card[] = [];
   const tricksTaken: Record<Side, number> = { 'N/S': 0, 'E/W': 0 };
   let contract: Contract | null = null;
+  let claimed = false;
   for (const a of board.actions) {
+    if (a.claim !== undefined && contract) {
+      const left = 13 - tricksLog.length;
+      tricksTaken[contract.side] += a.claim;
+      tricksTaken[contract.side === 'N/S' ? 'E/W' : 'N/S'] += left - a.claim;
+      claimed = true;
+      break;
+    }
     if (a.call !== undefined) {
       if (a.alert !== undefined) alerts[calls.length] = a.alert;
       humanCall.push(a.human);
@@ -152,7 +175,7 @@ export function derive(board: Board): Derived {
     }
   }
   const passedOut = auction.passedOut;
-  const phase = !auction.isComplete ? 'bidding' : passedOut || tricksLog.length === 13 ? 'done' : 'playing';
+  const phase = !auction.isComplete ? 'bidding' : passedOut || claimed || tricksLog.length === 13 ? 'done' : 'playing';
   let toAct: Seat | null = null;
   if (phase === 'bidding') toAct = auction.currentPlayer();
   else if (phase === 'playing') {
@@ -219,13 +242,42 @@ export function maintain(s: TableState, ctx: Context): boolean {
 // ── Dealing ──────────────────────────────────────────────────────────────────
 
 function dealBoard(s: TableState, random: () => number): void {
+  s.scores = matchScores(s);
   const n = s.boardNum + 1;
+  const match = n - (s.matchStart ?? 0);
   s.boardNum = n;
   s.board = {
-    num: n, dealer: DEALER_ROTATION[(n - 1) % 4], vulnerability: VUL_ROTATION[(n - 1) % 16],
+    num: n, match, dealer: DEALER_ROTATION[(match - 1) % 4], vulnerability: VUL_ROTATION[(match - 1) % 16],
     hands: deal(random), actions: [],
   };
   s.ready = [];
+}
+
+const matchNum = (b: Board) => b.match ?? b.num;
+
+/** A finished board's line on the score sheet. */
+function scoreLine(b: Board, d: Derived): ScoreLine {
+  const c = d.contract;
+  const r = d.result;
+  if (!c || !r) return { num: matchNum(b), contract: null, declarer: null, diff: 0, ns: 0 };
+  return {
+    num: matchNum(b),
+    contract: `${c.level}${c.strain}${c.doubled === 'None' ? '' : c.doubled}`,
+    declarer: c.declarer,
+    diff: r.made ? r.overtricks : -r.undertricks,
+    ns: r.winner === 'N/S' ? r.points : -r.points,
+  };
+}
+
+/** The match's score sheet: every finished board since the match began,
+ *  passed-out ones included (0 each), the one on the table once it's over. */
+export function matchScores(s: TableState): ScoreLine[] {
+  const rows = s.scores ?? [];
+  const b = s.board;
+  if (!b || b.num <= (s.matchStart ?? 0)) return rows;
+  if (rows.length && rows[rows.length - 1].num === matchNum(b)) return rows;
+  const d = derive(b);
+  return d.phase === 'done' ? [...rows, scoreLine(b, d)] : rows;
 }
 
 const seated = (s: TableState) => s.players.filter((p) => p.seat !== null);
@@ -276,6 +328,16 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
       if (isHost || !waiting.length) dealBoard(s, ctx.random);
       return ok;
     }
+    case 'rematch': {
+      // A new match: the score back to 0, and board 1 dealt now, with board
+      // 1's dealer and vulnerability. Seats stay as they are.
+      if (!isHost) return refuse('not_host', 'Only the host can start a rematch.');
+      if (!s.board || live(s)) return refuse('not_now', 'A rematch starts between boards.');
+      s.scores = [];
+      s.matchStart = s.boardNum;
+      dealBoard(s, ctx.random);
+      return ok;
+    }
     case 'call': {
       const b = s.board;
       const d = b ? derive(b) : null;
@@ -302,6 +364,29 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
         return refuse('illegal', "That card can't be played now.");
       }
       b.actions.push({ seat: m.seat, human: true, card: { suit: m.card.suit, rank: m.card.rank } });
+      return ok;
+    }
+    case 'claim': {
+      const b = s.board;
+      const d = b ? derive(b) : null;
+      const c = d?.contract;
+      if (!b || !d || !c || d.phase !== 'playing' || d.trick.length) return refuse('not_now', 'You can claim on your lead.');
+      if (me.seat !== c.declarer || ownerOf(s, me.seat)?.id !== me.id || !d.toAct || actorOf(d, d.toAct) !== me.seat) {
+        return refuse('not_your_turn', 'Declarer claims, on their lead.');
+      }
+      if (m.at !== b.actions.length) return refuse('stale', 'The table moved on; try again.');
+      const left = 13 - d.tricksLog.length;
+      if (m.tricks < 1 || m.tricks > left) return refuse('illegal', `There are ${left} tricks left.`);
+      // No search before the last eight tricks: refused at once.
+      if (left > CLAIM_MAX_LEFT) return refuse('illegal', `Claims start with ${CLAIM_MAX_LEFT} tricks left.`);
+      // The browser checked it first; the table checks again, with only what
+      // declarer can see, so the answer is the same.
+      const verdict = checkClaim({
+        hands: { [c.declarer]: d.hands[c.declarer], [c.dummy]: d.hands[c.dummy] }, side: c.side, trump: c.strain,
+        plays: d.tricksLog.flatMap((t) => t.plays), leader: d.toAct,
+      }, m.tricks);
+      if (verdict !== 'holds') return refuse('illegal', verdict === 'fails' ? 'Not a sure claim.' : 'Too early to check that claim.');
+      b.actions.push({ seat: me.seat, human: true, claim: m.tricks });
       return ok;
     }
     case 'robot': {
@@ -379,7 +464,7 @@ export function applyRobot(s: TableState, a: Action): void {
 export function finishedRecord(s: TableState, d: Derived, mySeat: Seat | null): HistoryRecord {
   const b = s.board!;
   return {
-    board_num: b.num,
+    board_num: matchNum(b),
     label: 'Table',
     table_id: s.id,
     ...(mySeat ? { my_seat: mySeat } : {}),
@@ -423,7 +508,8 @@ function boardView(s: TableState, seat: Seat | null): BoardView {
     if (p === seat || (dummyDown && c!.dummy === p)) hands[p] = d.hands[p];
   }
   return {
-    num: b.num,
+    num: matchNum(b),
+    serial: b.num,
     dealer: b.dealer,
     vulnerability: b.vulnerability,
     phase: d.phase,
@@ -469,5 +555,6 @@ export function viewFor(s: TableState, playerId: string | null, ctx: Context): T
     watching: s.players.filter((p) => p.seat === null).map((p) => p.name),
     locked: s.locked,
     board: s.board ? boardView(s, seat) : null,
+    score: matchScores(s),
   };
 }

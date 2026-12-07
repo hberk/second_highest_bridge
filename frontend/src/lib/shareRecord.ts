@@ -8,7 +8,7 @@ import type { CallRecord } from './engine/auction';
 import type { ChallengeLogEntry, HistoryRecord } from './saves';
 import pkg from '../../package.json';
 
-export const SHARE_MODES = ['solo', 'challenge', 'training'] as const;
+export const SHARE_MODES = ['solo', 'challenge', 'training', 'suit'] as const;
 /** Boards one request carries, and its size, at most (the server's limits). */
 export const MAX_SHARE_BATCH = 20;
 export const MAX_SHARE_BYTES = 48_000;
@@ -33,6 +33,10 @@ export interface SharedBoard {
   calls?: string[];
   challenge?: Pick<ChallengeLogEntry, 'you' | 'robot' | 'your_bidding_loss' | 'your_play_loss' | 'robot_bidding_loss' | 'robot_play_loss'>;
   training?: { score: number; par: number; robot_score: number };
+  /** Suit play: the puzzle (data/suit_puzzles.json), West's cards (East holds
+   *  the rest), every card of the play as `suitPlaysText` writes it, and the
+   *  share of the best line's chance your cards kept, as the app graded it. */
+  suit?: { puzzle: number; west: string; plays: string; kept: number };
 }
 
 /** A solo or challenge board, from its Hand history record. */
@@ -54,6 +58,20 @@ export function trainingShare(dealId: number, boardNum: number, calls: CallRecor
     calls: calls.map(([, c]) => c),
     training: { score: scores.score, par: scores.par, robot_score: scores.robotScore },
   };
+}
+
+/** A Suit play puzzle's cards as text: tricks split by ' / ', each card the
+ *  seat and rank ('NA', 'E9', 'WT'), '-' for no card of the suit: 'N2 E6 S5 W7 / ...'. */
+export function suitPlaysText(tricks: { plays: [string, number | null][] }[]): string {
+  const R = '23456789TJQKA';
+  return tricks.map((t) => t.plays.map(([s, r]) => s + (r === null ? '-' : R[r])).join(' ')).join(' / ');
+}
+
+/** A finished Suit play puzzle: West's cards as a rank mask (2 = bit 0). */
+export function suitShare(puzzle: number, west: number, tricks: { plays: [string, number | null][] }[], kept: number): SharedBoard {
+  let w = '';
+  for (let r = 12; r >= 0; r--) if (west >> r & 1) w += '23456789TJQKA'[r];
+  return { v: 1, mode: 'suit', app: pkg.version, suit: { puzzle, west: w || '-', plays: suitPlaysText(tricks), kept: Math.round(kept * 1e4) / 1e4 } };
 }
 
 /** The boards waiting to be sent. Every access is guarded: a full or blocked

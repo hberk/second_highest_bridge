@@ -12,16 +12,30 @@ import type { TrickLog } from './engine/challenge';
 import type { ScoreResult } from './engine/scoring';
 import type { ChallengeLogEntry, ChallengeResult, Phase } from './game.svelte';
 import type { HistoryRecord } from './saves';
+import type { ScoreLine } from './table/protocol';
 import { otherSideOf, partnerOf, seatAt, sideOf } from './seats';
 import { settings } from './settings.svelte';
+import { CLAIM_MAX_LEFT, type ClaimPosition } from './claim';
 
 export const SEATS: Seat[] = ['North', 'East', 'South', 'West'];
 
 /** A table the views can draw and play at: the solo game or a remote one. */
+/** The running score of a multiplayer table, as the result screen shows it. */
+export interface TableScore {
+  rows: ScoreLine[];
+  /** Who plays each side now, as "You & Ann". */
+  names: Record<Side, string>;
+  isHost: boolean;
+}
+
 export interface TableSource {
   readonly mySeat: Seat;
   /** The multiplayer table's id; undefined for solo play. */
   readonly tableId?: string;
+  /** A multiplayer table's running score (MP12); absent in solo play. */
+  readonly tableScore?: TableScore | null;
+  /** The host starts a new match (multiplayer only). */
+  rematch?(): void;
   readonly boardNum: number;
   readonly dealer: Seat;
   readonly vulnerability: Vulnerability;
@@ -60,6 +74,9 @@ export interface TableSource {
   undoBid?(): void;
   /** A person's name in the seat, at a multiplayer table; null for a robot. */
   playerName?(p: Seat): string | null;
+  /** Declarer claims this many of the tricks left, once claim.ts says the
+   *  claim holds. Ends the board. */
+  claim?(tricks: number): void;
 }
 
 /** Vulnerability from your side of the table. */
@@ -156,6 +173,32 @@ export class TableModel {
    *  won when "Always show Next trick" is off (you just lead). Leading a
    *  card works either way. */
   showNext = $derived(this.game.phase === 'trick_done' && (!this.leadNext || settings.alwaysNext));
+
+  /** The seat you would lead from if you claimed now: you declare, and it's
+   *  your lead, from your hand or dummy's. Null when you can't claim. */
+  claimFrom = $derived.by((): Seat | null => {
+    const g = this.game;
+    if (!g.claim || this.contract?.declarer !== this.me || g.gameOver) return null;
+    if (13 - g.tricksLog.length > CLAIM_MAX_LEFT) return null;
+    if (this.leadNext) return this.leadNext;
+    return g.phase === 'playing' && !g.trick.length && (this.who === this.me || this.who === this.partner) ? this.who : null;
+  });
+  /** Tricks still to play. */
+  tricksLeft = $derived(13 - this.game.tricksLog.length);
+
+  /** What the claim check needs: only cards declarer can see. */
+  claimPosition(): ClaimPosition | null {
+    const c = this.contract;
+    const from = this.claimFrom;
+    if (!c || !from) return null;
+    return {
+      hands: { [this.me]: $state.snapshot(this.game.hands[this.me]), [this.partner]: $state.snapshot(this.game.hands[this.partner]) },
+      side: c.side,
+      trump: c.strain,
+      plays: $state.snapshot(this.game.tricksLog.flatMap((t) => t.plays)) as Play[],
+      leader: from,
+    };
+  }
 
   /** Whether a seat's cards can be tapped now. */
   canPlay(p: Seat): boolean {

@@ -12,7 +12,7 @@
 # The fixture export (~25 minutes) and the Python suite (~20-30) read only the
 # Python side of the repository, so both are skipped when it hasn't changed:
 # the `engine` hash below covers every tracked file outside frontend/, server/,
-# docs/, reports/, .github/ and the *.md prose, plus the exact Python version.
+# docs/, .github/ and the *.md prose, plus the exact Python version.
 # The fixtures are cached under that hash (exact key, never a nearest match),
 # and the suite leaves a marker under it once it passes. A cache saved on main
 # serves every branch; one saved on a PR serves only that PR, so a merge that
@@ -45,7 +45,7 @@ env:
   # The Python engine and everything it reads: every tracked file but the web
   # app, the servers, the docs and the workflows. A new file is included by
   # default, so a forgotten input can only cost a cold run, never a stale one.
-  ENGINE_FILES: ". :!frontend :!server :!docs :!reports :!.github :!*.md :!*.mp4 :!LICENSE"
+  ENGINE_FILES: ". :!frontend :!server :!docs :!.github :!*.md :!*.mp4 :!LICENSE"
 
 concurrency:
   group: pages-${{ github.ref }}

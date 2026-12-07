@@ -6,7 +6,7 @@ PARTNER_HONOUR_LEAD, COVER_SUIT_PLAN, COVER_PLAN_LOW, LAST_SUIT_PLAN, SECOND_HAN
 SECOND_HAND_COVER_DUMMY_LED, PARTNER_WINS_NO_RUFF, LOCATED_SUIT_PLAN, THIRD_SEES_LAST,
 THIRD_HAND_PLAN, SURE_LEAD_UNRUFFED, ENTRY_TO_DRAW, RUFF_KEEPS_DRAW, DECLARER_THIRD_PLAN,
 DISCARD_SUIT_PLAN, COUNT_LEAD, COUNT_DISCARD, FOURTH_HAND_PLAN, NO_FUTILE_DRAW, RUFF_NOT_DRAW,
-FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST).
+FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST, DRAW_PARTNER_SEES).
 Every test sets the switches it needs and puts them back, so
 the result doesn't depend on which rules are adopted.
 """
@@ -31,7 +31,8 @@ RULES = ('SURE_LEAD_DECLARER', 'RUFF_LEAD', 'FORCE_DUMMY', 'DEAD_CARD_LAST',
          'LOCATED_SUIT_PLAN', 'THIRD_SEES_LAST', 'THIRD_HAND_PLAN', 'SURE_LEAD_UNRUFFED',
          'ENTRY_TO_DRAW', 'RUFF_KEEPS_DRAW', 'DECLARER_THIRD_PLAN',
          'DISCARD_SUIT_PLAN', 'COUNT_LEAD', 'COUNT_DISCARD', 'FOURTH_HAND_PLAN',
-         'NO_FUTILE_DRAW', 'RUFF_NOT_DRAW', 'FALSE_PROMISE_DROPPED', 'DRAW_WIN_FIRST')
+         'NO_FUTILE_DRAW', 'RUFF_NOT_DRAW', 'FALSE_PROMISE_DROPPED', 'DRAW_WIN_FIRST',
+         'DRAW_PARTNER_SEES')
 
 
 @contextmanager
@@ -1041,6 +1042,64 @@ def test_false_promise_dropped_when_the_seat_shows_out():
         count = ai.TableCount('East', hands['East'], [], 'C', played, view, history, shown)
         assert count.floor('North', 'D') == 0
         assert count.splits('D', count.outstanding('D'))
+
+
+# A user's board, hearts by South: after 9♥ to the 7♥ at trick 2 South holds
+# AQJ83 to dummy's T2, and the K♥ 6♥ are out (both with West, as it happens).
+# Led, the 3 needs dummy to guess between the T and the 2 over West's king;
+# the 8 needs no guess, and the 2 and 3 are kept to play under the last trump.
+def _south_hearts():
+    hands = {'North': _hand('A42 T92 K982 Q63'), 'East': _hand('8765 5 A654 9752'),
+             'South': _hand('KQJT AQJ873 Q3 T'), 'West': _hand('93 K64 JT7 AKJ84')}
+    history = [[('West', C('KC')), ('North', C('QC')), ('East', C('2C')), ('South', C('10C'))],
+               [('North', C('9H')), ('East', C('5H')), ('South', C('7H')), ('West', C('4H'))]]
+    played = []
+    for trick in history:
+        for seat, card in trick:
+            hands[seat].remove(card)
+            played.append(card)
+    view = ai.visible_hands('South', {'declarer': 'South', 'dummy': 'North'}, hands)
+    return hands, played, history, view
+
+
+def test_draw_partner_sees_leads_the_eight():
+    hands, played, history, view = _south_hearts()
+    with rules(DRAW_WIN_FIRST=True):
+        # Dummy "knows" the layout: the 3 loses nothing on any of them
+        assert ai.ai_play('South', hands['South'], [], 'H', played, view, history) == C('3H')
+    with rules(DRAW_WIN_FIRST=True, DRAW_PARTNER_SEES=True):
+        assert ai.ai_play('South', hands['South'], [], 'H', played, view, history) == C('8H')
+
+
+def test_draw_partner_sees_loses_no_heart():
+    """Played out by the robots from trick 3, wherever the K♥ and 6♥ lie,
+    the defence takes no heart trick."""
+    from bridge.trick import resolve_trick
+    order = ['North', 'East', 'South', 'West']
+    base, played0, history0, _ = _south_hearts()
+    layouts = [base]
+    swapped = {k: list(v) for k, v in base.items()}     # the 6♥ with East
+    swapped['West'].remove(C('6H')); swapped['East'].remove(C('4D'))
+    swapped['West'].append(C('4D')); swapped['East'].append(C('6H'))
+    layouts.append(swapped)
+    contract = {'declarer': 'South', 'dummy': 'North'}
+    for start in layouts:
+        hands = {k: list(v) for k, v in start.items()}
+        played, history, leader = list(played0), [list(t) for t in history0], 'South'
+        while hands[leader]:
+            trick, seat = [], leader
+            for _ in range(4):
+                view = ai.visible_hands(seat, contract, hands)
+                card = ai.ai_play(seat, hands[seat], trick, 'H', played, view, history)
+                trick.append((seat, card))
+                hands[seat].remove(card)
+                seat = order[(order.index(seat) + 1) % 4]
+            leader = resolve_trick(trick, 'H')
+            history.append(trick)
+            played += [c for _, c in trick]
+            hearts = [c for _, c in trick if c.suit == 'H']
+            if hearts and len(hearts) > 1:
+                assert leader in ('North', 'South'), trick
 
 
 if __name__ == '__main__':

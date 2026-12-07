@@ -67,6 +67,15 @@ describe('a shared board becomes one anonymous row', () => {
     expect(row.lin).not.toContain('secret');
     expect(row.lin).not.toMatch(/\|an\|/);
     expect(fromLin(row.lin!).tricks_taken['N/S']).toBe(13);
+    expect(row.claimed).toBe(0);
+  });
+
+  it('marks a board that ended in a claim', () => {
+    // The same board, claimed after six tricks: South takes all 13.
+    const cut = soloLin().split('pg||').slice(0, 7).join('pg||') + 'pg||mc|13|';
+    const row = rowFor({ ...solo(), lin: cut }, DAY) as BoardRow;
+    expect(row).toMatchObject({ contract: '1S', tricks: 13, claimed: 1 });
+    expect(row.lin).toContain('mc|13|');
   });
 
   it('builds the same board from a Hand history record as the app does', () => {
@@ -105,7 +114,7 @@ describe('a shared board becomes one anonymous row', () => {
     const you = contractScore(5, { level: 1, strain: 'S', declarer: 'South', side: 'N/S', tricks_needed: 7, doubled: 'None', vulnerability: 'None' } as never).score;
     expect(row).toMatchObject({ mode: 'training', deal_id: 5, board_num: 1, auction: 'P P 1S P P P', contract: '1S',
       declarer: 'South', you, robot: robotTrainingScore, margin: you - robotTrainingScore,
-      par: trainingPar(5, 'None').score, lin: null, tricks: null });
+      par: trainingPar(5, 'None').score, lin: null, tricks: null, claimed: null });
     expect(rowFor(trainingShare(5, 1, TRAINING_CALLS, { score: 0, par: 0, robotScore: 123 }), DAY)).toBe('robot');
     expect(rowFor({ ...b, deal_id: 99_999 }, DAY)).toBe('deal');
   });
@@ -193,7 +202,7 @@ describe('the Worker stores a batch in D1', () => {
     expect((await post(JSON.stringify({ boards: [solo()] }), 'null', 'same-origin')).status).toBe(200);
     const rows = await (await fetch(`${url}/dev/boards`)).json() as BoardRow[];
     expect(rows.length).toBe(2);
-    expect(rows[0]).toMatchObject({ mode: 'solo', contract: '1S', tricks: 13 });
+    expect(rows[0]).toMatchObject({ mode: 'solo', contract: '1S', tricks: 13, claimed: 0 });
     expect(rows[0].day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(JSON.stringify(rows)).not.toContain('127.0.0.1');
     // Nothing to store costs no limit; the limit counts boards, not requests.

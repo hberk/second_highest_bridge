@@ -28,6 +28,7 @@ python tests/test_card_play_rules.py      # the card-play rules from deals 92, 1
 python tests/test_slam_deals.py           # slam deal generator: filter, screen, finish, resume
 python tests/test_table_count.py          # the table count: rules read it, it's true of the deal
 python tests/test_presolve_cache.py       # robot-line presolve: value cache, slowest-first order
+python tests/test_suit_combos.py          # suit combination solver: exact best lines, October's solved list
 ```
 
 `run_all.py` reports a test that raises `unittest.SkipTest` as SKIP (the Rust
@@ -77,7 +78,7 @@ GitHub Pages and the homelab were retired on 2026-11-22.
 ## Environment
 
 Python 3.9 or newer, standard library only. Developed on 3.9.13, and the full suite
-(236 tests as of 2026-10-22) passes unchanged on **3.12.10** — no source edits were
+(236 tests as of 2026-10-22; 526 on 2026-12-07) passes unchanged on **3.12.10** — no source edits were
 needed, because every file already starts with `from __future__ import annotations`.
 `.python-version` pins 3.12, the reference (below) and what CI and the fixtures use.
 A 3.12 virtualenv lives in `.venv/` (gitignored); `./.venv/Scripts/python.exe`
@@ -103,7 +104,7 @@ Full Bridge Bidding (Auction) from 1♣ to 7NT with Pass, Double (X), and Redoub
 | path | what | detail |
 |---|---|---|
 | `card.py` | `Card`, `deal()`, suits/strains/ranks, bid parsing | [ARCHITECTURE](docs/ARCHITECTURE.md) |
-| `bridge/` | auction, trick (the rules oracle), scoring, LIN | [ARCHITECTURE](docs/ARCHITECTURE.md) |
+| `bridge/` | auction, trick (the rules oracle), scoring, LIN, suit combinations (`suit_combos.py`) | [ARCHITECTURE](docs/ARCHITECTURE.md) |
 | `bridge/solver/` | double dummy solver | [SOLVER](docs/SOLVER.md) |
 | `gib.py`, `ai.py` | robot bidding (GIB first, the previous system as fallback), hand evaluation, card play | [BIDDING](docs/BIDDING.md), [CHALLENGE](docs/CHALLENGE.md) |
 | `challenge.py`, `data/solved_deals.json` | head-to-head mode on 400 solved deals | [CHALLENGE](docs/CHALLENGE.md) |
@@ -136,7 +137,7 @@ it before going against one.
 - The dataset never skips or times out slow deals, and `--engine rust` never silently falls
   back to Python.
 
-**Bidding** ([BIDDING](docs/BIDDING.md))
+**Bidding** ([BIDDING](docs/BIDDING.md), [BIDDING_PREVIOUS](docs/BIDDING_PREVIOUS.md), [BIDDING_RESEARCH](docs/BIDDING_RESEARCH.md))
 - GIB was adopted by choice and measures worse than the previous system. **Do not "fix" GIB
   toward the measured system.** The previous system stays behind `ai.USE_GIB = False`.
 - Never quote a declaring-side figure for a competitive decision; use the head-to-head metric.
@@ -179,13 +180,16 @@ it before going against one.
 | [ROADMAP.md](docs/ROADMAP.md) | starting work without a specific request: the ordered list of next updates |
 | [ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md) | after measuring a robot change: add its row, kept or not |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | changing the Python modules, alerts or escaping |
-| [BIDDING.md](docs/BIDDING.md) | touching `gib.py`, `ai_bid`, hand evaluation or any bidding constant |
+| [BIDDING.md](docs/BIDDING.md) | touching `gib.py` or any GIB constant |
+| [BIDDING_PREVIOUS.md](docs/BIDDING_PREVIOUS.md) | touching `ai_bid`'s previous system (the fallback), or quoting a measurement: the two-metrics warning |
+| [BIDDING_RESEARCH.md](docs/BIDDING_RESEARCH.md) | touching hand evaluation, `LENGTH_BONUS`/`GAME_TRICKS`, or tuning any constant: the noise floor |
 | [CHALLENGE.md](docs/CHALLENGE.md) | touching challenge mode, grading or robot card play |
 | [SOLVER.md](docs/SOLVER.md) | touching `bridge/solver/`, `research/solver-rs/` or the dataset |
 | [FRONTEND.md](docs/FRONTEND.md) | working in `frontend/` |
 | [HOSTING_AND_LOCAL_SAVES.md](docs/HOSTING_AND_LOCAL_SAVES.md) | changing where the site is hosted or browser-saved games |
 | [ONLINE_PLAN.md](docs/ONLINE_PLAN.md) | planning accounts, saved hands or live tables |
 | [MULTIPLAYER_PLAN.md](docs/MULTIPLAYER_PLAN.md) | building live tables: milestones, protocol, tests |
+| [archive/](docs/archive/README.md) | reading a dated analysis (code review Oct 17, gap analysis Nov 4); not current |
 | [SHARED_BOARDS.md](docs/SHARED_BOARDS.md) | changing what finished boards the app shares, or reading them in Cloudflare |
 
 When state changes, update the doc that owns it rather than growing this file.

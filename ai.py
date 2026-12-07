@@ -2010,8 +2010,11 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
             return decision
     decision = _previous_system(player, hand, auction, legal)
     decision = (_preempt_raise_game(player, hand, auction, legal, decision)
+                or _preempt_raise_five(player, hand, auction, legal, decision)
+                or _preempt_doubled_raise(player, hand, auction, legal, decision)
                 or _reopening_rules(player, hand, auction, legal, decision)
-                or _overcall_rebid_rules(player, hand, auction, legal, decision) or decision)
+                or _overcall_rebid_rules(player, hand, auction, legal, decision)
+                or _expert_gap_rules(player, hand, auction, legal, decision) or decision)
     if gib.ARTIFICIAL_READ:
         placed = _not_partners_artificial(player, auction, legal)
         if placed and decision[0] in ('Pass', placed[0]):
@@ -2068,6 +2071,79 @@ def _preempt_raise_game(player: str, hand: list[Card], auction: AuctionState,
           and not h.short() and '3NT' in legal):
         return '3NT', gib.TO_PLAY
     return None
+
+
+#: ...and when they jump to four of their suit over the raise, 1M (1y/2y)
+#: 3M (4y) ?, where GIB hands off and the fallback passed an 18-count (the
+#: user's rule, 2026-12-07): opener with extra distribution (six trumps, a
+#: second five-card suit or a void in theirs) bids 5M; with extra strength
+#: (PREEMPT_RAISE_FIVE_JUDGE+ judgement points) and no extra shape doubles;
+#: otherwise passes. 'both', 'five' (5M only), 'x' (double only), None off.
+PREEMPT_RAISE_FIVE: str | None = 'five'
+PREEMPT_RAISE_FIVE_JUDGE = 16
+
+
+def _preempt_raise_five(player: str, hand: list[Card], auction: AuctionState,
+                        legal: list[str], base: tuple) -> tuple | None:
+    if PREEMPT_RAISE_FIVE is None:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if not (len(v) == 4 and v[0][0] and not v[1][0] and not v[3][0]):
+        return None
+    opening, over, jump = parse_bid(calls[0]), parse_bid(calls[1]), parse_bid(calls[3])
+    if not (opening and over and jump and opening[0] == 1 and opening[1] in gib.MAJORS
+            and over[1] in SUITS and over[1] != opening[1] and calls[2] == f"3{opening[1]}"
+            and jump == (4, over[1])):
+        return None
+    m, y = opening[1], over[1]
+    if gib.rank_of(f"4{m}") > gib.rank_of(f"4{y}"):
+        return None                     # 4M is still there: not a five-level decision
+    h = gib.Hand(hand)
+    shape = (h.len[m] >= 6 or h.len[y] == 0
+             or any(h.len[s] >= 5 for s in SUITS if s not in (m, y)))
+    five = f"5{m}"
+    if shape and PREEMPT_RAISE_FIVE in ('both', 'five') and five in legal:
+        return five, gib._name_the_suit(five, "Extra shape. To play.")
+    if (h.judge >= PREEMPT_RAISE_FIVE_JUDGE and PREEMPT_RAISE_FIVE in ('both', 'x')
+            and 'X' in legal):
+        return 'X', "Penalty: extra values."
+    return 'Pass', "No extra values."
+
+
+#: Responder after partner's pre-empt is doubled, 2x/3x (X) ?, where GIB
+#: hands off and the fallback passed every hand, three-card support included
+#: (the user's rule, 2026-12-07: raise or pass, for now): with three or more
+#: trumps raise to the total trumps' level (six shown by a weak two, seven by
+#: a three-level opening; at most gib.LOTT_MAX), otherwise pass.
+PREEMPT_DOUBLED_RAISE = True
+
+
+def _preempt_doubled_raise(player: str, hand: list[Card], auction: AuctionState,
+                           legal: list[str], base: tuple) -> tuple | None:
+    if not PREEMPT_DOUBLED_RAISE:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if not (len(v) == 2 and v[0][0] and calls[1] == 'X'):
+        return None
+    first = next(w for w, c in auction.calls if c != 'Pass')
+    opening = parse_bid(calls[0])
+    if first == player or not opening or opening[1] not in SUITS:
+        return None
+    lvl, x = opening
+    if not (lvl == 3 or (lvl == 2 and x != 'C')):
+        return None
+    h = gib.Hand(hand)
+    if h.len[x] < 3:
+        return 'Pass', f"Fewer than 3 {gib.SYM[x]}."
+    total = h.len[x] + (6 if lvl == 2 else 7)
+    target = min(total - 6, gib.LOTT_MAX)
+    call = next((f"{k}{x}" for k in range(lvl + 1, target + 1) if f"{k}{x}" in legal), None)
+    if call is None:
+        return 'Pass', f"No room to raise {gib.SYM[x]}."
+    call = f"{target}{x}" if f"{target}{x}" in legal else call
+    return call, f"3+ {gib.SYM[x]}, competitive."
 
 
 #: Opener reopens 1x (P) P (1y/2y) ?, where GIB hands off and the fallback
@@ -2219,6 +2295,158 @@ def _overcall_rebid_rules(player: str, hand: list[Card], auction: AuctionState,
             if not (h.hcp >= 18 or (h.hcp >= 16 and h.len[x] >= 5 and h.len[s] >= 5)):
                 continue
         return call, f"4+ {sym[s]}, 16+ HCP."
+    return None
+
+
+#: Rules taken from championship play (research, 2026-12-07): replaying
+#: 39,586 expert boards (1996-2002) through the robots, these are the gaps
+#: (GIB hands off, no defined rule answers) where experts most often made a
+#: call the fallback did not. Head to head (seeds 7M-9M, 2,000 deals each;
+#: ROBOT_PROGRESS 12-07): the two reopening doubles and the balancing double
+#: are on (the user's pick of the positive or neutral ones); the doubler's
+#: extras lost and is off.
+#: EXPERT_REOPEN_TWO: 1x (1y/2y) P (P) ?, a doubleton in their suit and 3+ in
+#: both other suits: double (GIB's own reopening double needs 0-1, or 2 and 15+).
+#: EXPERT_REOPEN_THREE: 1x (3y) P (P) ?, 0-1 in their suit and
+#: EXPERT_REOPEN_THREE_JUDGE+: double; partner leaves it in with 3+ of theirs,
+#: else raises with 3+, else bids a four-card suit.
+#: EXPERT_BALANCE_X: 1x (P) 1y (2z) P (P) ?, responder with 0-2 of theirs and
+#: EXPERT_BALANCE_X_JUDGE+ doubles; opener leaves it in with 3+ of theirs,
+#: else raises y with 3, rebids a five-card x, or bids a four-card suit.
+#: EXPERT_DOUBLER_EXTRAS: (1x) X (P) 2y (P) ?, the doubler with extras raises
+#: with four (17+, 15+ over a jump), bids 2NT strong balanced with a stopper,
+#: or shows a five-card suit (17+).
+EXPERT_REOPEN_TWO = True
+EXPERT_REOPEN_THREE = True
+EXPERT_REOPEN_THREE_JUDGE = 13
+EXPERT_REOPEN_THREE_LEAVE: int | None = None   # leave the double in with this many of theirs; None never
+EXPERT_BALANCE_X = True
+EXPERT_BALANCE_X_JUDGE = 8
+EXPERT_DOUBLER_EXTRAS = False
+
+
+def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
+                      legal: list[str], base: tuple) -> tuple | None:
+    if not (EXPERT_REOPEN_TWO or EXPERT_REOPEN_THREE or EXPERT_BALANCE_X
+            or EXPERT_DOUBLER_EXTRAS):
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    bids = [parse_bid(c) for c in calls]
+    h = gib.Hand(hand)
+    sym = SUIT_SYM
+
+    def suit(i: int) -> str | None:
+        return bids[i][1] if i < len(bids) and bids[i] and bids[i][1] in SUITS else None
+
+    # Opener reopens: 1x (ny) P (P) ?
+    if (len(v) == 4 and v[0][0] and bids[0] and bids[0][0] == 1 and suit(0) and suit(1)
+            and suit(1) != suit(0) and calls[2] == 'Pass' and calls[3] == 'Pass'
+            and base[0] == 'Pass' and 'X' in legal):
+        x, y, lvl = suit(0), suit(1), bids[1][0]
+        others = [s for s in SUITS if s not in (x, y)]
+        if (EXPERT_REOPEN_TWO and lvl <= 2 and h.len[y] == 2
+                and all(h.len[s] >= 3 for s in others)):
+            return 'X', gib.REOPEN   # GIB's own reopening double: one alert
+        if (EXPERT_REOPEN_THREE and lvl == 3 and h.len[y] <= 1
+                and h.judge >= EXPERT_REOPEN_THREE_JUDGE):
+            return 'X', f"Reopening: short in {sym[y]}, extra values."
+        return None
+
+    # Partner answers the three-level reopening: 1x (3y) P (P) X (P) ?
+    if (EXPERT_REOPEN_THREE and len(v) == 6 and v[0][0] and auction.calls[-4][0] == player
+            and bids[0] and bids[0][0] == 1 and suit(0) and suit(1) and bids[1][0] == 3
+            and calls[2] == 'Pass' and calls[3] == 'Pass' and calls[4] == 'X'
+            and calls[5] == 'Pass'):
+        x, y = suit(0), suit(1)
+        answer = "Natural, answering the reopening double."   # whatever the length
+        if base[0] != 'Pass':
+            # Another rule's bid here keeps its call and takes the same words.
+            return base[0], answer
+        leave = EXPERT_REOPEN_THREE_LEAVE
+        if leave is not None and h.len[y] >= leave:
+            return 'Pass', f"Penalty: {leave}+ {sym[y]}."
+        if h.len[x] >= 3:
+            call = _cheapest(x, 3, legal)
+            if call and parse_bid(call)[0] <= 4:
+                return call, answer
+        for s in sorted((s for s in SUITS if s not in (x, y) and h.len[s] >= 4),
+                        key=lambda s: (s not in gib.MAJORS, -h.len[s], SUITS.index(s))):
+            call = _cheapest(s, 3, legal)
+            if call and parse_bid(call)[0] <= (4 if s in gib.MAJORS else 3):
+                return call, answer
+        if leave is None or h.len[y] < leave:
+            # Never leave it in: the longest other suit, or opener's suit.
+            own = [s for s in SUITS if s != y]
+            best = max(own, key=lambda s: (h.len[s], s == x, -SUITS.index(s)))
+            call = _cheapest(best, 3, legal)
+            if call and parse_bid(call)[0] <= 4:
+                return call, answer
+        return None
+
+    # Responder balances: 1x (P) 1y (2z) P (P) ?
+    if (EXPERT_BALANCE_X and len(v) == 6 and v[0][0] and auction.calls[-4][0] == player
+            and bids[0] and bids[0][0] == 1 and suit(0) and calls[1] == 'Pass'
+            and bids[2] and bids[2][0] == 1 and suit(2) and bids[3] and bids[3][0] == 2
+            and suit(3) and suit(3) not in (suit(0), suit(2)) and calls[4] == 'Pass'
+            and calls[5] == 'Pass' and base[0] == 'Pass' and 'X' in legal):
+        z = suit(3)
+        if h.len[z] <= 2 and h.judge >= EXPERT_BALANCE_X_JUDGE:
+            return 'X', f"Balancing: short in {sym[z]}."
+        return None
+
+    # Opener answers it: 1x (P) 1y (2z) P (P) X (P) ?
+    if (EXPERT_BALANCE_X and len(v) == 8 and v[0][0] and auction.calls[-8][0] == player
+            and bids[0] and bids[0][0] == 1 and suit(0) and calls[1] == 'Pass'
+            and bids[2] and bids[2][0] == 1 and suit(2) and bids[3] and bids[3][0] == 2
+            and suit(3) and calls[4] == 'Pass' and calls[5] == 'Pass' and calls[6] == 'X'
+            and calls[7] == 'Pass'):
+        x, y, z = suit(0), suit(2), suit(3)
+        # One alert for every answer, so the call never tells the cards. Every
+        # hand is answered here: at most 2 of z, 2 of y, 4 of x and 3 of the
+        # fourth suit is 11 cards, so no hand falls through to another rule.
+        answer = "Natural, answering partner's balancing double."
+        if base[0] != 'Pass':
+            # Another rule's bid here keeps its call and takes the same words.
+            return base[0], answer
+        if h.len[z] >= 3:
+            return 'Pass', f"Penalty: 3+ {sym[z]}."
+        if h.len[y] >= 3:
+            call = _cheapest(y, 2, legal)
+            if call and parse_bid(call)[0] <= 3:
+                return call, answer
+        if h.len[x] >= 5:
+            call = _cheapest(x, 2, legal)
+            if call and parse_bid(call)[0] <= 3:
+                return call, answer
+        for s in sorted((s for s in SUITS if s not in (x, y, z) and h.len[s] >= 4),
+                        key=lambda s: (-h.len[s], SUITS.index(s))):
+            call = _cheapest(s, 2, legal)
+            if call and parse_bid(call)[0] <= 3:
+                return call, answer
+        return None   # never reached: such a hand would hold at most 11 cards
+
+    # The doubler with extras: (1x) X (P) 2y (P) ?
+    if (EXPERT_DOUBLER_EXTRAS and len(v) == 5 and not v[0][0] and v[1][0]
+            and auction.calls[-4][0] == player and bids[0] and bids[0][0] == 1 and suit(0)
+            and calls[1] == 'X' and calls[2] == 'Pass' and bids[3] and bids[3][0] == 2
+            and suit(3) and suit(3) != suit(0) and calls[4] == 'Pass' and base[0] == 'Pass'):
+        x, y = suit(0), suit(3)
+        jump = gib.rank_of(f"1{y}") > gib.rank_of(f"1{x}")
+        if h.len[y] >= 4 and h.judge >= (15 if jump else 17):
+            call = f"3{y}"
+            if call in legal:
+                return call, f"4+ {sym[y]}, extra values."
+        if h.balanced and h.judge >= 18 and h.stopper(x) and '2NT' in legal:
+            return '2NT', f"Strong, balanced, a stopper in {sym[x]}."
+        if h.judge >= 17:
+            for s in sorted((s for s in SUITS if s not in (x, y) and h.len[s] >= 5),
+                            key=lambda s: (-h.len[s], SUITS.index(s))):
+                call = _cheapest(s, 2, legal)
+                if call and parse_bid(call)[0] <= 3 and (parse_bid(call)[0] == 2
+                                                         or gib.rank_of(f"1{s}") < gib.rank_of(f"1{y}")):
+                    return call, f"5+ {sym[s]}, extra values."
+        return None
     return None
 
 
@@ -4252,10 +4480,14 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
         worst = 0
         weights = 0
         first = 0
-        for left_trumps, right_trumps, weight in layouts:
+        rest = tuple(v for v in mine if v != card.value())
+        seen = (_after_lead_seen(card.value(), rest, tuple(theirs_partner), layouts, memo)
+                if DRAW_PARTNER_SEES else None)
+        for i, (left_trumps, right_trumps, weight) in enumerate(layouts):
             # This card is led; the rest of the trick is played by the search.
-            losers = _after_lead(card.value(), tuple(v for v in mine if v != card.value()),
-                                 tuple(theirs_partner), left_trumps, right_trumps, memo)
+            losers = (seen[i] if seen is not None else
+                      _after_lead(card.value(), rest, tuple(theirs_partner),
+                                  left_trumps, right_trumps, memo))
             total += losers * weight
             weights += weight
             worst = max(worst, losers)
@@ -4844,6 +5076,73 @@ def _after_lead(led: int, rest: tuple, partner: tuple, left: tuple, right: tuple
         if worst is None or ours_best > worst:
             worst = ours_best
     return worst
+
+
+# ── Partner plays to the draw from what it sees ─────────────────────────────
+#
+# `_after_lead` is run one layout at a time, so partner's card to the first
+# round is chosen knowing where the defence's trumps lie: double dummy for the
+# declaring side, while the defence's layout is what partner can't see. On a
+# user's board (hearts by South, trick 3) South held AQJ83 to dummy's T2, with
+# the K and 6 out. Led, the 3 lost no trick on any layout, because dummy
+# "knew" to play the T over West's K when East held the 6 and the 2 when West
+# held both; at the table dummy has to guess, guessed the T, and West's 6 took
+# a trick. The 8 needs no guess: whatever West plays, dummy's T wins or lets
+# the 8 win, and the 2 and 3 are kept to play under the last trump. So partner
+# picks one card for each card left can play, over every layout where left
+# could play it, and the defence then chooses its cards layout by layout. Only
+# the first round: later rounds are still searched a layout at a time, and the
+# plan is made again at every lead.
+
+#: Partner's card to the first round of a trump draw is chosen from what
+#: partner sees (left's card), not from the layout (measurement switch).
+DRAW_PARTNER_SEES = True
+
+
+def _after_lead_seen(led: int, rest: tuple, partner: tuple, layouts: list,
+                     memo: dict) -> list:
+    """Trump losers once `led` is on the table, one entry for each of
+    `layouts`, with partner's card to this round depending only on the card
+    left played (None: left showed out)."""
+    lead_hand = rest + (led,)
+
+    def value(left: tuple, right: tuple, b, c) -> int:
+        """Losers once left played `b` and partner `c`: right plays its best."""
+        worst = None
+        for d in _options(right, lead_hand + partner + left):
+            played = [(0, led), (1, b), (2, c), (3, d)]
+            trumps = sorted((v, who) for who, v in played if v is not None)
+            winner = trumps[0][1] if len(trumps) == 1 else trumps[-2][1]
+            new_ours = (rest, tuple(x for x in partner if x != c))
+            new_theirs = (tuple(x for x in left if x != b), tuple(x for x in right if x != d))
+            if winner in (0, 2):
+                v = _trump_losers(new_ours, new_theirs, 0 if winner == 0 else 1, memo)
+            elif new_ours[0] or new_ours[1]:
+                v = 1 + min(_trump_losers(new_ours, new_theirs, h, memo)
+                            for h in (0, 1) if new_ours[h])
+            else:
+                v = 1 + len(new_theirs[0]) + len(new_theirs[1])
+            if worst is None or v > worst:
+                worst = v
+        return worst
+
+    # Every card left can play is something partner sees and answers; partner
+    # plays any of its trumps (or discards when it has none).
+    ours = sorted(set(partner)) or [None]
+    table = {}                       # (layout, b, c) -> losers
+    seen_with: dict = {}             # b -> [(layout index, weight)]
+    for i, (left, right, weight) in enumerate(layouts):
+        for b in (sorted(set(left)) or [None]):
+            seen_with.setdefault(b, []).append((i, weight))
+            for c in ours:
+                table[i, b, c] = value(left, right, b, c)
+    answer = {}
+    for b, where in seen_with.items():
+        answer[b] = min(ours, key=lambda c: (sum(table[i, b, c] * w for i, w in where),
+                                             max(table[i, b, c] for i, _ in where),
+                                             -1 if c is None else c))
+    return [max(table[i, b, answer[b]] for b in (sorted(set(left)) or [None]))
+            for i, (left, _, _) in enumerate(layouts)]
 
 
 #: `_ruff_first`'s answer when ruffs come first but this hand can't start one.

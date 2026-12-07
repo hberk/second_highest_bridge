@@ -959,3 +959,29 @@ Two user boards where declarer led trumps that did no good.
   `DRAW_WIN_MARGIN` (0.25) average trump losers of the best, `_draw_plan`
   leads the one least likely, over the layouts, to lose the first round.
   `tests/test_card_play_rules.py` holds the board.
+
+## Dummy can't see the layout when trumps are drawn (hearts by South, 2026-12-07)
+
+- The user's board: hearts by South, North (dummy) ♠A42 ♥T92 ♦K982 ♣Q63,
+  East ♠8765 ♥5 ♦A654 ♣9752, South ♠KQJT ♥AQJ873 ♦Q3 ♣T, West ♠93 ♥K64
+  ♦JT7 ♣AKJ84. Trick 2: dummy's 9♥, East's 5♥, South's 7♥ (second-highest
+  of 9 7 5), West's 4♥. South led the 3♥, West the K♥, dummy the T♥; then
+  dummy's 2♥ under South's 8♥ let West's 6♥ win (second-highest of 8 6 2).
+- The user's line: keep the 2 and 3 to play under the last trump. With the
+  K and 6 out, the 8 (or dummy's T) takes the next round whatever West plays
+  (K T 8: the T; T 8 6: the 8), and the 2 and 3 then go under the last one.
+- Why: `_draw_plan` scores each trump lead by `_after_lead`, one layout at a
+  time, so dummy's card to the round was picked knowing where the K and 6
+  were. Led, the 3 lost nothing on any layout: dummy "plays" the 2 under the
+  K when West holds both and the T when East holds the 6. At the table dummy
+  can't tell those apart, `_middle_play` took the T (East could hold the 6),
+  and West's 6 scored. The tie between the 3 and the 8 went to the lower card.
+- `ai.DRAW_PARTNER_SEES` (`_after_lead_seen`): partner picks one card for each
+  card left can play (or left showing out), the one with the fewest losers
+  summed over every layout where left could play it; the defence then picks
+  its cards layout by layout. Only the first round: later rounds are still
+  searched a layout at a time, and the plan is made again at every lead.
+  South now leads the 8♥ and loses no heart wherever the K and 6 lie
+  (`tests/test_card_play_rules.py`, the board, and the 6♥ moved to East).
+- Double dummy the board's best trick 3 is a spade (10 tricks, 9 after any
+  heart): this fixes the trump suit, not the timing of the draw.

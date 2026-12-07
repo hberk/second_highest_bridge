@@ -210,6 +210,34 @@ describe('RemoteTable', () => {
     }
   });
 
+  it('shows the running score, and a rematch deals board 1 again as a new board', async () => {
+    const server = new FakeServer();
+    const { t, records } = await seated(server, 'South');
+    const finish = () => { for (let n = 0; n < 20 && playOut(t) !== 'done'; n++) t.newBoard(); };
+    t.newBoard();
+    finish();
+    const first = t.boardNum;
+    expect(t.tableScore!.rows.length).toBe(first);
+    expect(t.tableScore!.names).toEqual({ 'N/S': 'You & Robot', 'E/W': 'Robots' });
+    const html = render(TableView, { props: { game: t } }).body;
+    expect(html).toContain(`Score · ${first} board`);
+    expect(html).toContain('Rematch');
+    const firstRows = t.tableScore!.rows;
+
+    t.rematch();
+    expect(t.boardNum).toBe(1);
+    expect(t.phase).toBe('bidding');
+    expect(t.tableScore).toBeNull();
+    // The desktop Session cell follows the match: back to 0 boards.
+    expect(render(DesktopTableView, { props: { game: t } }).body).toMatch(/Session<\/span>.*?0 boards · N\/S/s);
+    t.newBoard(); // refused mid-board: changes nothing
+    finish();
+    expect(t.tableScore!.rows.map((r) => r.num)).toEqual([...Array(t.boardNum)].map((_, i) => i + 1));
+    // Every played board went to History, the rematch's board 1 included.
+    const played = (rows: { contract: string | null }[]) => rows.filter((r) => r.contract).length;
+    expect(records.length).toBe(played(firstRows) + played(t.tableScore!.rows));
+  });
+
   it('holds a finished trick while the robots play on, then catches up', async () => {
     const server = new FakeServer();
     const { t } = await seated(server, 'South');
@@ -354,5 +382,16 @@ describe('RemoteTable', () => {
     // No connection: the page is told, so it can say so.
     sockets.at(-1)!.cut();
     expect(t.report('again', 'phone')).toBe(false);
+  });
+});
+
+describe('the claim message', () => {
+  it('parses only a whole number of tricks, 0 to 13', () => {
+    const ok = JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks: 3 });
+    expect(parseClientMessage(ok)).toEqual({ type: 'claim', id: 'a1', at: 40, tricks: 3 });
+    for (const tricks of [14, -1, 2.5, '3', null]) {
+      expect(parseClientMessage(JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks }))).toBeNull();
+    }
+    expect(parseClientMessage(JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks: 3, extra: 1 }))).toBeNull();
   });
 });

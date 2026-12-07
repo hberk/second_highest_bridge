@@ -28,7 +28,10 @@ export type ClientMessage =
   | { type: 'stand' }
   | { type: 'call'; id: string; at: number; call: string; alert?: string }
   | { type: 'card'; id: string; at: number; seat: Seat; card: Card }
+  // Declarer claims this many of the tricks left, on lead (claim.ts checks it).
+  | { type: 'claim'; id: string; at: number; tricks: number }
   | { type: 'deal' }
+  | { type: 'rematch' }
   | { type: 'robot'; seat: Seat }
   | { type: 'reclaim' }
   | { type: 'lock'; locked: boolean }
@@ -100,7 +103,11 @@ export interface SeatView {
 }
 
 export interface BoardView {
+  /** The board's number in this match. */
   num: number;
+  /** The table's own count of boards, which a rematch doesn't reset: tells
+   *  one board from another. */
+  serial: number;
   dealer: Seat;
   vulnerability: Vulnerability;
   phase: 'bidding' | 'playing' | 'done';
@@ -137,6 +144,22 @@ export interface TableView {
   watching: string[];
   locked: boolean;
   board: BoardView | null;
+  /** The match so far, board by board (MP12). */
+  score: ScoreLine[];
+}
+
+/** One finished board on the table's score sheet. Public: the whole table
+ *  saw it end. */
+export interface ScoreLine {
+  /** The board's number in the match. */
+  num: number;
+  /** Level, strain and any double, as '4S' or '3NTX'; null when passed out. */
+  contract: string | null;
+  declarer: Seat | null;
+  /** Tricks over the contract, or under it (negative). */
+  diff: number;
+  /** Points to N/S (negative when E/W scored). */
+  ns: number;
 }
 
 // ── Parsing ──────────────────────────────────────────────────────────────────
@@ -205,13 +228,17 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (!keys(m, ['type', 'id', 'at', 'seat', 'card'])) return null;
       if (!isStr(m.id, 40) || !INTENT_RE.test(m.id) || !isCount(m.at) || !isSeat(m.seat) || !isCard(m.card)) return null;
       return { type: 'card', id: m.id, at: m.at, seat: m.seat, card: { suit: m.card.suit as Suit, rank: m.card.rank as string } };
+    case 'claim':
+      if (!keys(m, ['type', 'id', 'at', 'tricks'])) return null;
+      if (!isStr(m.id, 40) || !INTENT_RE.test(m.id) || !isCount(m.at) || !isCount(m.tricks) || (m.tricks as number) > 13) return null;
+      return { type: 'claim', id: m.id, at: m.at, tricks: m.tricks as number };
     case 'lock':
       if (!keys(m, ['type', 'locked']) || typeof m.locked !== 'boolean') return null;
       return { type: 'lock', locked: m.locked };
     case 'remove':
       if (!keys(m, ['type', 'player']) || !isStr(m.player, 40)) return null;
       return { type: 'remove', player: m.player };
-    case 'stand': case 'deal': case 'reclaim': case 'ping':
+    case 'stand': case 'deal': case 'rematch': case 'reclaim': case 'ping':
       if (!keys(m, ['type'])) return null;
       return { type: m.type };
     case 'report': {

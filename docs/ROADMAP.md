@@ -160,7 +160,7 @@ every step), then a fresh phone screenshot for the user to approve.
 Done: 3.1-3.3 (stale docs and counts), 3.4-3.6 from the 2026-10-14 code
 review (the challenge review's board match, `gib.ILLEGAL`, per-board save
 checks), and everything the 2026-10-17 code analysis
-(`reports/2026-10-17-code-analysis.md`) left for the user: 3.7 responder over
+(`docs/archive/2026-10-17-code-analysis.md`) left for the user: 3.7 responder over
 1M-2M-3NT, 3.8 the 1♥-2♥-3♠ splinter, 3.9 grading by the partner who declared,
 3.10 asking before a redeal, 3.12 the challenge loss figures (rerun after any
 robot change kept).

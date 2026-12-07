@@ -143,6 +143,29 @@ remains the reference.
   past 319 calls, the longest legal auction (a stop at 60, as in
   `challenge.ts`, froze a board a person had bid long). `trainer.test.ts` bids
   boards to the end, checks the recap's arithmetic and renders it.
+- **Suit play (2026-12-06, the user's idea).** The Training tab's second
+  mode (`TrainingView`: a Bidding | Suit play switch, kept in
+  `shb-training-mode`). One suit in North and South, no trump, a target; you
+  lead from either hand and the defenders hold one layout, drawn by its
+  chance, playing their best against the best line from wherever you are
+  (`suitPlay.ts`). Each card is graded by `engine/suitCombos.ts`, a
+  line-for-line port of `bridge/suit_combos.py` held to it by
+  `suitCombos.test.ts` (chances, layouts made, first cards, difficulty, lines
+  and node counts, exact). The result card shows your line's chance (the best
+  chance scaled by what each card kept of it) against the best, the cards that
+  cost, the best line against this layout and the best line by split. The 150
+  puzzles (`data/suit_puzzles.json`, from `research/make_suit_puzzles.py`)
+  come in three levels, thirds by `Solution.difficulty` (along the best line,
+  each choice that lowers the chance counts by the share of the chance it
+  gives up, averaged over the choices, summed over the play and weighted by
+  layout chance: the user asked on 2026-12-06 that a costly trap count more
+  than a cheap one); each is
+  solved in the browser as it opens (median 64 ms, slowest 3.5 s in Node),
+  since a puzzle's search is capped at 60,000 positions. Progress and results
+  are kept in `shb-suit-v1` (`suitTrainer.svelte.ts`), and each finished
+  puzzle is shared like a finished board (mode `suit`,
+  [SHARED_BOARDS.md](SHARED_BOARDS.md)), so the levels can be checked against
+  how people actually do.
 - **Two-tap bidding with meanings** (`BidPad.svelte`, `meanings.ts`). Every
   call is a button. The first tap opens a box saying what the call would mean
   here; tapping the same button again makes it; the box also takes a
@@ -225,6 +248,21 @@ remains the reference.
   boards imported from LIN don't (`imported`). Auto-play is off by default
   (since 2026-10-15). Last trick and the auction are buttons beside your
   hand.
+- **Claims** (2026-12-07; `claim.ts`, `ClaimSheet.svelte`): declarer, on
+  their side's lead, taps **Claim** and picks how many of the tricks left.
+  `checkClaim` decides with only the cards declarer can see: a game against an
+  adversary who places the unseen cards as play goes on (any layout that fits
+  the hand sizes and the suits shown out of), first trying 8 random layouts
+  double dummy for a quick "fails". It holds only if declarer's side takes that
+  many however the cards lie; if not, play goes on. Two unseen cards next in
+  rank are NOT interchangeable while partner may still play the other to the
+  same trick: under second-highest rules which defender holds the higher one
+  decides it (the explicit-layout test caught this). It runs in a worker
+  (`claimWorker.ts`). Instant with 7 tricks left; with 9 or more it usually
+  ran out of its 3M-position budget, so **Claim** shows only from 8 tricks
+  left (`CLAIM_MAX_LEFT`), and `checkClaim` answers an earlier claim "too
+  early" without searching (the PR #83 review, user's call). A claimed
+  board's record stops early, as an imported LIN claim does.
 - **Double dummy in the replayer** (2026-10-21; `src/lib/dd/`,
   `dd.test.ts`). `research/solver-rs` compiled to WebAssembly
   (`research/solver-rs/wasm`, 50 KB), not a port of `bridge/solver`. At each

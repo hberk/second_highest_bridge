@@ -19,14 +19,19 @@
   import Strain from '../components/Strain.svelte';
   import Scorecard from '../components/Scorecard.svelte';
   import SessionScore from '../components/SessionScore.svelte';
+  import TableScore from '../components/TableScore.svelte';
+  import Sheet from '../components/Sheet.svelte';
+  import ClaimSheet from '../components/ClaimSheet.svelte';
 
   let { game, onreview }: { game: TableSource; onreview?: () => void } = $props();
 
   const m = new TableModel(() => game);
+  let claimOpen = $state(false);
   useFastPlay(() => game);
 
   const me = $derived(m.me);
   const mySide = $derived(m.mySide);
+  let rematchOpen = $state(false);
   const names = $derived(Object.fromEntries((['North', 'East', 'South', 'West'] as Seat[])
     .map((p) => [p, m.name(p)])) as Record<Seat, string>);
   const c = $derived(m.contract);
@@ -41,6 +46,13 @@
     : game.phase === 'playing' ? game.tricksLog.at(-1) ?? null : null);
 
   const session = $derived.by(() => {
+    // At a table with friends, the match's own score sheet, which a rematch
+    // starts again (null until its first board ends).
+    if (game.tableScore !== undefined) {
+      const rows = game.tableScore?.rows ?? [];
+      const total = rows.reduce((a, r) => a + (mySide === 'N/S' ? r.ns : -r.ns), 0);
+      return { boards: rows.length, total };
+    }
     // This table's own boards: solo boards, or the boards of this multiplayer table.
     const played = game.history.filter((h) => !h.imported && h.table_id === game.tableId && h.contract && h.result);
     const total = played.reduce((a, h) => a + (h.result!.winner === mySide ? h.result!.points : -h.result!.points), 0);
@@ -85,6 +97,13 @@
     {@render felt()}
     {@render seatPanel(m.right)}
   </div>
+{/snippet}
+
+{#snippet tableScore()}
+  {#if game.tableScore}
+    <TableScore rows={game.tableScore.rows} names={game.tableScore.names} {mySide} />
+    {#if game.tableScore.isHost}<button class="link-btn" onclick={() => (rematchOpen = true)}>Rematch</button>{/if}
+  {/if}
 {/snippet}
 
 {#snippet challengeResult()}
@@ -140,6 +159,7 @@
           <p class="res-detail">N/S {game.tricksTaken['N/S']} tricks · E/W {game.tricksTaken['E/W']} · {r.tricks_needed} needed</p>
           <button class="btn primary big dk-cta" onclick={() => game.newBoard()}>Deal the next board</button>
         </section>
+        {@render tableScore()}
         {@render challengeResult()}
 
       {:else if m.bidding && auction.passedOut}
@@ -150,6 +170,7 @@
           <p class="res-detail">All four players passed: no contract, and no score on this board.</p>
           <button class="btn primary big dk-cta" onclick={() => game.newBoard()}>Deal the next board</button>
         </section>
+        {@render tableScore()}
         {@render challengeResult()}
 
       {:else if m.bidding}
@@ -278,7 +299,17 @@
         </section>
       {/if}
 
+      {#if m.claimFrom}
+        <button class="btn full" onclick={() => (claimOpen = true)}>Claim tricks</button>
+      {/if}
+
       <SessionScore history={game.history} challengeLog={game.challengeLog} passedOut={game.passedOutCount} open />
     </aside>
   </div>
 </div>
+
+<Sheet open={rematchOpen} title="Rematch" onclose={() => (rematchOpen = false)}>
+  <p class="caption">Start again from board 1, with the score back to 0. Seats stay as they are.</p>
+  <button class="btn primary full" onclick={() => { rematchOpen = false; game.rematch?.(); }}>Start the rematch</button>
+</Sheet>
+<ClaimSheet open={claimOpen} model={m} onclose={() => (claimOpen = false)} />

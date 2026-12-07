@@ -9,7 +9,7 @@ import {
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
-import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
+import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, LOTT_MAX, nameTheSuit, REOPEN, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
 // meanings.ts imports this module; its functions are only called, never at load.
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
@@ -1444,8 +1444,11 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
   }
   let decision = previousSystem(player, hand, auction, legal);
   decision = preemptRaiseGame(player, hand, auction, legal, decision)
+    ?? preemptRaiseFive(player, hand, auction, legal, decision)
+    ?? preemptDoubledRaise(player, hand, auction, legal, decision)
     ?? reopeningRules(player, hand, auction, legal, decision)
-    ?? overcallRebidRules(player, hand, auction, legal, decision) ?? decision;
+    ?? overcallRebidRules(player, hand, auction, legal, decision)
+    ?? expertGapRules(player, hand, auction, legal, decision) ?? decision;
   if (ARTIFICIAL_READ) {
     const placed = notPartnersArtificial(player, auction, legal);
     if (placed && (decision[0] === 'Pass' || decision[0] === placed[0])) decision = placed;
@@ -1494,6 +1497,66 @@ function preemptRaiseGame(player: Seat, hand: Card[], auction: AuctionState,
     return ['3NT', 'To play.'];
   }
   return null;
+}
+
+/** ...and over their four-level jump, 1M (1y/2y) 3M (4y) ?: 5M on extra
+ *  shape, X on PREEMPT_RAISE_FIVE_JUDGE+ without it, otherwise Pass. See ai.py. */
+export const PREEMPT_RAISE_FIVE: 'both' | 'five' | 'x' | null = 'five';
+export const PREEMPT_RAISE_FIVE_JUDGE = 16;
+
+function preemptRaiseFive(player: Seat, hand: Card[], auction: AuctionState,
+                          legal: string[], _base: Decision): Decision | null {
+  if (PREEMPT_RAISE_FIVE === null) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  if (!(v.length === 4 && v[0][0] && !v[1][0] && !v[3][0])) return null;
+  const opening = parseBid(calls[0]), over = parseBid(calls[1]), jump = parseBid(calls[3]);
+  if (!(opening && over && jump && opening[0] === 1 && (opening[1] === 'H' || opening[1] === 'S')
+        && (SUITS as readonly string[]).includes(over[1]) && over[1] !== opening[1]
+        && calls[2] === `3${opening[1]}` && jump[0] === 4 && jump[1] === over[1])) return null;
+  const m = opening[1] as Suit, y = over[1] as Suit;
+  if (rankOf(`4${m}`) > rankOf(`4${y}`)) return null;   // 4M is still there: not a five-level decision
+  const h = new Hand(hand);
+  const shape = h.len[m] >= 6 || h.len[y] === 0
+    || SUITS.some((s) => s !== m && s !== y && h.len[s] >= 5);
+  const five = `5${m}`;
+  if (shape && (PREEMPT_RAISE_FIVE === 'both' || PREEMPT_RAISE_FIVE === 'five') && legal.includes(five)) {
+    return [five, nameTheSuit(five, 'Extra shape. To play.')];
+  }
+  if (h.judge >= PREEMPT_RAISE_FIVE_JUDGE && (PREEMPT_RAISE_FIVE === 'both' || PREEMPT_RAISE_FIVE === 'x')
+      && legal.includes('X')) {
+    return ['X', 'Penalty: extra values.'];
+  }
+  return ['Pass', 'No extra values.'];
+}
+
+/** Responder after partner's pre-empt is doubled, 2x/3x (X) ?: raise to the
+ *  total trumps' level (six by a weak two, seven by a three-level opening,
+ *  at most LOTT_MAX) with three or more, otherwise pass. See ai.py. */
+export const PREEMPT_DOUBLED_RAISE = true;
+
+function preemptDoubledRaise(player: Seat, hand: Card[], auction: AuctionState,
+                             legal: string[], _base: Decision): Decision | null {
+  if (!PREEMPT_DOUBLED_RAISE) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  if (!(v.length === 2 && v[0][0] && calls[1] === 'X')) return null;
+  const first = auction.calls.find(([, c]) => c !== 'Pass')![0];
+  const opening = parseBid(calls[0]);
+  if (first === player || !opening || !(SUITS as readonly string[]).includes(opening[1])) return null;
+  const [lvl, x] = [opening[0], opening[1] as Suit];
+  if (!(lvl === 3 || (lvl === 2 && x !== 'C'))) return null;
+  const h = new Hand(hand);
+  const sym = SUIT_SYM[x];
+  if (h.len[x] < 3) return ['Pass', `Fewer than 3 ${sym}.`];
+  const target = Math.min(h.len[x] + (lvl === 2 ? 6 : 7) - 6, LOTT_MAX);
+  let call: string | null = null;
+  for (let k = lvl + 1; k <= target; k++) {
+    if (legal.includes(`${k}${x}`)) { call = `${k}${x}`; break; }
+  }
+  if (call === null) return ['Pass', `No room to raise ${sym}.`];
+  if (legal.includes(`${target}${x}`)) call = `${target}${x}`;
+  return [call, `3+ ${sym}, competitive.`];
 }
 
 /** Opener reopens 1x (P) P (1y/2y) ?: takeout double short in theirs, or a
@@ -1626,6 +1689,150 @@ function overcallRebidRules(player: Seat, hand: Card[], auction: AuctionState,
     if (SUITS.indexOf(s) > SUITS.indexOf(x)
         && !(h.hcp >= 18 || (h.hcp >= 16 && h.len[x] >= 5 && h.len[s] >= 5))) continue;
     return [call, `4+ ${SUIT_SYM[s]}, 16+ HCP.`];
+  }
+  return null;
+}
+
+/** Rules from championship play at the handoff gaps (2026-12-07): opener
+ *  reopens with a doubleton, or over a three-level overcall (partner takes
+ *  it out); responder's balancing double and opener's answer; the takeout
+ *  doubler with extras. See ai.py. */
+export const EXPERT_REOPEN_TWO = true;
+export const EXPERT_REOPEN_THREE = true;
+export const EXPERT_REOPEN_THREE_JUDGE = 13;
+export const EXPERT_REOPEN_THREE_LEAVE: number | null = null;
+export const EXPERT_BALANCE_X = true;
+export const EXPERT_BALANCE_X_JUDGE = 8;
+export const EXPERT_DOUBLER_EXTRAS = false;
+
+function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
+                        legal: string[], base: Decision): Decision | null {
+  if (!(EXPERT_REOPEN_TWO || EXPERT_REOPEN_THREE || EXPERT_BALANCE_X || EXPERT_DOUBLER_EXTRAS)) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  const bids = calls.map((c) => parseBid(c));
+  const h = new Hand(hand);
+  const isSuit = (s: string) => (SUITS as readonly string[]).includes(s);
+  const suit = (i: number): Suit | null => {
+    const b = i < bids.length ? bids[i] : null;
+    return b && isSuit(b[1]) ? b[1] as Suit : null;
+  };
+  const n = auction.calls.length;
+  const lvl = (i: number) => bids[i]?.[0] ?? 0;
+  const major = (s: Suit) => s === 'H' || s === 'S';
+
+  // Opener reopens: 1x (ny) P (P) ?
+  if (v.length === 4 && v[0][0] && lvl(0) === 1 && suit(0) && suit(1) && suit(1) !== suit(0)
+      && calls[2] === 'Pass' && calls[3] === 'Pass' && base[0] === 'Pass' && legal.includes('X')) {
+    const x = suit(0)!, y = suit(1)!, l = lvl(1);
+    const others = SUITS.filter((s) => s !== x && s !== y);
+    if (EXPERT_REOPEN_TWO && l <= 2 && h.len[y] === 2 && others.every((s) => h.len[s] >= 3)) {
+      return ['X', REOPEN]; // GIB's own reopening double: one alert
+    }
+    if (EXPERT_REOPEN_THREE && l === 3 && h.len[y] <= 1 && h.judge >= EXPERT_REOPEN_THREE_JUDGE) {
+      return ['X', `Reopening: short in ${SUIT_SYM[y]}, extra values.`];
+    }
+    return null;
+  }
+
+  // Partner answers the three-level reopening: 1x (3y) P (P) X (P) ?
+  if (EXPERT_REOPEN_THREE && v.length === 6 && v[0][0] && auction.calls[n - 4][0] === player
+      && lvl(0) === 1 && suit(0) && suit(1) && lvl(1) === 3 && calls[2] === 'Pass'
+      && calls[3] === 'Pass' && calls[4] === 'X' && calls[5] === 'Pass') {
+    const x = suit(0)!, y = suit(1)!;
+    const answer = 'Natural, answering the reopening double.'; // whatever the length
+    // Another rule's bid here keeps its call and takes the same words.
+    if (base[0] !== 'Pass') return [base[0], answer];
+    const leave = EXPERT_REOPEN_THREE_LEAVE;
+    if (leave !== null && h.len[y] >= leave) return ['Pass', `Penalty: ${leave}+ ${SUIT_SYM[y]}.`];
+    if (h.len[x] >= 3) {
+      const call = cheapest(x, 3, legal);
+      if (call && parseBid(call)![0] <= 4) return [call, answer];
+    }
+    const fours = SUITS.filter((s) => s !== x && s !== y && h.len[s] >= 4)
+      .sort((a, b) => (Number(!major(a)) - Number(!major(b))) || (h.len[b] - h.len[a])
+        || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+    for (const s of fours) {
+      const call = cheapest(s, 3, legal);
+      if (call && parseBid(call)![0] <= (major(s) ? 4 : 3)) return [call, answer];
+    }
+    if (leave === null || h.len[y] < leave) {
+      const own = SUITS.filter((s) => s !== y);
+      let best = own[0];
+      for (const s of own) {
+        const k = (t: Suit) => [h.len[t], t === x ? 1 : 0, -SUITS.indexOf(t)];
+        const [a, b] = [k(s), k(best)];
+        if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) best = s;
+      }
+      const call = cheapest(best, 3, legal);
+      if (call && parseBid(call)![0] <= 4) return [call, answer];
+    }
+    return null;
+  }
+
+  // Responder balances: 1x (P) 1y (2z) P (P) ?
+  if (EXPERT_BALANCE_X && v.length === 6 && v[0][0] && auction.calls[n - 4][0] === player
+      && lvl(0) === 1 && suit(0) && calls[1] === 'Pass' && lvl(2) === 1 && suit(2)
+      && lvl(3) === 2 && suit(3) && suit(3) !== suit(0) && suit(3) !== suit(2)
+      && calls[4] === 'Pass' && calls[5] === 'Pass' && base[0] === 'Pass' && legal.includes('X')) {
+    const z = suit(3)!;
+    if (h.len[z] <= 2 && h.judge >= EXPERT_BALANCE_X_JUDGE) return ['X', `Balancing: short in ${SUIT_SYM[z]}.`];
+    return null;
+  }
+
+  // Opener answers it: 1x (P) 1y (2z) P (P) X (P) ?
+  if (EXPERT_BALANCE_X && v.length === 8 && v[0][0] && auction.calls[n - 8][0] === player
+      && lvl(0) === 1 && suit(0) && calls[1] === 'Pass' && lvl(2) === 1 && suit(2)
+      && lvl(3) === 2 && suit(3) && calls[4] === 'Pass' && calls[5] === 'Pass'
+      && calls[6] === 'X' && calls[7] === 'Pass') {
+    const x = suit(0)!, y = suit(2)!, z = suit(3)!;
+    // One alert for every answer, so the call never tells the cards. Every
+    // hand is answered here (one that isn't would hold at most 11 cards).
+    const answer = "Natural, answering partner's balancing double.";
+    if (base[0] !== 'Pass') return [base[0], answer];
+    if (h.len[z] >= 3) return ['Pass', `Penalty: 3+ ${SUIT_SYM[z]}.`];
+    if (h.len[y] >= 3) {
+      const call = cheapest(y, 2, legal);
+      if (call && parseBid(call)![0] <= 3) return [call, answer];
+    }
+    if (h.len[x] >= 5) {
+      const call = cheapest(x, 2, legal);
+      if (call && parseBid(call)![0] <= 3) return [call, answer];
+    }
+    const fours = SUITS.filter((s) => s !== x && s !== y && s !== z && h.len[s] >= 4)
+      .sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+    for (const s of fours) {
+      const call = cheapest(s, 2, legal);
+      if (call && parseBid(call)![0] <= 3) return [call, answer];
+    }
+    return null;
+  }
+
+  // The doubler with extras: (1x) X (P) 2y (P) ?
+  if (EXPERT_DOUBLER_EXTRAS && v.length === 5 && !v[0][0] && v[1][0]
+      && auction.calls[n - 4][0] === player && lvl(0) === 1 && suit(0) && calls[1] === 'X'
+      && calls[2] === 'Pass' && lvl(3) === 2 && suit(3) && suit(3) !== suit(0)
+      && calls[4] === 'Pass' && base[0] === 'Pass') {
+    const x = suit(0)!, y = suit(3)!;
+    const jump = rankOf(`1${y}`) > rankOf(`1${x}`);
+    if (h.len[y] >= 4 && h.judge >= (jump ? 15 : 17) && legal.includes(`3${y}`)) {
+      return [`3${y}`, `4+ ${SUIT_SYM[y]}, extra values.`];
+    }
+    if (h.balanced && h.judge >= 18 && h.stopper(x) && legal.includes('2NT')) {
+      return ['2NT', `Strong, balanced, a stopper in ${SUIT_SYM[x]}.`];
+    }
+    if (h.judge >= 17) {
+      const fives = SUITS.filter((s) => s !== x && s !== y && h.len[s] >= 5)
+        .sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+      for (const s of fives) {
+        const call = cheapest(s, 2, legal);
+        if (call && parseBid(call)![0] <= 3
+            && (parseBid(call)![0] === 2 || rankOf(`1${s}`) < rankOf(`1${y}`))) {
+          return [call, `5+ ${SUIT_SYM[s]}, extra values.`];
+        }
+      }
+    }
+    return null;
   }
   return null;
 }
@@ -3113,6 +3320,69 @@ function afterLead(led: number, rest: Trumps, partner: Trumps, left: Trumps, rig
   return worst!;
 }
 
+/** Partner's card to the first round of a trump draw is chosen from what
+ *  partner sees, not from the layout (see ai.py's DRAW_PARTNER_SEES). */
+export const DRAW_PARTNER_SEES = true;
+
+/** Trump losers once `led` is on the table, one for each layout, partner's
+ *  card depending only on left's (see ai.py `_after_lead_seen`). */
+function afterLeadSeen(led: number, rest: Trumps, partner: Trumps,
+  layouts: [Trumps, Trumps, number][], memo: Map<string, number>): number[] {
+  const leadHand = [...rest, led];
+  const valueOf = (left: Trumps, right: Trumps, b: number | null, c: number | null): number => {
+    let worst: number | null = null;
+    for (const d of suitOptions(right, [...leadHand, ...partner, ...left])) {
+      const winner = trickWinner([led, b, c, d]);
+      const newOurs: [Trumps, Trumps] = [rest, partner.filter((x) => x !== c)];
+      const newTheirs: [Trumps, Trumps] = [left.filter((x) => x !== b), right.filter((x) => x !== d)];
+      let v: number;
+      if (winner === 0 || winner === 2) {
+        v = trumpLosers(newOurs, newTheirs, winner === 0 ? 0 : 1, memo);
+      } else if (newOurs[0].length || newOurs[1].length) {
+        v = 1 + Math.min(...[0, 1].filter((h) => newOurs[h].length)
+          .map((h) => trumpLosers(newOurs, newTheirs, h, memo)));
+      } else {
+        v = 1 + newTheirs[0].length + newTheirs[1].length;
+      }
+      if (worst === null || v > worst) worst = v;
+    }
+    return worst!;
+  };
+  const cardsOf = (cards: Trumps): (number | null)[] =>
+    cards.length ? [...new Set(cards)].sort((x, y) => x - y) : [null];
+  const ours = cardsOf(partner);
+  const table = new Map<string, number>();
+  const seenWith = new Map<number | null, [number, number][]>();
+  layouts.forEach(([left, right, weight], i) => {
+    for (const b of cardsOf(left)) {
+      if (!seenWith.has(b)) seenWith.set(b, []);
+      seenWith.get(b)!.push([i, weight]);
+      for (const c of ours) table.set(`${i},${b},${c}`, valueOf(left, right, b, c));
+    }
+  });
+  const answer = new Map<number | null, number | null>();
+  for (const [b, where] of seenWith) {
+    let best: [number, number] | null = null;
+    let pick: number | null = null;
+    for (const c of ours) {
+      let total = 0;
+      let worst = 0;
+      for (const [i, w] of where) {
+        const v = table.get(`${i},${b},${c}`)!;
+        total += v * w;
+        worst = Math.max(worst, v);
+      }
+      if (best === null || total < best[0] || (total === best[0] && worst < best[1])) {
+        best = [total, worst];
+        pick = c;
+      }
+    }
+    answer.set(b, pick);
+  }
+  return layouts.map(([left], i) =>
+    Math.max(...cardsOf(left).map((b) => table.get(`${i},${b},${answer.get(b)}`)!)));
+}
+
 // ── Crossing to the trump hand to draw trumps (see ai.py) ──────────────────
 
 export const ENTRY_TO_DRAW = true;
@@ -3631,9 +3901,11 @@ function drawPlan(player: Seat, hand: Card[], trump: string | null, played: Card
     let worst = 0;
     let weights = 0;
     let first = 0;
-    for (const [leftTrumps, rightTrumps, weight] of layouts) {
-      const losers = afterLead(value(c), mine.filter((v) => v !== value(c)), theirsPartner,
-        leftTrumps, rightTrumps, memo);
+    const rest = mine.filter((v) => v !== value(c));
+    const seen = DRAW_PARTNER_SEES ? afterLeadSeen(value(c), rest, theirsPartner, layouts, memo) : null;
+    for (const [i, [leftTrumps, rightTrumps, weight]] of layouts.entries()) {
+      const losers = seen !== null ? seen[i]
+        : afterLead(value(c), rest, theirsPartner, leftTrumps, rightTrumps, memo);
       total += losers * weight;
       weights += weight;
       worst = Math.max(worst, losers);

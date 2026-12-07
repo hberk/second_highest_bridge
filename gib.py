@@ -358,6 +358,163 @@ def placed(ctx: Ctx, decision: tuple) -> tuple:
 ILLEGAL = []
 
 
+#: Lebensohl after their weak two is doubled for takeout, (2x) X (P) ?,
+#: from https://www.bridgebum.com/lebensohl_over_weak_two.php (the user's
+#: system, 2026-12-07). Advancer: 2NT is the relay, weak (0-7) or game
+#: forcing with a stopper (slow shows); a three-level suit without it is
+#: invitational (8-11); the cuebid is game forcing with four of the unbid
+#: major, 3NT game forcing without, direct ones denying a stopper; a jump to
+#: four of the unbid major is to play on five. A two-level suit over (2♥) is
+#: weak, its jump to three invitational. The doubler answers 2NT with 3♣, or
+#: jumps to four of a five-card major on LEBENSOHL_STRONG. Strength in
+#: judgement points. Before this the fallback bid the cheapest suit on any
+#: hand (the 2026-12-07 handoff survey). False is off.
+LEBENSOHL_WEAK_TWO = True
+LEBENSOHL_INVITE = 8
+LEBENSOHL_GF: int | None = None
+LEBENSOHL_STRONG = 18
+LEBENSOHL_ACCEPT = 15
+#: Measured variants: 'judge' (judgement points) or 'points' (HCP plus a
+#: point a card past four, the count the old advance used); a jump to four of
+#: a five-card unbid major from LEBENSOHL_GAME_JUMP (the old advance's game,
+#: ai.ADVANCE_GAME_POINTS, in that count; None: only on game-forcing values);
+#: and whether the doubler may accept an invitation in 3NT.
+LEBENSOHL_COUNT = 'points'
+LEBENSOHL_GAME_JUMP: int | None = 9
+LEBENSOHL_NT_ACCEPT = False
+#: ...a jump to three where two of the suit is available (over 2♦ or 2♥)
+#: as the invitation, or two of it on 0-11; and LEBENSOHL_GF None treats a
+#: game-forcing hand as invitational (no cuebid or notrump game).
+LEBENSOHL_JUMP_INVITE = False
+
+
+def _lebensohl_spot(ctx: Ctx) -> tuple | None:
+    """(their suit, doubler, advancer, our calls since the double) when their
+    weak two was doubled directly and they have only passed since."""
+    k = next((i for i, (_, c) in enumerate(ctx.calls) if c != 'Pass'), None)
+    if k is None or len(ctx.calls) < k + 3:
+        return None
+    opener, opening = ctx.calls[k]
+    doubler, x = ctx.calls[k + 1]
+    if (opener in (ctx.me, ctx.pd) or opening not in ('2D', '2H', '2S') or x != 'X'
+            or doubler not in (ctx.me, ctx.pd)):
+        return None
+    after = ctx.calls[k + 2:]
+    if any(c != 'Pass' for w, c in after if w not in (ctx.me, ctx.pd)):
+        return None
+    ours = [c for w, c in after if w in (ctx.me, ctx.pd)]
+    if 'Pass' in ours:
+        return None
+    advancer = ctx.pd if doubler == ctx.me else ctx.me
+    return strain_of(opening), doubler, advancer, ours
+
+
+def _lebensohl_long(h: Hand, their: str) -> str:
+    """The longest suit other than theirs, a major first among equals."""
+    return max((s for s in SUITS if s != their),
+               key=lambda s: (h.len[s], s in MAJORS, SUITS.index(s)))
+
+
+def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
+    if not LEBENSOHL_WEAK_TWO:
+        return None
+    spot = _lebensohl_spot(ctx)
+    if spot is None:
+        return None
+    their, doubler, advancer, ours = spot
+    h = ctx.h
+    pts = h.points if LEBENSOHL_COUNT == 'points' else h.judge
+    t = SYM[their]
+    unbid = [s for s in MAJORS if s != their]
+    four = [s for s in unbid if h.len[s] >= 4]
+    stop = h.stopper(their)
+    cue = f"3{their}"
+    relay = (f"Lebensohl: weak, or forcing with a {t} stopper. Asks for 3♣."
+             if LEBENSOHL_GF is not None else "Lebensohl: weak. Asks for 3♣.")
+    if ctx.me == advancer and not ours:
+        five = [s for s in unbid if h.len[s] >= 5]
+        if (five and LEBENSOHL_GAME_JUMP is not None and h.points >= LEBENSOHL_GAME_JUMP
+                and ctx.ok(f"4{five[0]}") and not ctx.ok(f"2{five[0]}")):
+            m = max(five, key=lambda s: (h.len[s], SUITS.index(s)))
+            return f"4{m}", f"5+ {SYM[m]}, {LEBENSOHL_GAME_JUMP}+ points. To play."
+        if LEBENSOHL_GF is not None and pts >= LEBENSOHL_GF:
+            if five and ctx.ok(f"4{five[0]}"):
+                m = max(five, key=lambda s: (h.len[s], SUITS.index(s)))
+                return f"4{m}", f"5+ {SYM[m]}, game values. To play."
+            if stop and ctx.ok('2NT'):
+                return '2NT', relay
+            if four and ctx.ok(cue):
+                return cue, f"Game forcing, a four-card unbid major, no {t} stopper. Artificial."
+            if ctx.ok('3NT'):
+                return '3NT', f"Game forcing, no four-card unbid major, no {t} stopper. To play."
+            return None
+        s = _lebensohl_long(h, their)
+        two = f"2{s}"
+        if not LEBENSOHL_JUMP_INVITE and ctx.ok(two):
+            return two, "Longest suit other than theirs. Answering the double."
+        if pts >= LEBENSOHL_INVITE:
+            call = f"3{s}"
+            if ctx.ok(call):
+                return call, ("8-11 points, longest suit. Invitational." if LEBENSOHL_GF is not None
+                              else "8+ points, longest suit.")
+            return None
+        if ctx.ok(two):
+            return two, "0-7 points, longest suit."
+        if ctx.ok('2NT'):
+            return '2NT', relay
+        return None
+    if ctx.me == doubler and ours == ['2NT']:
+        five = [s for s in unbid if h.len[s] >= 5]
+        if h.judge >= LEBENSOHL_STRONG and five and ctx.ok(f"4{five[0]}"):
+            return f"4{five[0]}", f"Strong, 5+ {SYM[five[0]]}. To play."
+        if ctx.ok('3C'):
+            return '3C', "Relay, forced. Artificial."
+        return None
+    if ctx.me == advancer and ours[:2] == ['2NT', '3C'] and len(ours) == 2:
+        if LEBENSOHL_GF is not None and pts >= LEBENSOHL_GF:
+            if four and ctx.ok(cue):
+                return cue, f"Game forcing, a four-card unbid major, a {t} stopper. Artificial."
+            if ctx.ok('3NT'):
+                return '3NT', f"A {t} stopper, no four-card unbid major. To play."
+            return None
+        s = _lebensohl_long(h, their)
+        if s == 'C':
+            return 'Pass', "Weak, clubs. To play."
+        if ctx.ok(f"3{s}"):
+            return f"3{s}", "Weak. To play."
+        return 'Pass', "Weak. To play."
+    slow = ours == ['2NT', '3C', cue]
+    if ctx.me == doubler and (ours == [cue] or slow):
+        fits = [s for s in unbid if h.len[s] >= 4]
+        if fits:
+            m = max(fits, key=lambda s: (h.len[s], SUITS.index(s)))
+            if ctx.ok(f"4{m}"):
+                return f"4{m}", f"4+ {SYM[m]}. To play."
+        if (stop or slow) and ctx.ok('3NT'):
+            return '3NT', TO_PLAY
+        m = max(unbid, key=lambda s: (h.len[s], SUITS.index(s)))
+        if ctx.ok(f"4{m}"):
+            return f"4{m}", "To play."
+        return None
+    if ctx.me == doubler and ours and ours[-1] in ('3NT',) + tuple(f"4{s}" for s in MAJORS):
+        return 'Pass', "Game reached."
+    if ctx.me == doubler and len(ours) == 1 and level_of(ours[0]) == 3 and strain_of(ours[0]) in SUITS \
+            and strain_of(ours[0]) != their:
+        s = strain_of(ours[0])
+        if h.judge >= LEBENSOHL_ACCEPT:
+            if s in MAJORS and h.len[s] >= 3 and ctx.ok(f"4{s}"):
+                return f"4{s}", "Accepting. To play."
+            if LEBENSOHL_NT_ACCEPT and stop and ctx.ok('3NT'):
+                return '3NT', "Accepting. To play."
+        return 'Pass', "Declining the invitation."
+    if ctx.me == doubler and len(ours) == 3 and ours[:2] == ['2NT', '3C'] and ours[2] != cue \
+            and ours[2] != '3NT':
+        return 'Pass', "Partner is weak."
+    if ctx.me == advancer and len(ours) >= 2 and ours[-1] in ('3NT',) + tuple(f"4{s}" for s in MAJORS):
+        return 'Pass', "Game reached."
+    return None
+
+
 def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | None:
     ctx = Ctx(player, cards, auction)
     if not ctx.legal:
@@ -365,6 +522,9 @@ def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | No
     runout = _nt_runout(ctx)
     if runout:
         return runout[0], _name_the_suit(*runout)
+    leb = _lebensohl_weak_two(ctx)
+    if leb:
+        return leb[0], _name_the_suit(*leb)
     if TWO_SUITER_ALONE or ARTIFICIAL_READ:
         alone = (TWO_SUITER_ALONE and _two_suiter_alone(ctx)) or _after_two_suiter_alone(ctx)
         if alone:
@@ -4263,7 +4423,7 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
                or _after_reverse_raise(ctx))
     if reverse:
         return reverse
-    support = _after_support_double(ctx)
+    support = _after_support_double(ctx) or _support_minimum_2nt(ctx)
     if support:
         return support
     forced = _opener_over_forcing_response(ctx)
@@ -4939,6 +5099,58 @@ def _after_support_double(ctx: Ctx) -> tuple | None:
             return call, f"Minimum, or invitational with four {SYM[y]}."
         return call, f"Minimum, {SYM[y]}."
     return 'Pass', "No room."
+
+
+#: Opener after its support double and responder's two-level minimum,
+#: 1x (P) 1y (2z) X (P) 2y (P): pass unless SUPPORT_X_2NT judgement points or
+#: more and a stopper in their suit, then 2NT invites (the user's rule,
+#: 2026-12-07: only a notrump invite, no raise; 3NT is the other game).
+#: Responder accepts with SUPPORT_X_2NT_ACCEPT, the invitational hand with
+#: four that bid two, and with a minimum corrects to 3y on five (a known
+#: eight-card fit; the user, same day). None keeps opener passing.
+SUPPORT_X_2NT: int | None = None
+SUPPORT_X_2NT_ACCEPT = 10
+#: ...counted in HCP instead of judgement points (a measured variant).
+SUPPORT_X_2NT_HCP = False
+
+
+def _support_minimum_seq(ctx: Ctx) -> str | None:
+    """Our side's 1x 1y X 2y with the support double opener's, partner's 1y
+    and 2y, and they have bid only their one overcall: the overcall's suit."""
+    seq = ctx.seq
+    if len(seq) < 4 or seq[2] != 'X' or level_of(seq[0]) != 1 or level_of(seq[1]) != 1:
+        return None
+    y = strain_of(seq[1])
+    if y not in SUITS or seq[3] != f"2{y}" or len(ctx.theirs) != 1:
+        return None
+    opener = ctx.ours[0][0]
+    if ctx.ours[2][0] != opener or ctx.ours[1][0] == opener or ctx.ours[3][0] == opener:
+        return None
+    z = strain_of(ctx.theirs[0][1])
+    return z if z in SUITS and z != y else None
+
+
+def _support_minimum_2nt(ctx: Ctx) -> tuple | None:
+    if not SUPPORT_X_2NT or len(ctx.seq) not in (4, 5):
+        return None
+    z = _support_minimum_seq(ctx)
+    if z is None or ctx.calls[-1][1] != 'Pass':
+        return None
+    h = ctx.h
+    if len(ctx.seq) == 4 and ctx.i_am_opener():
+        points = h.hcp if SUPPORT_X_2NT_HCP else h.judge
+        if points >= SUPPORT_X_2NT and h.stopper(z) and ctx.ok('2NT'):
+            return '2NT', f"Invitational, 18+ points, {SYM[z]} stopped."
+        return None
+    if len(ctx.seq) == 5 and ctx.seq[4] == '2NT' and not ctx.i_am_opener():
+        y = strain_of(ctx.seq[1])
+        if h.judge >= SUPPORT_X_2NT_ACCEPT:
+            return ('3NT', "Accepting. To play.") if ctx.ok('3NT') else None
+        if h.len[y] >= 5 and ctx.ok(f"3{y}"):
+            # Five of y opposite the support double's three: a known fit.
+            return f"3{y}", f"5+ {SYM[y]}, minimum. To play."
+        return 'Pass', "Minimum: no game."
+    return None
 
 
 def _overcalled(ctx: Ctx) -> bool:
@@ -7167,7 +7379,8 @@ def doubler_guard(player: str, cards: list[Card], auction: AuctionState,
     s = strain_of(decision[0])
     if (s not in SUITS or ctx.mine() != ['X'] or not _takeout_doubler(ctx, player)
             or any(strain_of(c) == s for _, c in ctx.calls)
-            or _partner_cuebid(ctx) or _partner_responsive(ctx)):
+            or _partner_cuebid(ctx) or _partner_responsive(ctx)
+            or (_lebensohl_weak_two(ctx) or ('',))[0] == decision[0]):   # its own meanings
         return decision
     if ctx.h.hcp >= DOUBLER_SUIT_HCP and ctx.h.len[s] >= _doubler_len(decision[0]):
         return decision[0], _doubler_alert(decision[0])
