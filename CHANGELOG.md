@@ -11,7 +11,8 @@ what it was measured to be worth is in
 ## v0.1.12-alpha (2026-12-07)
 
 Suit play training, a claim button, a running score and rematch at
-tables, and the requirements brought up to date.
+tables, three bidding rules for doubled and raised pre-empts, and the
+requirements brought up to date.
 
 **Claims**
 - Declarer can claim any number of the last tricks, solo or at a table.
@@ -35,11 +36,18 @@ tables, and the requirements brought up to date.
   play and stores it in a new D1 table, `suit_plays`), and the shared boards
   report has a Suit play section.
 
+**The robots' bidding**
+- Partner's doubled pre-empt is raised to the total trumps' level with three
+  or more.
+- Over our pre-emptive raise and their four-level jump, opener bids five of
+  the major on extra shape, otherwise passes.
+- Lebensohl's 2NT relay over their doubled weak two, for a weak hand that
+  would have to bid at three (bridgebum).
+
 **Docs**
 - `docs/REQUIREMENTS.md` is up to date with PRs #77 to #80, adds E8 (robot
   fixes picked from shared boards) and marks MP12 met.
 
-The robots' bidding and card play don't change in this version.
 
 ## v0.1.11-alpha (2026-12-02)
 
