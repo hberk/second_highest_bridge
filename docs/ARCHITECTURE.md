@@ -36,8 +36,32 @@ everything it did, double dummy analysis included.
   rank values, the cross-validated point count, the notrump verdict, and score-ranked
   bidding policies, plus what the current `ai_bid` scores over the same deals. Read-only
   analysis; it never writes to the dataset. Conclusions are recorded under "Hand
-  evaluation and bidding research" in [BIDDING.md](BIDDING.md) so they survive without re-running it.
+  evaluation and bidding research" in [BIDDING_RESEARCH.md](BIDDING_RESEARCH.md) so they survive without re-running it.
 - `research/solver-rs/`: a Rust port of `bridge/solver`'s production search (bitstate + search, hard-coded to the winning ablation settings — no `use_table`/`ordering` switches), built as a standalone CLI (`src/main.rs`) that `dd_dataset.py --engine rust` shells out to per (deal, strain) task. Not a redesign — same algorithm, same transposition table, same trick-first ordering. **Measured 63-72x faster** than the Python engine (identical answers; see Solver invariants in [SOLVER.md](SOLVER.md)). Build with `cargo build --release` in that directory. Its search also ships, as WebAssembly: `research/solver-rs/wasm` is the web app's History replayer solver (`npm run wasm`, [FRONTEND.md](FRONTEND.md)). The Python code never imports any of it. `tests/test_solver_rust.py` cross-validates it against the trusted Python search past the frozen fixture's depth, and skips cleanly (not a failure) if it isn't built.
+
+Every research script, for finding the right one (each file's docstring has the detail and the command line):
+
+| script | what it does |
+|---|---|
+| `dd_dataset.py` | the double dummy dataset for fitting bidding (above) |
+| `slam_deals.py` | filtered slam deals, Rust only (above) |
+| `hand_value.py` | fits hand evaluation and bidding policy to the dataset (above) |
+| `evaluator_search.py` | searched for a better evaluator than the point count; its result is the "information ceiling" in [BIDDING_RESEARCH.md](BIDDING_RESEARCH.md) |
+| `solve_declarers.py` | solves each challenge deal for all four declarers (`declarer_tricks.jsonl`) |
+| `export_challenge_deals.py` | writes the app-facing slice of the solved datasets (`data/solved_deals.json`) |
+| `solve_training_deals.py` | solves Bidding training's own deals (`data/training_deals.json`) |
+| `gib_h2h.py` | a new GIB branch head to head on the 400 library deals |
+| `gib_fresh_h2h.py` | head to head on fresh random deals, for changes too rare for the library |
+| `gib_handoffs.py` | where GIB hands the call to the previous system |
+| `gap_analysis/` | the Nov 4 study of contested passes ([archive](archive/2026-11-04-gap-analysis.md)): `survey`, `cost`, `experts`, `fresh`, `compare`, `analyse_cost`, with `pass_trace` shared |
+| `challenge_losses.py` | the robots' challenge losses, split into bidding and play |
+| `card_play_h2h.py` | a card-play switch head to head, on for all four seats |
+| `card_play_seated.py` | a card-play switch on for one side only |
+| `presolve_robot_lines.py` | solves every robot decision on the challenge deals (`robot_lines.jsonl`, cached in `robot_line_values.jsonl`) |
+| `robot_line_report.py` | the gross card-play mistakes report on a presolved file |
+| `play_rule_trace.py` | which play rule in `ai.py` chose each costly card |
+
+`research/data/` keeps only what a doc or script reads: the dataset (`dd_pilot`), the slam deals and their screen, `declarer_tricks`, `training_tricks`, the current presolved lines and their value cache, and two dated baselines (`robot_lines_2026-10-18.jsonl`, `robot_lines_before_draw_trumps.jsonl`) that [ROBOT_PROGRESS.md](ROBOT_PROGRESS.md) and [CHALLENGE.md](CHALLENGE.md) quote.
 
 **`card.py`** — pure card & deck primitives (`Card`, `deal()`, constants `SUITS`, `STRAINS`, `RANKS`, `bid_index`, `parse_bid`).
 
@@ -51,6 +75,12 @@ a fixed two-level contract, South always declares. It is what keeps
 `card.auto_contract`, `bridge.scoring.score()` and `game.CONTRACT_LEVEL` alive,
 and `tests/test_sim.py` exercises only it; the auction-driven game is covered by
 `test_bidding.test_full_ai_game_simulation`.
+
+**`gib.py`** — the robots' default bidding system, GIB 2/1 game force from BBO's system notes. `ai_bid` asks it first; when it returns None the previous system in `ai.py` bids. See [BIDDING.md](BIDDING.md).
+
+**`meanings.py`** — what a call means in the robots' system, read from their alerts: the Python twin of `frontend/src/lib/meanings.ts`, so the engine and its measurements read a human's calls as the web app does.
+
+**`challenge.py`** — head-to-head mode: grading a board against the all-robot table on the same deal. See [CHALLENGE.md](CHALLENGE.md).
 
 **`ai.py`** — AI decision making (`eval_hand_sh` hand valuation, `ai_play` trick strategy, and `ai_bid`: GIB first, then the previous system's logic as the fallback for contested auctions).
 

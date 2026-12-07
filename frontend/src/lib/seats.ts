@@ -17,10 +17,6 @@ export function seatAt(me: Seat, pos: Position): Seat {
   return CLOCKWISE[(i + step) % 4];
 }
 
-export function positionOf(me: Seat, seat: Seat): Position {
-  return (['bottom', 'left', 'top', 'right'] as Position[]).find((p) => seatAt(me, p) === seat)!;
-}
-
 /** The compass class each position is drawn with: the felt's CSS was laid
  *  out for South at the bottom, so `bottom` keeps the `south` styles. */
 export const POSITION_CLASS: Record<Position, string> = {
@@ -30,6 +26,3 @@ export const POSITION_CLASS: Record<Position, string> = {
 export const partnerOf = (me: Seat): Seat => seatAt(me, 'top');
 export const sideOf = (me: Seat): Side => PARTNERSHIP[me];
 export const otherSideOf = (me: Seat): Side => (PARTNERSHIP[me] === 'N/S' ? 'E/W' : 'N/S');
-
-/** The side's name as players say it: "North-South". */
-export const SIDE_NAME: Record<Side, string> = { 'N/S': 'North-South', 'E/W': 'East-West' };

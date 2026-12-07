@@ -77,9 +77,9 @@ tests that never ran.
 
 ### H1. Robot bidding crashes after a human 1M–2M–3NT
 
-- **Where:** `responder_rebid` in [gib.py:716-717](../gib.py#L716-L717); the
+- **Where:** `responder_rebid` in [gib.py:716-717](../../gib.py#L716-L717); the
   same branch in the port is
-  [gib.ts:688-690](../frontend/src/lib/engine/gib.ts#L688-L690).
+  [gib.ts:688-690](../../frontend/src/lib/engine/gib.ts#L688-L690).
 - **Status:** Python: Reproduced. TypeScript: Likely.
 
 **What happens.** After opener's major is raised to two (1♠–2♠), the branch
@@ -96,7 +96,7 @@ Robots never bid this sequence themselves; only a human South does.
 
 **Impact.**
 
-- In Streamlit, [app.py:83](../app.py#L83) calls `ai_bid_explained` with no
+- In Streamlit, [app.py:83](../../app.py#L83) calls `ai_bid_explained` with no
   error handling, so the user gets a script error.
 - In the web app, `h.len['NT']` is `undefined`, the comparison is false, and
   `h.top('NT', …)` then reads a suit group that doesn't exist. That should
@@ -133,8 +133,8 @@ ai.ai_bid_explained('North', north, a)   # KeyError: 'NT' at gib.py:717
 
 ### H2. Challenge grade can use the wrong declarer's double-dummy count
 
-- **Where:** [challenge.py:242](../challenge.py#L242);
-  `declarer_for` in [research/dd_dataset.py:154-165](../research/dd_dataset.py#L154-L165).
+- **Where:** [challenge.py:242](../../challenge.py#L242);
+  `declarer_for` in [research/dd_dataset.py:154-165](../../research/dd_dataset.py#L154-L165).
 - **Status:** Confirmed. The size of the error hasn't been measured.
 
 **What's wrong.**
@@ -159,13 +159,13 @@ Until then, CHALLENGE.md should state the limitation.
 ### H3. The Streamlit analysis panel is uncapped and its cache is unbounded
 
 - **Where:**
-  - [web/analysis_view.py:29-34](../web/analysis_view.py#L29-L34) (depth
+  - [web/analysis_view.py:29-34](../../web/analysis_view.py#L29-L34) (depth
     choices go up to 10 tricks, "~5 min")
-  - [:45-48](../web/analysis_view.py#L45-L48) (`_analysis_cache()` is a
+  - [:45-48](../../web/analysis_view.py#L45-L48) (`_analysis_cache()` is a
     plain `{}` under `st.cache_resource`, shared by every session and never
     evicted)
-  - [:121-134](../web/analysis_view.py#L121-L134) (the slice loop)
-  - It's reached from [web/replayer_view.py:151-152](../web/replayer_view.py#L151-L152)
+  - [:121-134](../../web/analysis_view.py#L121-L134) (the slice loop)
+  - It's reached from [web/replayer_view.py:151-152](../../web/replayer_view.py#L151-L152)
     for any finished board in History, LIN imports included.
 - **Status:** Confirmed (depth and cache); the effect on the game tab is Likely.
 
@@ -193,7 +193,7 @@ is pinned for Streamlit Community Cloud, which suggests it is or will be.
 - **Status:** Reproduced (Python); on record in CI (TypeScript).
 
 **The frontend test.** "last trick is offered from trick 2 on", in
-[frontend/src/lib/qol.test.ts:65-81](../frontend/src/lib/qol.test.ts#L65-L81):
+[frontend/src/lib/qol.test.ts:65-81](../../frontend/src/lib/qol.test.ts#L65-L81):
 
 - `new Game()` deals through `Math.random`, ten boards are played, and the
   test asserts that "Last trick" was offered at least once.
@@ -219,8 +219,8 @@ at the top of each app-flow test, or pin the deals.
 
 ### M1. The challenge review can show an imported board as "Your board"
 
-- **Where:** [app.py:516-518](../app.py#L516-L518) and
-  [frontend/src/lib/views/ChallengeView.svelte:16](../frontend/src/lib/views/ChallengeView.svelte#L16).
+- **Where:** [app.py:516-518](../../app.py#L516-L518) and
+  [frontend/src/lib/views/ChallengeView.svelte:16](../../frontend/src/lib/views/ChallengeView.svelte#L16).
   The Svelte case is ROADMAP 3.4.
 - **Status:** Likely. Two reviewers found it independently, one in each app.
 
@@ -233,9 +233,9 @@ does).
 
 ### M2. Streamlit never shows the 13th trick
 
-- **Where:** [app.py:190-205](../app.py#L190-L205) and
-  [app.py:568](../app.py#L568); dead branches at
-  [788-796](../app.py#L788-L796) and 839-840.
+- **Where:** [app.py:190-205](../../app.py#L190-L205) and
+  [app.py:568](../../app.py#L568); dead branches at
+  [788-796](../../app.py#L788-L796) and 839-840.
 - **Status:** Confirmed (the state flow).
 
 `_end_trick` sets `phase = 'trick_done'` and then, after the 13th trick,
@@ -246,13 +246,13 @@ button can never be shown.
 
 ### M3. Robot defenders treat their own cards as unseen when deciding to cover
 
-- **Where:** [ai.py:1113](../ai.py#L1113), in `_cover_for_partner`; the TS
+- **Where:** [ai.py:1113](../../ai.py#L1113), in `_cover_for_partner`; the TS
   twin is `coverForPartner` in `ai.ts`.
 - **Status:** Confirmed.
 
 The code is `seen = set(played) | {trick cards} | set(legal)`. That uses the
 legal plays, not the whole hand, and `visible_hands`
-([ai.py:1038-1050](../ai.py#L1038-L1050)) never includes the robot's own hand.
+([ai.py:1038-1050](../../ai.py#L1038-L1050)) never includes the robot's own hand.
 So when a defender follows suit, its off-suit cards become candidates for the
 third player's ruff or discard (lines 1122-1127).
 
@@ -270,7 +270,7 @@ benchmark should be re-measured head to head.
 ### M4. GIB makes illegal calls when a human is in the auction
 
 - **Where:** several branches in `gib.py` that have no `ctx.ok()` check; the
-  guard is at [gib.py:207-225](../gib.py#L207-L225).
+  guard is at [gib.py:207-225](../../gib.py#L207-L225).
 - **Status:** Reproduced (fuzz: about 840,000 robot calls).
 
 | setup | illegal calls |
@@ -300,7 +300,7 @@ reports.
 
 - **Status:** Confirmed for the first item; Likely for the rest.
 - **Vulnerability lookup reaches the prototype**
-  ([lin.ts:170](../frontend/src/lib/lin.ts#L170)). `VUL_FROM_LIN` is a plain
+  ([lin.ts:170](../../frontend/src/lib/lin.ts#L170)). `VUL_FROM_LIN` is a plain
   object, so `sv|constructor|` and `sv|toString|` return a truthy built-in
   and are accepted. Python refuses them. Use `Object.hasOwn` or a `Map`.
 - **Claims (`mc`) are parsed differently.** TypeScript uses `Number()`, so
@@ -309,21 +309,21 @@ reports.
 - **Board numbers (`ah`):** Python's `\d` matches Unicode digits, and an
   overlong digit run makes `int()` raise. TypeScript produces `Infinity`.
 - **Byte-order mark:** Python decodes uploads as `utf-8`, not `utf-8-sig`
-  ([web/replayer_view.py:38](../web/replayer_view.py#L38)), so a .lin file
+  ([web/replayer_view.py:38](../../web/replayer_view.py#L38)), so a .lin file
   starting with a BOM is refused. TypeScript accepts it.
 - **No size or board-count limit** in either app. Imported `an|` alerts also
   skip the 70-character, control-character cleanup that typed alerts get
-  ([lin.ts:186-188](../frontend/src/lib/lin.ts#L186-L188),
-  [lin.py:219-223](../bridge/lin.py#L219-L223)), so a large file can fill
+  ([lin.ts:186-188](../../frontend/src/lib/lin.ts#L186-L188),
+  [lin.py:219-223](../../bridge/lin.py#L219-L223)), so a large file can fill
   `localStorage`. Svelte escapes the text, so this is not XSS.
 - **Re-importing the same LIN duplicates every board**
-  ([game.svelte.ts:201-204](../frontend/src/lib/game.svelte.ts#L201-L204)).
+  ([game.svelte.ts:201-204](../../frontend/src/lib/game.svelte.ts#L201-L204)).
 - **What would catch these:** one hostile-input fixture run through both
   parsers, asserting the same accept or refuse outcome.
 
 ### M6. The test runner hides failures and skips
 
-- **Where:** [tests/run_all.py:17-30](../tests/run_all.py#L17-L30);
+- **Where:** [tests/run_all.py:17-30](../../tests/run_all.py#L17-L30);
   `tests/test_solver_rust.py`.
 - **Status:** Confirmed.
 - **Import outside the `try`:** `importlib.import_module` runs outside the
@@ -341,7 +341,7 @@ reports.
 
 ### M7. One worker failure throws away a whole dataset run
 
-- **Where:** [research/dd_dataset.py:369-390](../research/dd_dataset.py#L369-L390).
+- **Where:** [research/dd_dataset.py:369-390](../../research/dd_dataset.py#L369-L390).
 - **Status:** Reproduced. In the reviewer's script, 8 tasks ran, task 0
   raised, the other seven finished, and **0 records** were written.
 - **What's wrong:** on an exception, `finally: pool.close(); pool.join()` waits
@@ -355,7 +355,7 @@ reports.
 
 ### M8. The web app can lose a pass-out from its count after a failed save
 
-- **Where:** [frontend/src/lib/game.svelte.ts:184-196](../frontend/src/lib/game.svelte.ts#L184-L196).
+- **Where:** [frontend/src/lib/game.svelte.ts:184-196](../../frontend/src/lib/game.svelte.ts#L184-L196).
 - **Status:** Likely.
 - **What's wrong:** `persist()` calls `adopt(merged)`, which advances
   `passedOutSynced`, before it knows whether `saveGames` succeeded.
@@ -365,7 +365,7 @@ reports.
 
 ### M9. Dealing a challenge board throws away the board in progress
 
-- **Where:** [app.py:491-495](../app.py#L491-L495); `ChallengeView.svelte:20-22`
+- **Where:** [app.py:491-495](../../app.py#L491-L495); `ChallengeView.svelte:20-22`
   → `game.svelte.ts:239-244`.
 - **Status:** Likely. It may be intended.
 - **What's wrong:** there is no confirmation and no record of the abandoned
@@ -378,17 +378,17 @@ reports.
 ### M10. Some research statistics overstate significance
 
 - **Status:** Likely.
-- **[research/gib_h2h.py:55-75](../research/gib_h2h.py#L55-L75):** the 1,600
+- **[research/gib_h2h.py:55-75](../../research/gib_h2h.py#L55-L75):** the 1,600
   boards are 400 deals × 4 dealers, but the t-test treats them as independent.
   Boards from the same deal are correlated, so the standard error is too
   small. The quoted "+1.64, t=+2.06" rests on 28 boards that differ and is
   borderline once grouped by deal. Each new branch is also tested on the same
   400 deals its examples were taken from. Fix: average the four dealers per
   deal and test on n = 400.
-- **[research/hand_value.py:290-340](../research/hand_value.py#L290-L340):**
+- **[research/hand_value.py:290-340](../../research/hand_value.py#L290-L340):**
   the policies use the in-sample fit, and the game threshold is picked on the
   same cases it is scored on. Use the out-of-fold predictions.
-- **[research/evaluator_search.py:164-184](../research/evaluator_search.py#L164-L184):**
+- **[research/evaluator_search.py:164-184](../../research/evaluator_search.py#L164-L184):**
   the winner is the lowest of six CV errors with no nested CV, so its error is
   biased low.
 
@@ -397,7 +397,7 @@ below the noise floor.
 
 ### M11. The analytics script is not pinned and not documented in the hosting doc
 
-- **Where:** [frontend/index.html:34](../frontend/index.html#L34).
+- **Where:** [frontend/index.html:34](../../frontend/index.html#L34).
 - **Status:** Likely (the `type="module"` effect is speculative).
 - **What's wrong:**
   - The Cloudflare beacon has full DOM and `localStorage` access but loads
@@ -423,7 +423,7 @@ below the noise floor.
   (`ai.py:242` rescans the calls instead). After a redouble it holds the
   redoubler.
 - **Unreachable code:** the declarer fallback at
-  [bridge/auction.py:117-118](../bridge/auction.py#L117-L118) can never run.
+  [bridge/auction.py:117-118](../../bridge/auction.py#L117-L118) can never run.
 - **Unused names:**
   - imports: `Card` (`auction.py:2`); `SUITS` and `LEVELS` (`scoring.py:2`)
   - unpacked variables: `high_level` and `high_strain` (`auction.py:45, 50`)
@@ -455,7 +455,7 @@ below the noise floor.
 - **Python and TS disagree:** the cuebid cost is −16.4 a board in
   `ai.py:701-708` and −4.1 in `ai.ts:371`.
 - **Challenge loss figures:** the caption the user sees is
-  [web/challenge_view.py:116-119](../web/challenge_view.py#L116-L119)
+  [web/challenge_view.py:116-119](../../web/challenge_view.py#L116-L119)
   (149 / 28), its own docstring says 144 / 32, and CHALLENGE.md's table says
   143.7 / 31.8. All of these predate the card-play changes that CHALLENGE.md:51
   reports.
@@ -469,7 +469,7 @@ below the noise floor.
 **Streamlit**
 
 - **Shadowed variable:** `key` shadows the function parameter in
-  [web/analysis_view.py:124](../web/analysis_view.py#L124), so the "Clear
+  [web/analysis_view.py:124](../../web/analysis_view.py#L124), so the "Clear
   results and retry" button gets a key that the next run doesn't render, and
   its click is dropped.
 - **Shared widget state:**
