@@ -10,8 +10,13 @@ what it was measured to be worth is in
 
 ## v0.1.12-alpha (2026-12-07)
 
-Suit play training, a running score and rematch at tables, and the
-requirements brought up to date.
+Suit play training, a claim button, a running score and rematch at
+tables, and the requirements brought up to date.
+
+**Claims**
+- Declarer can claim any number of the last tricks, solo or at a table.
+  A claim holds only if it makes against every layout of the defenders'
+  cards; at a table the server checks it again before the board ends.
 
 **Tables with friends**
 - The result screen shows each side's points this match, board by board,

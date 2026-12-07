@@ -133,6 +133,8 @@
     }
     const tally = { 'N/S': 0, 'E/W': 0 };
     for (const t of hb.tricks_log.slice(0, Math.floor(step / 4))) tally[PARTNERSHIP[t.winner]]++;
+    // A claimed board ends on the claim: the tricks it gave each side.
+    if (step >= total && hb.tricks_log.length < 13) Object.assign(tally, hb.tricks_taken);
     return { remaining, trickNum, trick, winner, tally };
   });
 
@@ -327,7 +329,7 @@
       <button class="icon-btn" aria-label="Back one trick" disabled={step === 0} onclick={() => (step = Math.max(0, (Math.ceil(step / 4) - 1) * 4))}>⏮</button>
       <button class="icon-btn" aria-label="Back one card" disabled={step === 0} onclick={() => (step = Math.max(0, step - 1))}>◀</button>
       <div class="hv-step">
-        <div class="hv-step-main">{step === 0 ? 'Opening lead' : step >= total ? 'Played out' : `Trick ${view.trickNum}`}</div>
+        <div class="hv-step-main">{step === 0 ? 'Opening lead' : step >= total ? (hb.tricks_log.length < 13 ? 'Claimed' : 'Played out') : `Trick ${view.trickNum}`}</div>
         <div class="hv-step-sub">N/S {view.tally['N/S']} · E/W {view.tally['E/W']}</div>
       </div>
       <button class="icon-btn" aria-label="Next card" disabled={step >= total} onclick={() => (step = Math.min(total, step + 1))}>▶</button>

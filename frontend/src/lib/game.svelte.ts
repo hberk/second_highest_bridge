@@ -418,6 +418,22 @@ export class Game {
     this.endTrick();
   }
 
+  /** Declarer claims `tricks` of the tricks left, on lead: the board ends
+   *  with them, the rest to the defence. The caller has checked the claim
+   *  (claim.ts) against every layout of the defenders' cards. */
+  claim(tricks: number): void {
+    if (this.phase === 'trick_done' && !this.gameOver) this.nextTrick();
+    const c = this.contract;
+    if (!c || c.declarer !== this.mySeat || this.phase !== 'playing' || this.trick.length) return;
+    const left = 13 - this.tricksLog.length;
+    if (!Number.isInteger(tricks) || tricks < 0 || tricks > left) return;
+    this.tricksTaken[c.side] += tricks;
+    this.tricksTaken[c.side === 'N/S' ? 'E/W' : 'N/S'] += left - tricks;
+    this.trickNum = 14;
+    this.finishBoard();
+    this.phase = 'done';
+  }
+
   private endTrick(): void {
     const trick = $state.snapshot(this.trick) as Play[];
     const winner = resolveTrick(trick, this.trump);

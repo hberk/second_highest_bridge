@@ -382,3 +382,14 @@ describe('RemoteTable', () => {
     expect(t.report('again', 'phone')).toBe(false);
   });
 });
+
+describe('the claim message', () => {
+  it('parses only a whole number of tricks, 0 to 13', () => {
+    const ok = JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks: 3 });
+    expect(parseClientMessage(ok)).toEqual({ type: 'claim', id: 'a1', at: 40, tricks: 3 });
+    for (const tricks of [14, -1, 2.5, '3', null]) {
+      expect(parseClientMessage(JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks }))).toBeNull();
+    }
+    expect(parseClientMessage(JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks: 3, extra: 1 }))).toBeNull();
+  });
+});

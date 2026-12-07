@@ -14,6 +14,7 @@ import {
 } from './core';
 import type { Readings } from '../alerts';
 import type { ClientMessage } from './protocol';
+import { checkClaim } from '../claim';
 
 const readings: Readings = new Map();
 
@@ -434,5 +435,57 @@ describe('the running score and the rematch (MP12)', () => {
     expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1]);
     playBoard(s, c);
     expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1, 2]);
+describe('claims', () => {
+  it('declarer claims on lead; the table checks it again, and refuses anyone else', () => {
+    const c = ctx({ random: prng(33) });
+    const s = table(['North', 'East', 'South', 'West'], c);
+    let held = 0, refused = 0;
+    for (let n = 0; n < 30 && held < 4; n++) {
+      applyIntent(s, 'p-North', { type: 'deal' }, c);
+      for (let guard = 0; guard < 200; guard++) {
+        const p = pending(s);
+        if (!p) break;
+        const d = p.d;
+        const cn = d.contract;
+        const at = s.board!.actions.length;
+        if (d.phase === 'playing' && cn && !d.trick.length && 13 - d.tricksLog.length <= 4
+          && PARTNERSHIP[p.seat] === cn.side) {
+          const left = 13 - d.tricksLog.length;
+          // Not declarer: refused, nothing changes.
+          const notMe = applyIntent(s, `p-${cn.dummy}`, { type: 'claim', id: intentId(), at, tricks: 1 }, c);
+          expect(notMe.ok).toBe(false);
+          expect(s.board!.actions.length).toBe(at);
+          expect(applyIntent(s, p.player, { type: 'claim', id: intentId(), at, tricks: left + 1 }, c).ok).toBe(false);
+          let done = false;
+          for (let k = left; k >= 1 && !done; k--) {
+            const verdict = checkClaim({
+              hands: { [cn.declarer]: d.hands[cn.declarer], [cn.dummy]: d.hands[cn.dummy] }, side: cn.side,
+              trump: cn.strain, plays: d.tricksLog.flatMap((t) => t.plays), leader: p.seat,
+            }, k);
+            const out = applyIntent(s, p.player, { type: 'claim', id: intentId(), at, tricks: k }, c);
+            expect(out.ok, `claim ${k} of ${left}: ${verdict}`).toBe(verdict === 'holds');
+            if (!out.ok) { refused++; expect(s.board!.actions.length).toBe(at); continue; }
+            done = true;
+            held++;
+            const after = derive(s.board!);
+            expect(after.phase).toBe('done');
+            expect(after.tricksTaken[cn.side]).toBe(d.tricksTaken[cn.side] + k);
+            expect(after.tricksTaken['N/S'] + after.tricksTaken['E/W']).toBe(13);
+            const record = viewFor(s, 'p-South', c).board!.record!;
+            const back = fromLin(toLin(record));
+            expect(back.tricks_taken).toEqual(record.tricks_taken);
+            expect(back.result).toEqual(record.result);
+          }
+          if (done) break;
+        }
+        const m: ClientMessage = d.phase === 'bidding'
+          ? { type: 'call', id: intentId(), at, call: d.auction.legalCalls().includes('1NT') && !d.calls.length ? '1NT' : 'Pass' }
+          : { type: 'card', id: intentId(), at, seat: p.seat,
+              card: legalPlays(d.hands[p.seat], d.trick.length ? d.trick[0][1].suit : null)[0] };
+        expect(applyIntent(s, p.player, m, c).ok).toBe(true);
+      }
+    }
+    expect(held).toBe(4);
+    expect(refused).toBeGreaterThan(0);
   });
 });

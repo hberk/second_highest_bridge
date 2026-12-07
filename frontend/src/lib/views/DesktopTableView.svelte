@@ -21,10 +21,12 @@
   import SessionScore from '../components/SessionScore.svelte';
   import TableScore from '../components/TableScore.svelte';
   import Sheet from '../components/Sheet.svelte';
+  import ClaimSheet from '../components/ClaimSheet.svelte';
 
   let { game, onreview }: { game: TableSource; onreview?: () => void } = $props();
 
   const m = new TableModel(() => game);
+  let claimOpen = $state(false);
   useFastPlay(() => game);
 
   const me = $derived(m.me);
@@ -290,6 +292,10 @@
         </section>
       {/if}
 
+      {#if m.claimFrom}
+        <button class="btn full" onclick={() => (claimOpen = true)}>Claim tricks</button>
+      {/if}
+
       <SessionScore history={game.history} challengeLog={game.challengeLog} passedOut={game.passedOutCount} open />
     </aside>
   </div>
@@ -299,3 +305,4 @@
   <p class="caption">Start again from board 1, with the score back to 0. Seats stay as they are.</p>
   <button class="btn primary full" onclick={() => { rematchOpen = false; game.rematch?.(); }}>Start the rematch</button>
 </Sheet>
+<ClaimSheet open={claimOpen} model={m} onclose={() => (claimOpen = false)} />

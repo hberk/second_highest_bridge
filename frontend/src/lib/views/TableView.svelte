@@ -17,6 +17,7 @@
   import Strain from '../components/Strain.svelte';
   import Scorecard from '../components/Scorecard.svelte';
   import TableScore from '../components/TableScore.svelte';
+  import ClaimSheet from '../components/ClaimSheet.svelte';
 
   /** `onreview` opens the Challenge tab's review of both boards. */
   let { game, onhome, onsettings = () => {}, onreview }:
@@ -46,6 +47,7 @@
 
   let auctionOpen = $state(false);
   let rematchOpen = $state(false);
+  let claimOpen = $state(false);
 
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const by = (p: Parameters<TableModel['by']>[0]) => m.by(p);
@@ -238,6 +240,9 @@
                   {peeking ? 'Back to this trick' : 'Last trick'}
                 </button>
               {/if}
+              {#if m.claimFrom}
+                <button class="chip-btn" onclick={() => (claimOpen = true)}>Claim</button>
+              {/if}
               {@render auctionBtn()}
               {@render gear()}
             </span>
@@ -250,6 +255,8 @@
     </div>
   {/if}
 </div>
+
+<ClaimSheet open={claimOpen} model={m} onclose={() => (claimOpen = false)} />
 
 <Sheet open={auctionOpen} title="Auction · board {game.boardNum}" onclose={() => (auctionOpen = false)}>
   <p class="caption">{m.name(game.dealer)} dealt · {m.vul}. Calls marked ! were alerted: tap one to read it.</p>

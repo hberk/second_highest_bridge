@@ -278,6 +278,7 @@ const ALLOWED: Record<string, { count: number; kind: 'server' | 'asset'; why: st
   'lib/dd/tableWorker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: the tricks table, on a tap" },
   'lib/dd/analysis.svelte.ts': { count: 2, kind: 'asset', why: "the solver's worker, and a HEAD of its script after a failed load" },
   'lib/dd/table.svelte.ts': { count: 1, kind: 'asset', why: "the tricks table's solver worker" },
+  'lib/claimCheck.ts': { count: 1, kind: 'asset', why: "the claim check's own worker script, on a claim" },
 };
 
 const PATTERN = /\bfetch\s*\(|\bnew\s+(?:WebSocket|XMLHttpRequest|EventSource|Worker|SharedWorker)\b|\bsendBeacon\b|\bimport\s*\(\s*['"`]https?:|\bopen\s*\(\s*['"`]https?:/g;

@@ -138,6 +138,11 @@ with the object's SQLite, alarms and the Hibernation API.
   made against the current state (`at` = the last event seq the client had);
   the call or card is legal (`legalCalls`, `legalPlays`). Refused intents get
   an `error` naming why, and change nothing.
+- **A claim** (`{type: 'claim', tricks}`) comes only from declarer, on their
+  side's lead with the trick empty. The browser checks it first (`claim.ts`,
+  in a worker); the table checks it again with the same code and only the cards
+  declarer can see, so a claim that holds there ends the board as a `claim`
+  action: `tricks` to declarer's side, the rest to the defence.
 - **Who plays which hand**, as at a real table:
 
   | situation | who plays dummy |

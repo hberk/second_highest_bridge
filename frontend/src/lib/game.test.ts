@@ -317,3 +317,51 @@ describe('table flow', () => {
     }
   });
 });
+
+describe('claims in solo play', () => {
+  it('South declares, claims on lead with the button showing, and the board ends on the claim', async () => {
+    const { checkClaim } = await import('./claim');
+    const { fromLin, toLin } = await import('./lin');
+    const { TableModel } = await import('./tableModel.svelte');
+    let claimed = 0;
+    for (let seed = 1; seed < 80 && claimed < 3; seed++) {
+      const game = new Game(null, prng(seed));
+      game.newBoard();
+      for (let g = 0; g < 40 && !game.auction.isComplete; g++) {
+        game.humanBids(game.calls.some(([p]) => p === 'South') ? 'Pass'
+          : game.auction.legalCalls().includes('1NT') ? '1NT' : 'Pass');
+      }
+      if (game.contract?.declarer !== 'South') continue;
+      game.startPlay();
+      const m = new TableModel(() => game);
+      for (let g = 0; g < 60 && !game.gameOver; g++) {
+        if (game.phase === 'trick_done') { game.nextTrick(); continue; }
+        const who = game.whoseTurn();
+        if (!who) break;
+        const left = 13 - game.tricksLog.length;
+        if (!game.trick.length && left <= 4) {
+          expect(m.claimFrom).toBe(who);
+          for (const html of renderAll(game)) expect(html).toContain('Claim');
+          const pos = m.claimPosition()!;
+          let k = left;
+          while (k > 1 && checkClaim(pos, k) !== 'holds') k--;
+          if (checkClaim(pos, k) !== 'holds') break;
+          const before = game.tricksTaken['N/S'];
+          game.claim(k);
+          expect(game.phase).toBe('done');
+          expect(game.tricksTaken['N/S']).toBe(before + k);
+          expect(game.tricksTaken['N/S'] + game.tricksTaken['E/W']).toBe(13);
+          const record = game.history.at(-1)!;
+          expect(record.tricks_log.length).toBe(13 - left);
+          expect(fromLin(toLin(record)).tricks_taken).toEqual(record.tricks_taken);
+          renderAll(game);
+          claimed++;
+          break;
+        }
+        expect(m.claimFrom).toBe(game.trick.length ? null : who);
+        game.humanPlays(who, legalPlays(game.hands[who], game.trick.length ? game.trick[0][1].suit : null)[0]);
+      }
+    }
+    expect(claimed).toBe(3);
+  });
+});
