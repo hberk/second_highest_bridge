@@ -2301,7 +2301,10 @@ def _overcall_rebid_rules(player: str, hand: list[Card], auction: AuctionState,
 #: Rules taken from championship play (research, 2026-12-07): replaying
 #: 39,586 expert boards (1996-2002) through the robots, these are the gaps
 #: (GIB hands off, no defined rule answers) where experts most often made a
-#: call the fallback did not. Off until measured.
+#: call the fallback did not. Head to head (seeds 7M-9M, 2,000 deals each;
+#: ROBOT_PROGRESS 12-07): the two reopening doubles and the balancing double
+#: are on (the user's pick of the positive or neutral ones); the doubler's
+#: extras lost and is off.
 #: EXPERT_REOPEN_TWO: 1x (1y/2y) P (P) ?, a doubleton in their suit and 3+ in
 #: both other suits: double (GIB's own reopening double needs 0-1, or 2 and 15+).
 #: EXPERT_REOPEN_THREE: 1x (3y) P (P) ?, 0-1 in their suit and
@@ -2313,11 +2316,11 @@ def _overcall_rebid_rules(player: str, hand: list[Card], auction: AuctionState,
 #: EXPERT_DOUBLER_EXTRAS: (1x) X (P) 2y (P) ?, the doubler with extras raises
 #: with four (17+, 15+ over a jump), bids 2NT strong balanced with a stopper,
 #: or shows a five-card suit (17+).
-EXPERT_REOPEN_TWO = False
-EXPERT_REOPEN_THREE = False
+EXPERT_REOPEN_TWO = True
+EXPERT_REOPEN_THREE = True
 EXPERT_REOPEN_THREE_JUDGE = 13
 EXPERT_REOPEN_THREE_LEAVE: int | None = None   # leave the double in with this many of theirs; None never
-EXPERT_BALANCE_X = False
+EXPERT_BALANCE_X = True
 EXPERT_BALANCE_X_JUDGE = 8
 EXPERT_DOUBLER_EXTRAS = False
 

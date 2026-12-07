@@ -1447,7 +1447,8 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
     ?? preemptRaiseFive(player, hand, auction, legal, decision)
     ?? preemptDoubledRaise(player, hand, auction, legal, decision)
     ?? reopeningRules(player, hand, auction, legal, decision)
-    ?? overcallRebidRules(player, hand, auction, legal, decision) ?? decision;
+    ?? overcallRebidRules(player, hand, auction, legal, decision)
+    ?? expertGapRules(player, hand, auction, legal, decision) ?? decision;
   if (ARTIFICIAL_READ) {
     const placed = notPartnersArtificial(player, auction, legal);
     if (placed && (decision[0] === 'Pass' || decision[0] === placed[0])) decision = placed;
@@ -1688,6 +1689,145 @@ function overcallRebidRules(player: Seat, hand: Card[], auction: AuctionState,
     if (SUITS.indexOf(s) > SUITS.indexOf(x)
         && !(h.hcp >= 18 || (h.hcp >= 16 && h.len[x] >= 5 && h.len[s] >= 5))) continue;
     return [call, `4+ ${SUIT_SYM[s]}, 16+ HCP.`];
+  }
+  return null;
+}
+
+/** Rules from championship play at the handoff gaps (2026-12-07): opener
+ *  reopens with a doubleton, or over a three-level overcall (partner takes
+ *  it out); responder's balancing double and opener's answer; the takeout
+ *  doubler with extras. See ai.py. */
+export const EXPERT_REOPEN_TWO = true;
+export const EXPERT_REOPEN_THREE = true;
+export const EXPERT_REOPEN_THREE_JUDGE = 13;
+export const EXPERT_REOPEN_THREE_LEAVE: number | null = null;
+export const EXPERT_BALANCE_X = true;
+export const EXPERT_BALANCE_X_JUDGE = 8;
+export const EXPERT_DOUBLER_EXTRAS = false;
+
+function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
+                        legal: string[], base: Decision): Decision | null {
+  if (!(EXPERT_REOPEN_TWO || EXPERT_REOPEN_THREE || EXPERT_BALANCE_X || EXPERT_DOUBLER_EXTRAS)) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  const bids = calls.map((c) => parseBid(c));
+  const h = new Hand(hand);
+  const isSuit = (s: string) => (SUITS as readonly string[]).includes(s);
+  const suit = (i: number): Suit | null => {
+    const b = i < bids.length ? bids[i] : null;
+    return b && isSuit(b[1]) ? b[1] as Suit : null;
+  };
+  const n = auction.calls.length;
+  const lvl = (i: number) => bids[i]?.[0] ?? 0;
+  const major = (s: Suit) => s === 'H' || s === 'S';
+
+  // Opener reopens: 1x (ny) P (P) ?
+  if (v.length === 4 && v[0][0] && lvl(0) === 1 && suit(0) && suit(1) && suit(1) !== suit(0)
+      && calls[2] === 'Pass' && calls[3] === 'Pass' && base[0] === 'Pass' && legal.includes('X')) {
+    const x = suit(0)!, y = suit(1)!, l = lvl(1);
+    const others = SUITS.filter((s) => s !== x && s !== y);
+    if (EXPERT_REOPEN_TWO && l <= 2 && h.len[y] === 2 && others.every((s) => h.len[s] >= 3)) {
+      return ['X', `Reopening: 2 ${SUIT_SYM[y]}, 3+ in the other suits.`];
+    }
+    if (EXPERT_REOPEN_THREE && l === 3 && h.len[y] <= 1 && h.judge >= EXPERT_REOPEN_THREE_JUDGE) {
+      return ['X', `Reopening: short in ${SUIT_SYM[y]}, extra values.`];
+    }
+    return null;
+  }
+
+  // Partner answers the three-level reopening: 1x (3y) P (P) X (P) ?
+  if (EXPERT_REOPEN_THREE && v.length === 6 && v[0][0] && auction.calls[n - 4][0] === player
+      && lvl(0) === 1 && suit(0) && suit(1) && lvl(1) === 3 && calls[2] === 'Pass'
+      && calls[3] === 'Pass' && calls[4] === 'X' && calls[5] === 'Pass' && base[0] === 'Pass') {
+    const x = suit(0)!, y = suit(1)!;
+    const leave = EXPERT_REOPEN_THREE_LEAVE;
+    if (leave !== null && h.len[y] >= leave) return ['Pass', `Penalty: ${leave}+ ${SUIT_SYM[y]}.`];
+    if (h.len[x] >= 3) {
+      const call = cheapest(x, 3, legal);
+      if (call && parseBid(call)![0] <= 4) return [call, `3+ ${SUIT_SYM[x]}, answering the double.`];
+    }
+    const fours = SUITS.filter((s) => s !== x && s !== y && h.len[s] >= 4)
+      .sort((a, b) => (Number(!major(a)) - Number(!major(b))) || (h.len[b] - h.len[a])
+        || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+    for (const s of fours) {
+      const call = cheapest(s, 3, legal);
+      if (call && parseBid(call)![0] <= (major(s) ? 4 : 3)) return [call, `4+ ${SUIT_SYM[s]}, answering the double.`];
+    }
+    if (leave === null || h.len[y] < leave) {
+      const own = SUITS.filter((s) => s !== y);
+      let best = own[0];
+      for (const s of own) {
+        const k = (t: Suit) => [h.len[t], t === x ? 1 : 0, -SUITS.indexOf(t)];
+        const [a, b] = [k(s), k(best)];
+        if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) best = s;
+      }
+      const call = cheapest(best, 3, legal);
+      if (call && parseBid(call)![0] <= 4) {
+        return [call, `Longest suit other than theirs, ${SUIT_SYM[best]}. Answering the double.`];
+      }
+    }
+    return null;
+  }
+
+  // Responder balances: 1x (P) 1y (2z) P (P) ?
+  if (EXPERT_BALANCE_X && v.length === 6 && v[0][0] && auction.calls[n - 4][0] === player
+      && lvl(0) === 1 && suit(0) && calls[1] === 'Pass' && lvl(2) === 1 && suit(2)
+      && lvl(3) === 2 && suit(3) && suit(3) !== suit(0) && suit(3) !== suit(2)
+      && calls[4] === 'Pass' && calls[5] === 'Pass' && base[0] === 'Pass' && legal.includes('X')) {
+    const z = suit(3)!;
+    if (h.len[z] <= 2 && h.judge >= EXPERT_BALANCE_X_JUDGE) return ['X', `Balancing: short in ${SUIT_SYM[z]}.`];
+    return null;
+  }
+
+  // Opener answers it: 1x (P) 1y (2z) P (P) X (P) ?
+  if (EXPERT_BALANCE_X && v.length === 8 && v[0][0] && auction.calls[n - 8][0] === player
+      && lvl(0) === 1 && suit(0) && calls[1] === 'Pass' && lvl(2) === 1 && suit(2)
+      && lvl(3) === 2 && suit(3) && calls[4] === 'Pass' && calls[5] === 'Pass'
+      && calls[6] === 'X' && calls[7] === 'Pass' && base[0] === 'Pass') {
+    const x = suit(0)!, y = suit(2)!, z = suit(3)!;
+    if (h.len[z] >= 3) return ['Pass', `Penalty: 3+ ${SUIT_SYM[z]}.`];
+    if (h.len[y] >= 3) {
+      const call = cheapest(y, 2, legal);
+      if (call && parseBid(call)![0] <= 3) return [call, `3+ ${SUIT_SYM[y]}, answering the double.`];
+    }
+    if (h.len[x] >= 5) {
+      const call = cheapest(x, 2, legal);
+      if (call && parseBid(call)![0] <= 3) return [call, `5+ ${SUIT_SYM[x]}, answering the double.`];
+    }
+    const fours = SUITS.filter((s) => s !== x && s !== y && s !== z && h.len[s] >= 4)
+      .sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+    for (const s of fours) {
+      const call = cheapest(s, 2, legal);
+      if (call && parseBid(call)![0] <= 3) return [call, `4+ ${SUIT_SYM[s]}, answering the double.`];
+    }
+    return null;
+  }
+
+  // The doubler with extras: (1x) X (P) 2y (P) ?
+  if (EXPERT_DOUBLER_EXTRAS && v.length === 5 && !v[0][0] && v[1][0]
+      && auction.calls[n - 4][0] === player && lvl(0) === 1 && suit(0) && calls[1] === 'X'
+      && calls[2] === 'Pass' && lvl(3) === 2 && suit(3) && suit(3) !== suit(0)
+      && calls[4] === 'Pass' && base[0] === 'Pass') {
+    const x = suit(0)!, y = suit(3)!;
+    const jump = rankOf(`1${y}`) > rankOf(`1${x}`);
+    if (h.len[y] >= 4 && h.judge >= (jump ? 15 : 17) && legal.includes(`3${y}`)) {
+      return [`3${y}`, `4+ ${SUIT_SYM[y]}, extra values.`];
+    }
+    if (h.balanced && h.judge >= 18 && h.stopper(x) && legal.includes('2NT')) {
+      return ['2NT', `Strong, balanced, a stopper in ${SUIT_SYM[x]}.`];
+    }
+    if (h.judge >= 17) {
+      const fives = SUITS.filter((s) => s !== x && s !== y && h.len[s] >= 5)
+        .sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(a) - SUITS.indexOf(b)));
+      for (const s of fives) {
+        const call = cheapest(s, 2, legal);
+        if (call && parseBid(call)![0] <= 3
+            && (parseBid(call)![0] === 2 || rankOf(`1${s}`) < rankOf(`1${y}`))) {
+          return [call, `5+ ${SUIT_SYM[s]}, extra values.`];
+        }
+      }
+    }
+    return null;
   }
   return null;
 }

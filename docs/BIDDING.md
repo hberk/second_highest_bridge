@@ -1506,6 +1506,26 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   the ones a defined rule answers, advancing a takeout double among them: on
   4,000 boards 4,547 of 5,092 handoffs remain real gaps, most of them the
   fallback's generic rebids (`_place`, `_rebid_alone`, `_response`).
+- **Three rules from expert calls at the gaps** (2026-12-07, ROBOT_PROGRESS
+  12-07). 39,586 championship boards (1996-2002) replayed through the robots:
+  of 64,147 expert calls where GIB hands off and no defined rule answers,
+  19,459 differ from ours (`/mnt/project-files/expert-gaps/`). Most of the
+  families where experts differ most never come up at our tables or GIB
+  already covers them, so four rules were built where ours do reach them
+  (`ai._expert_gap_rules`). Kept, the user's pick of the positive or neutral
+  ones: opener reopens 1x (1y/2y) P (P) with a double on a doubleton in theirs
+  and 3+ in both other suits (`EXPERT_REOPEN_TWO`, +0.02); opener reopens
+  1x (3y) P (P) with a double on 0-1 of theirs and 13+ judgement points, and
+  partner never leaves it in: it raises with three, bids a four-card suit
+  (majors first) or its longest suit (`EXPERT_REOPEN_THREE`, +0.11; left in
+  with three of theirs it lost -0.08, because 3m doubled made with
+  overtricks: a trump stack behind declarer is worth much less here than in
+  bridge); responder balances 1x (P) 1y (2z) P (P) with a double on 0-2 of
+  theirs and 8+, and opener leaves it in with three of theirs, else raises y
+  with three, rebids five of x, or bids a four-card suit (`EXPERT_BALANCE_X`,
+  +0.02). Each changes 5 to 17 auctions in 8,000 boards. The doubler's extras
+  over (1x) X (P) 2y (P), a raise, 2NT or a five-card suit, lost (-0.01) and
+  stays off (`EXPERT_DOUBLER_EXTRAS`).
 - **Every lone rebid shows six; a suit doubled and left in is passed**
   (2026-11-04, the user's board 1♦ P P 1♠ X P P 2♠ on ♠AQT82, and the user's
   rules). `REBID_ALONE_SIX_FROM = 2`: with partner silent, repeating my own
