@@ -2010,6 +2010,8 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
             return decision
     decision = _previous_system(player, hand, auction, legal)
     decision = (_preempt_raise_game(player, hand, auction, legal, decision)
+                or _preempt_raise_five(player, hand, auction, legal, decision)
+                or _preempt_doubled_raise(player, hand, auction, legal, decision)
                 or _reopening_rules(player, hand, auction, legal, decision)
                 or _overcall_rebid_rules(player, hand, auction, legal, decision) or decision)
     if gib.ARTIFICIAL_READ:
@@ -2068,6 +2070,79 @@ def _preempt_raise_game(player: str, hand: list[Card], auction: AuctionState,
           and not h.short() and '3NT' in legal):
         return '3NT', gib.TO_PLAY
     return None
+
+
+#: ...and when they jump to four of their suit over the raise, 1M (1y/2y)
+#: 3M (4y) ?, where GIB hands off and the fallback passed an 18-count (the
+#: user's rule, 2026-12-07): opener with extra distribution (six trumps, a
+#: second five-card suit or a void in theirs) bids 5M; with extra strength
+#: (PREEMPT_RAISE_FIVE_JUDGE+ judgement points) and no extra shape doubles;
+#: otherwise passes. 'both', 'five' (5M only), 'x' (double only), None off.
+PREEMPT_RAISE_FIVE: str | None = 'five'
+PREEMPT_RAISE_FIVE_JUDGE = 16
+
+
+def _preempt_raise_five(player: str, hand: list[Card], auction: AuctionState,
+                        legal: list[str], base: tuple) -> tuple | None:
+    if PREEMPT_RAISE_FIVE is None:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if not (len(v) == 4 and v[0][0] and not v[1][0] and not v[3][0]):
+        return None
+    opening, over, jump = parse_bid(calls[0]), parse_bid(calls[1]), parse_bid(calls[3])
+    if not (opening and over and jump and opening[0] == 1 and opening[1] in gib.MAJORS
+            and over[1] in SUITS and over[1] != opening[1] and calls[2] == f"3{opening[1]}"
+            and jump == (4, over[1])):
+        return None
+    m, y = opening[1], over[1]
+    if gib.rank_of(f"4{m}") > gib.rank_of(f"4{y}"):
+        return None                     # 4M is still there: not a five-level decision
+    h = gib.Hand(hand)
+    shape = (h.len[m] >= 6 or h.len[y] == 0
+             or any(h.len[s] >= 5 for s in SUITS if s not in (m, y)))
+    five = f"5{m}"
+    if shape and PREEMPT_RAISE_FIVE in ('both', 'five') and five in legal:
+        return five, gib._name_the_suit(five, "Extra shape. To play.")
+    if (h.judge >= PREEMPT_RAISE_FIVE_JUDGE and PREEMPT_RAISE_FIVE in ('both', 'x')
+            and 'X' in legal):
+        return 'X', "Penalty: extra values."
+    return 'Pass', "No extra values."
+
+
+#: Responder after partner's pre-empt is doubled, 2x/3x (X) ?, where GIB
+#: hands off and the fallback passed every hand, three-card support included
+#: (the user's rule, 2026-12-07: raise or pass, for now): with three or more
+#: trumps raise to the total trumps' level (six shown by a weak two, seven by
+#: a three-level opening; at most gib.LOTT_MAX), otherwise pass.
+PREEMPT_DOUBLED_RAISE = True
+
+
+def _preempt_doubled_raise(player: str, hand: list[Card], auction: AuctionState,
+                           legal: list[str], base: tuple) -> tuple | None:
+    if not PREEMPT_DOUBLED_RAISE:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if not (len(v) == 2 and v[0][0] and calls[1] == 'X'):
+        return None
+    first = next(w for w, c in auction.calls if c != 'Pass')
+    opening = parse_bid(calls[0])
+    if first == player or not opening or opening[1] not in SUITS:
+        return None
+    lvl, x = opening
+    if not (lvl == 3 or (lvl == 2 and x != 'C')):
+        return None
+    h = gib.Hand(hand)
+    if h.len[x] < 3:
+        return 'Pass', f"Fewer than 3 {gib.SYM[x]}."
+    total = h.len[x] + (6 if lvl == 2 else 7)
+    target = min(total - 6, gib.LOTT_MAX)
+    call = next((f"{k}{x}" for k in range(lvl + 1, target + 1) if f"{k}{x}" in legal), None)
+    if call is None:
+        return 'Pass', f"No room to raise {gib.SYM[x]}."
+    call = f"{target}{x}" if f"{target}{x}" in legal else call
+    return call, f"3+ {gib.SYM[x]}, competitive."
 
 
 #: Opener reopens 1x (P) P (1y/2y) ?, where GIB hands off and the fallback

@@ -1482,6 +1482,30 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   "No game." pass, so the rule also runs after that). Break-even: +0.004 a
   board over nine sets of 3,000 fresh deals; the 18-19 2NT lost (2NT P 3♦ a
   level too high) and is left out. Kept for the bridge, at the user's pick.
+- **Three more handoffs, and Lebensohl over their doubled weak two**
+  (2026-12-07, the user's rules from the rerun survey; rows in ROBOT_PROGRESS
+  12-07). Responder raises partner's doubled pre-empt, 2x/3x (X), to the
+  total trumps' level with three or more and otherwise passes
+  (`ai.PREEMPT_DOUBLED_RAISE`, +0.09 a board over three sets of 2,000). Over
+  1M (1y/2y) 3M (4y), where only the five level is left, opener bids 5M on
+  extra shape and otherwise passes (`ai.PREEMPT_RAISE_FIVE = 'five'`, +0.04);
+  doubling on extra strength lost (-0.13). Lebensohl, from
+  [bridgebum](https://www.bridgebum.com/lebensohl_over_weak_two.php), runs as
+  its core only (`gib.LEBENSOHL_WEAK_TWO` with `LEBENSOHL_GF = None`): over
+  (2x) X (P) a weak hand that would have to bid at three relays with 2NT,
+  partner bids 3♣, and it passes or names its suit; a three-level suit at
+  once shows 8+ points (HCP plus length); two of a suit is bid whenever it is
+  there; four of a five-card unbid major on 9+ where three is its cheapest.
+  Break-even (0.00, 0.00, -0.01). The full convention lost on every version
+  tried (-0.05 to -0.32 a board): notrump games, three-level jumps where two
+  was there, and the doubler's 3NT acceptances all cost; the game-forcing
+  cuebid and 3NT stay behind `LEBENSOHL_GF`. Opener's 2NT after its support
+  double and responder's 2y minimum (`gib.SUPPORT_X_2NT`, the user's 18+)
+  fired once in 6,000 deals and lost; off. The survey now tags the `ai.py`
+  rule behind every handoff (`gib_handoffs.py sites`), and `gaps` leaves out
+  the ones a defined rule answers, advancing a takeout double among them: on
+  4,000 boards 4,547 of 5,092 handoffs remain real gaps, most of them the
+  fallback's generic rebids (`_place`, `_rebid_alone`, `_response`).
 - **Every lone rebid shows six; a suit doubled and left in is passed**
   (2026-11-04, the user's board 1♦ P P 1♠ X P P 2♠ on ♠AQT82, and the user's
   rules). `REBID_ALONE_SIX_FROM = 2`: with partner silent, repeating my own
