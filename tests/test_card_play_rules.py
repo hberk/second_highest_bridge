@@ -1156,6 +1156,45 @@ def test_deal_192_last_trump_control_leads_a_side_suit():
         assert ai.ai_play('North', hands['North'], [], 'S', played, view, history).suit != 'S'
 
 
+# The sampled search (SAMPLED_SEARCH): the layouts it hands the solver fit the
+# count and come out the same every time. The solver here is a stand-in that
+# records what it is given; the real one is supplied from research/.
+def _sampled_52(record):
+    hands, played, history = replay(52, DEAL_52 + ['N:JH E:QC S:6H W:3S'])
+    view = {'East': hands['East']}
+    saved = ai.SAMPLED_SEARCH, ai.SAMPLED_SOLVER
+    def solver(held, trick, leader, trump, legal):
+        record.append({seat: sorted(map(str, cards)) for seat, cards in held.items()})
+        return {c: 0 for c in legal}
+    try:
+        ai.SAMPLED_SEARCH, ai.SAMPLED_SOLVER = True, solver
+        legal = ai.legal_plays(hands['West'], None)
+        return ai._sampled_totals('West', hands['West'], [], 'S', played, view, history,
+                                  legal), hands
+    finally:
+        ai.SAMPLED_SEARCH, ai.SAMPLED_SOLVER = saved
+
+
+def test_sampled_layouts_fit_the_count_and_repeat():
+    first, second = [], []
+    totals, hands = _sampled_52(first)
+    _sampled_52(second)
+    assert totals is not None and first and first == second
+    assert len(first) <= ai.SAMPLED_LAYOUTS
+    hidden = sorted(map(str, hands['North'] + hands['South']))
+    for held in first:
+        assert sorted(held['North'] + held['South']) == hidden
+        assert len(held['North']) == len(hands['North'])
+        assert held['West'] == sorted(map(str, hands['West']))
+        assert held['East'] == sorted(map(str, hands['East']))
+        # South showed out of spades at trick 3.
+        assert not any(c.endswith('\u2660') or c.endswith('S') for c in held['South']), held
+
+
+def test_sampled_search_is_off_without_a_solver():
+    assert ai.SAMPLED_SEARCH is False and ai.SAMPLED_SOLVER is None
+
+
 if __name__ == '__main__':
     failed = 0
     for name, fn in list(globals().items()):

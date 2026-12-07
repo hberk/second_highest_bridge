@@ -2988,6 +2988,17 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
         choice = _discard_suit_plan(player, hand, trick, trump, played, visible,
                                     history, choice, count=count)
 
+    if (not searched and SAMPLED_SEARCH and SAMPLED_SOLVER is not None
+            and history is not None and visible and PARTNERS[player] in visible
+            and len(legal) > 1 and len(hand) <= SAMPLED_SEARCH_CARDS):
+        totals = _sampled_totals(player, hand, trick, trump, played, visible,
+                                 history, legal, shown, count=count)
+        if totals:
+            best = max(totals.values())
+            tied = [c for c in legal if totals[c] == best]
+            if choice not in tied:
+                choice = min(tied, key=lambda c: c.value())
+
     if searched:
         totals = _endgame_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
@@ -4236,6 +4247,119 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
             totals[card] += ns if side == 'N/S' else left - ns
             masks[me] ^= 1 << _bit(card)
     return totals if layouts else None
+
+
+# ── The declaring side samples the hidden hands before the endgame ──────────
+#
+# From trick 9 the endgame search above plays every layout out, and the
+# declaring side gives away about 0.03 tricks a trick there. Tricks 2 to 8
+# give away 0.24 to 0.34 each (K7 trace, 2026-12-07): every rule before the
+# search judges one suit or one trick, so none of them weighs entries, timing
+# or control. Every layout is too many from six cards a hand, but a sample is
+# not: from SAMPLED_SEARCH_CARDS a hand down to the endgame search, declarer
+# and dummy deal the two hidden hands SAMPLED_LAYOUTS ways that fit the count
+# (who has shown out, the auction's floors, and with AUCTION_REPLAY the
+# layouts the robot bidder would have bid alike), solve each double dummy and
+# play the card with the most tricks summed over them. A tie keeps the rules'
+# card. The layouts come from a fixed generator seeded by the position, so
+# the robots stay deterministic and ai.py still imports no RNG.
+#
+# The double dummy solver is supplied from outside (`SAMPLED_SOLVER`): ai.py
+# keeps no solver of its own fast enough for eight cards a hand. Without one
+# the search is skipped. An earlier try of eight sampled layouts in the
+# endgame search was dropped (deal 0, the K♦ against the 6♦): there every
+# layout is affordable, here the alternative is the rules.
+
+#: The declaring side picks its card from sampled layouts solved double dummy
+#: before the endgame search (measurement switch; needs SAMPLED_SOLVER).
+SAMPLED_SEARCH = False
+#: The most cards a hand at which the sampled search starts.
+SAMPLED_SEARCH_CARDS = 8
+#: Layouts dealt for each decision.
+SAMPLED_LAYOUTS = 16
+#: How many candidate deals the generator tries for each layout it keeps.
+SAMPLED_TRIES = 40
+#: solver(hands, trick, leader, trump, legal) -> {card: N/S tricks from the
+#: start of this trick to the end}, hands being each seat's cards before this
+#: trick. None: no sampled search.
+SAMPLED_SOLVER = None
+
+
+def _position_seed(player: str, hand: list[Card], unseen: list[Card]) -> int:
+    """A seed fixed by the position alone (no salted `hash`)."""
+    seed = 2166136261
+    for c in [Card('S', 'A')] * (PLAYERS.index(player) + 1) + list(hand) + list(unseen):
+        seed = ((seed ^ (_bit(c) + 1)) * 16777619) % (1 << 32)
+    return seed
+
+
+def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]],
+                    trump: str | None, played: list[Card],
+                    visible: dict[str, list[Card]], history: list,
+                    legal: list[Card],
+                    shown: dict[str, dict[str, int]] | None = None,
+                    count: TableCount | None = None) -> dict | None:
+    """Tricks for each legal card from this trick on, summed over a sample of
+    the layouts that fit, solved by SAMPLED_SOLVER; None if none fit."""
+    count = count or TableCount(player, hand, trick, trump, played, visible, history, shown)
+    known = {player: list(hand)}
+    for seat, cards in visible.items():
+        if seat != player:
+            known[seat] = list(cards)
+    hidden = [p for p in PLAYERS if p not in known]
+    already = set(count.down)
+    size = {p: len(hand) - (1 if p in already else 0) for p in PLAYERS}
+    unseen = sorted(count.unseen, key=_card_order)
+    if len(hidden) != 2 or len(unseen) != size[hidden[0]] + size[hidden[1]]:
+        return None
+    first, second = hidden
+    out = count.out
+    state = _position_seed(player, hand, unseen)
+    fitting = []
+    seen_layouts = set()
+    for _ in range(SAMPLED_LAYOUTS * SAMPLED_TRIES):
+        if len(fitting) >= SAMPLED_LAYOUTS:
+            break
+        order = list(range(len(unseen)))
+        for i in range(len(order) - 1, 0, -1):
+            state = (state * 1103515245 + 12345) % (1 << 31)
+            j = state % (i + 1)
+            order[i], order[j] = order[j], order[i]
+        chosen = frozenset(order[:size[first]])
+        if chosen in seen_layouts:
+            continue
+        seen_layouts.add(chosen)
+        a = [unseen[i] for i in range(len(unseen)) if i in chosen]
+        b = [unseen[i] for i in range(len(unseen)) if i not in chosen]
+        if any(c.suit in out[first] for c in a) or any(c.suit in out[second] for c in b):
+            continue
+        if shown and not (count.fits_auction(first, a) and count.fits_auction(second, b)):
+            continue
+        fitting.append((a, b))
+    auction = shown.get('auction') if AUCTION_REPLAY and shown else None
+    if auction and auction['calls'] and len(fitting) > 1:
+        for k, seat in enumerate((first, second)):
+            gone = [c for plays in history + [trick] for p, c in plays if p == seat]
+            alike = [_calls_alike(seat, lay[k] + gone, auction) for lay in fitting]
+            best = max(alike)
+            if best:
+                fitting = [lay for lay, n in zip(fitting, alike) if n == best]
+    if not fitting:
+        return None
+    leader = trick[0][0] if trick else player
+    side = PARTNERSHIP[player]
+    left = len(hand)                      # tricks from this one on
+    totals = {c: 0 for c in legal}
+    for a, b in fitting:
+        held = {seat: list(cards) for seat, cards in known.items()}
+        held[first], held[second] = a, b
+        for p, c in trick:
+            held[p] = held[p] + [c]
+        values = SAMPLED_SOLVER(held, list(trick), leader, trump, list(legal))
+        for card in legal:
+            ns = values[card]
+            totals[card] += ns if side == 'N/S' else left - ns
+    return totals
 
 
 # ── Lead ──────────────────────────────────────────────────────────────────────
