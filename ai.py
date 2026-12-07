@@ -2013,7 +2013,8 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
                 or _preempt_raise_five(player, hand, auction, legal, decision)
                 or _preempt_doubled_raise(player, hand, auction, legal, decision)
                 or _reopening_rules(player, hand, auction, legal, decision)
-                or _overcall_rebid_rules(player, hand, auction, legal, decision) or decision)
+                or _overcall_rebid_rules(player, hand, auction, legal, decision)
+                or _expert_gap_rules(player, hand, auction, legal, decision) or decision)
     if gib.ARTIFICIAL_READ:
         placed = _not_partners_artificial(player, auction, legal)
         if placed and decision[0] in ('Pass', placed[0]):
@@ -2294,6 +2295,147 @@ def _overcall_rebid_rules(player: str, hand: list[Card], auction: AuctionState,
             if not (h.hcp >= 18 or (h.hcp >= 16 and h.len[x] >= 5 and h.len[s] >= 5)):
                 continue
         return call, f"4+ {sym[s]}, 16+ HCP."
+    return None
+
+
+#: Rules taken from championship play (research, 2026-12-07): replaying
+#: 39,586 expert boards (1996-2002) through the robots, these are the gaps
+#: (GIB hands off, no defined rule answers) where experts most often made a
+#: call the fallback did not. Head to head (seeds 7M-9M, 2,000 deals each;
+#: ROBOT_PROGRESS 12-07): the two reopening doubles and the balancing double
+#: are on (the user's pick of the positive or neutral ones); the doubler's
+#: extras lost and is off.
+#: EXPERT_REOPEN_TWO: 1x (1y/2y) P (P) ?, a doubleton in their suit and 3+ in
+#: both other suits: double (GIB's own reopening double needs 0-1, or 2 and 15+).
+#: EXPERT_REOPEN_THREE: 1x (3y) P (P) ?, 0-1 in their suit and
+#: EXPERT_REOPEN_THREE_JUDGE+: double; partner leaves it in with 3+ of theirs,
+#: else raises with 3+, else bids a four-card suit.
+#: EXPERT_BALANCE_X: 1x (P) 1y (2z) P (P) ?, responder with 0-2 of theirs and
+#: EXPERT_BALANCE_X_JUDGE+ doubles; opener leaves it in with 3+ of theirs,
+#: else raises y with 3, rebids a five-card x, or bids a four-card suit.
+#: EXPERT_DOUBLER_EXTRAS: (1x) X (P) 2y (P) ?, the doubler with extras raises
+#: with four (17+, 15+ over a jump), bids 2NT strong balanced with a stopper,
+#: or shows a five-card suit (17+).
+EXPERT_REOPEN_TWO = True
+EXPERT_REOPEN_THREE = True
+EXPERT_REOPEN_THREE_JUDGE = 13
+EXPERT_REOPEN_THREE_LEAVE: int | None = None   # leave the double in with this many of theirs; None never
+EXPERT_BALANCE_X = True
+EXPERT_BALANCE_X_JUDGE = 8
+EXPERT_DOUBLER_EXTRAS = False
+
+
+def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
+                      legal: list[str], base: tuple) -> tuple | None:
+    if not (EXPERT_REOPEN_TWO or EXPERT_REOPEN_THREE or EXPERT_BALANCE_X
+            or EXPERT_DOUBLER_EXTRAS):
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    bids = [parse_bid(c) for c in calls]
+    h = gib.Hand(hand)
+    sym = SUIT_SYM
+
+    def suit(i: int) -> str | None:
+        return bids[i][1] if i < len(bids) and bids[i] and bids[i][1] in SUITS else None
+
+    # Opener reopens: 1x (ny) P (P) ?
+    if (len(v) == 4 and v[0][0] and bids[0] and bids[0][0] == 1 and suit(0) and suit(1)
+            and suit(1) != suit(0) and calls[2] == 'Pass' and calls[3] == 'Pass'
+            and base[0] == 'Pass' and 'X' in legal):
+        x, y, lvl = suit(0), suit(1), bids[1][0]
+        others = [s for s in SUITS if s not in (x, y)]
+        if (EXPERT_REOPEN_TWO and lvl <= 2 and h.len[y] == 2
+                and all(h.len[s] >= 3 for s in others)):
+            return 'X', f"Reopening: 2 {sym[y]}, 3+ in the other suits."
+        if (EXPERT_REOPEN_THREE and lvl == 3 and h.len[y] <= 1
+                and h.judge >= EXPERT_REOPEN_THREE_JUDGE):
+            return 'X', f"Reopening: short in {sym[y]}, extra values."
+        return None
+
+    # Partner answers the three-level reopening: 1x (3y) P (P) X (P) ?
+    if (EXPERT_REOPEN_THREE and len(v) == 6 and v[0][0] and auction.calls[-4][0] == player
+            and bids[0] and bids[0][0] == 1 and suit(0) and suit(1) and bids[1][0] == 3
+            and calls[2] == 'Pass' and calls[3] == 'Pass' and calls[4] == 'X'
+            and calls[5] == 'Pass' and base[0] == 'Pass'):
+        x, y = suit(0), suit(1)
+        leave = EXPERT_REOPEN_THREE_LEAVE
+        if leave is not None and h.len[y] >= leave:
+            return 'Pass', f"Penalty: {leave}+ {sym[y]}."
+        if h.len[x] >= 3:
+            call = _cheapest(x, 3, legal)
+            if call and parse_bid(call)[0] <= 4:
+                return call, f"3+ {sym[x]}, answering the double."
+        for s in sorted((s for s in SUITS if s not in (x, y) and h.len[s] >= 4),
+                        key=lambda s: (s not in gib.MAJORS, -h.len[s], SUITS.index(s))):
+            call = _cheapest(s, 3, legal)
+            if call and parse_bid(call)[0] <= (4 if s in gib.MAJORS else 3):
+                return call, f"4+ {sym[s]}, answering the double."
+        if leave is None or h.len[y] < leave:
+            # Never leave it in: the longest other suit, or opener's suit.
+            own = [s for s in SUITS if s != y]
+            best = max(own, key=lambda s: (h.len[s], s == x, -SUITS.index(s)))
+            call = _cheapest(best, 3, legal)
+            if call and parse_bid(call)[0] <= 4:
+                return call, f"Longest suit other than theirs, {sym[best]}. Answering the double."
+        return None
+
+    # Responder balances: 1x (P) 1y (2z) P (P) ?
+    if (EXPERT_BALANCE_X and len(v) == 6 and v[0][0] and auction.calls[-4][0] == player
+            and bids[0] and bids[0][0] == 1 and suit(0) and calls[1] == 'Pass'
+            and bids[2] and bids[2][0] == 1 and suit(2) and bids[3] and bids[3][0] == 2
+            and suit(3) and suit(3) not in (suit(0), suit(2)) and calls[4] == 'Pass'
+            and calls[5] == 'Pass' and base[0] == 'Pass' and 'X' in legal):
+        z = suit(3)
+        if h.len[z] <= 2 and h.judge >= EXPERT_BALANCE_X_JUDGE:
+            return 'X', f"Balancing: short in {sym[z]}."
+        return None
+
+    # Opener answers it: 1x (P) 1y (2z) P (P) X (P) ?
+    if (EXPERT_BALANCE_X and len(v) == 8 and v[0][0] and auction.calls[-8][0] == player
+            and bids[0] and bids[0][0] == 1 and suit(0) and calls[1] == 'Pass'
+            and bids[2] and bids[2][0] == 1 and suit(2) and bids[3] and bids[3][0] == 2
+            and suit(3) and calls[4] == 'Pass' and calls[5] == 'Pass' and calls[6] == 'X'
+            and calls[7] == 'Pass' and base[0] == 'Pass'):
+        x, y, z = suit(0), suit(2), suit(3)
+        if h.len[z] >= 3:
+            return 'Pass', f"Penalty: 3+ {sym[z]}."
+        if h.len[y] >= 3:
+            call = _cheapest(y, 2, legal)
+            if call and parse_bid(call)[0] <= 3:
+                return call, f"3+ {sym[y]}, answering the double."
+        if h.len[x] >= 5:
+            call = _cheapest(x, 2, legal)
+            if call and parse_bid(call)[0] <= 3:
+                return call, f"5+ {sym[x]}, answering the double."
+        for s in sorted((s for s in SUITS if s not in (x, y, z) and h.len[s] >= 4),
+                        key=lambda s: (-h.len[s], SUITS.index(s))):
+            call = _cheapest(s, 2, legal)
+            if call and parse_bid(call)[0] <= 3:
+                return call, f"4+ {sym[s]}, answering the double."
+        return None
+
+    # The doubler with extras: (1x) X (P) 2y (P) ?
+    if (EXPERT_DOUBLER_EXTRAS and len(v) == 5 and not v[0][0] and v[1][0]
+            and auction.calls[-4][0] == player and bids[0] and bids[0][0] == 1 and suit(0)
+            and calls[1] == 'X' and calls[2] == 'Pass' and bids[3] and bids[3][0] == 2
+            and suit(3) and suit(3) != suit(0) and calls[4] == 'Pass' and base[0] == 'Pass'):
+        x, y = suit(0), suit(3)
+        jump = gib.rank_of(f"1{y}") > gib.rank_of(f"1{x}")
+        if h.len[y] >= 4 and h.judge >= (15 if jump else 17):
+            call = f"3{y}"
+            if call in legal:
+                return call, f"4+ {sym[y]}, extra values."
+        if h.balanced and h.judge >= 18 and h.stopper(x) and '2NT' in legal:
+            return '2NT', f"Strong, balanced, a stopper in {sym[x]}."
+        if h.judge >= 17:
+            for s in sorted((s for s in SUITS if s not in (x, y) and h.len[s] >= 5),
+                            key=lambda s: (-h.len[s], SUITS.index(s))):
+                call = _cheapest(s, 2, legal)
+                if call and parse_bid(call)[0] <= 3 and (parse_bid(call)[0] == 2
+                                                         or gib.rank_of(f"1{s}") < gib.rank_of(f"1{y}")):
+                    return call, f"5+ {sym[s]}, extra values."
+        return None
     return None
 
 
