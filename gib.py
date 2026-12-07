@@ -374,6 +374,14 @@ LEBENSOHL_INVITE = 8
 LEBENSOHL_GF = 12
 LEBENSOHL_STRONG = 18
 LEBENSOHL_ACCEPT = 15
+#: Measured variants: 'judge' (judgement points) or 'points' (HCP plus a
+#: point a card past four, the count the old advance used); a jump to four of
+#: a five-card unbid major from LEBENSOHL_GAME_JUMP (the old advance's game,
+#: ai.ADVANCE_GAME_POINTS, in that count; None: only on game-forcing values);
+#: and whether the doubler may accept an invitation in 3NT.
+LEBENSOHL_COUNT = 'judge'
+LEBENSOHL_GAME_JUMP: int | None = None
+LEBENSOHL_NT_ACCEPT = True
 
 
 def _lebensohl_spot(ctx: Ctx) -> tuple | None:
@@ -411,6 +419,7 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
         return None
     their, doubler, advancer, ours = spot
     h = ctx.h
+    pts = h.points if LEBENSOHL_COUNT == 'points' else h.judge
     t = SYM[their]
     unbid = [s for s in MAJORS if s != their]
     four = [s for s in unbid if h.len[s] >= 4]
@@ -418,7 +427,11 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
     cue = f"3{their}"
     if ctx.me == advancer and not ours:
         five = [s for s in unbid if h.len[s] >= 5]
-        if h.judge >= LEBENSOHL_GF:
+        if (five and LEBENSOHL_GAME_JUMP is not None and h.points >= LEBENSOHL_GAME_JUMP
+                and ctx.ok(f"4{five[0]}")):
+            m = max(five, key=lambda s: (h.len[s], SUITS.index(s)))
+            return f"4{m}", f"5+ {SYM[m]}, {LEBENSOHL_GAME_JUMP}+ points. To play."
+        if pts >= LEBENSOHL_GF:
             if five and ctx.ok(f"4{five[0]}"):
                 m = max(five, key=lambda s: (h.len[s], SUITS.index(s)))
                 return f"4{m}", f"5+ {SYM[m]}, game values. To play."
@@ -431,7 +444,7 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
             return None
         s = _lebensohl_long(h, their)
         two = f"2{s}"
-        if h.judge >= LEBENSOHL_INVITE:
+        if pts >= LEBENSOHL_INVITE:
             call = f"3{s}"
             if ctx.ok(call):
                 return call, "8-11 points, longest suit. Invitational."
@@ -449,7 +462,7 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
             return '3C', "Relay, forced. Artificial."
         return None
     if ctx.me == advancer and ours[:2] == ['2NT', '3C'] and len(ours) == 2:
-        if h.judge >= LEBENSOHL_GF:
+        if pts >= LEBENSOHL_GF:
             if four and ctx.ok(cue):
                 return cue, f"Game forcing, a four-card unbid major, a {t} stopper. Artificial."
             if ctx.ok('3NT'):
@@ -482,7 +495,7 @@ def _lebensohl_weak_two(ctx: Ctx) -> tuple | None:
         if h.judge >= LEBENSOHL_ACCEPT:
             if s in MAJORS and h.len[s] >= 3 and ctx.ok(f"4{s}"):
                 return f"4{s}", "Accepting. To play."
-            if stop and ctx.ok('3NT'):
+            if LEBENSOHL_NT_ACCEPT and stop and ctx.ok('3NT'):
                 return '3NT', "Accepting. To play."
         return 'Pass', "Declining the invitation."
     if ctx.me == doubler and len(ours) == 3 and ours[:2] == ['2NT', '3C'] and ours[2] != cue \
