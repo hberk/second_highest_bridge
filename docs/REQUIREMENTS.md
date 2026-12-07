@@ -47,6 +47,8 @@ fixed and measured head to head, then shipped in one combined PR per batch
 4. **MP12** A running score across a table's boards, and a rematch: the
    first item after the multiplayer release (MULTIPLAYER_PLAN).
 5. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
+6. **E8** (P2) Robot fixes picked from shared boards: first the script that
+   finds and traces where the robots lost on them.
 
 Done since the 2026-10-26 ranking: **E5** (the flaky test seeded), **B7**
 (penalty doubles, the trap pass and converting partner's double; see the
@@ -213,6 +215,7 @@ the ones the plan proposed for this file, with what holds them today.
 | E5 | The Python, TS, server and Cloudflare suites pass, CI under 30 minutes, no flaky tests | P1 | Partial: no known flaky test (2026-10-26: `test_the_evaluation_is_on_the_trick_scale` seeded); since PR #80 (2026-12-02) CI skips the fixture export and the Python suite when no Python-side file changed: about 12 min then, about 40 min cold, which every merge that changes Python still is | `tests/run_all.py`, `npm test` in `frontend/`, `server/`, `server/cf/` |
 | E6 | A robot change is measured head to head and recorded in ROBOT_PROGRESS, kept or not | P0 (process) | Met | ROBOT_PROGRESS.md |
 | E7 | No one can spend the site's free Cloudflare allowance for everyone: 60 requests a minute an address on every Worker path, at most 50 new tables a day, shared boards at most 120 an hour an address and 20,000 a day; the address is used only for the limits, never stored (the security scan, 2026-12-02) | P0 | Met (v0.1.11-alpha) | `worker.test.ts`, `boards.test.ts`; `server/cf/src/limiter.ts` |
+| E8 | Robot fixes are also picked from shared boards (S5), not only from boards the user flags: a script pulls them from D1, finds where the robots lost (the call where their auction parts from the player's, the card where their double dummy result drops; solo boards replayed and solved offline), groups the losses by auction pattern or play situation and ranks the groups by points lost times frequency. Each top group then goes through the usual loop: traced to its rule, the user approves the bridge, measured head to head (the user's OK, 2026-12-07) | P2 | Open: 22 boards so far (STATS, 2026-12-06), too few to rank; until a few hundred, the script lists each new losing board, traced, once a week | `npm run boards` in `server/cf`, the `stats` branch's STATS.md |
 
 ## Later
 
