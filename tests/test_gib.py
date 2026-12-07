@@ -3199,3 +3199,43 @@ def test_fourth_seat_two_bid_is_six_and_opener_competes_after_the_jump():
     # After partner's jump to 4♥ and their 4♠, seven trumps compete to 5♥.
     assert bid(seven, '1H', '2H', '4H', '4S', dealer='West')[0] == '5H'
     assert bid(six, '1H', '2H', '4H', '4S', dealer='West') == ('Pass', 'Partner placed the contract.')
+
+
+def test_opener_invites_2nt_after_support_double_and_minimum():
+    # The user's rule, 2026-12-07: 1x (P) 1y (2z) X (P) 2y (P) ? passes unless
+    # 18+ with their suit stopped, then 2NT invites; no raise.
+    calls = ('1D', 'Pass', '1H', '2C', 'X', 'Pass', '2H', 'Pass')
+    assert bid('KS 8S 3S 10H 6H 2H AD KD QD 6D AC KC 10C', *calls)[0] == 'Pass'   # two hearts: no X
+    assert bid('KS QS 3S 10H 6H KD QD 9D 6D KC QC 10C 2C', '1D', 'Pass', '1S', '2C', 'X', 'Pass',
+               '2S', 'Pass') == ('2NT', 'Invitational, 18+ points, ♣ stopped.')
+    # 19 HCP is only 16 judgement points here: aces count 1.
+    assert bid('KS 8S 3S 10H 6H 2H AD KD QD 6D AC KC 10C', '1D', 'Pass', '1S', '2C', 'X', 'Pass',
+               '2S', 'Pass')[0] == 'Pass'
+    assert bid('AS KS 10S 2S QH JH 9H AD KD JD 8D 4D 10C', *calls)[0] == 'Pass'  # no club stopper
+    assert bid('5S 3S KH 5H 3H AD KD JD 8D 3D 2D KC 8C', *calls)[0] == 'Pass'    # minimum
+    # Responder: 3NT with the invitational hand, else pass.
+    two = calls + ('2NT', 'Pass')
+    assert bid('KS QS 4S KH 8H 7H 5H 9D 4D QC 5C 4C 3C', *two) == ('3NT', 'Accepting. To play.')
+    assert bid('QS 9S 4S QH 8H 7H 5H 9D 4D 6C 5C 4C 3C', *two) == ('Pass', 'Minimum: no game.')
+
+
+def test_opener_over_their_four_level_jump_after_our_preemptive_raise():
+    # The user's rule, 2026-12-07: 1M (2y) 3M (4y) ? -- 5M on extra shape,
+    # X on extra strength, otherwise pass.
+    assert bid('AS QS AH KH QH 10H 3H 2H 7D 5D 3D KC 9C', '1H', '2S', '3H', '4S') == (
+        '5H', 'Extra shape. To play, ♥.')
+    assert bid('AS QS 4S AH KH QH 10H 3H KD 5D 3D KC 9C', '1H', '2S', '3H', '4S') == (
+        'X', 'Penalty: extra values.')
+    assert bid('AS QS 5S 4S 2S QH JH 9H 8H 5H QD 6C 4C', '1S', '2D', '3S', '4D')[0] == '5S'
+    assert bid('AS QS JS 9S 7S 9H 6H 2H AD QD JD 10C 9C', '1S', '2H', '3S', '4H') == (
+        'Pass', 'No extra values.')
+
+
+def test_responder_raises_or_passes_over_a_doubled_preempt():
+    # The user's rule, 2026-12-07: 2x/3x (X) ? raise to the total trumps' level
+    # with 3+, otherwise pass.
+    assert bid('AS 9S 8S QH 6H 4H 3H 6D 5D 3D KC 10C 8C', '2S', 'X') == ('3S', '3+ ♠, competitive.')
+    assert bid('KS QS JS 4S 3S QH 9H 2H QD JD 6D 4D 5C', '2H', 'X') == ('3H', '3+ ♥, competitive.')
+    assert bid('KS 7S 6S 2S KH 9H 8H 2H JD 8D 3D KC 10C', '2H', 'X')[0] == '4H'   # GIB's own jam
+    assert bid('QS JS 7S 8H 2H AD 8D 7D 5D 8C 7C 4C 3C', '2H', 'X') == ('Pass', 'Fewer than 3 ♥.')
+    assert bid('4S KH JH 10H 8H 6H 5H 3H 5D 2D AC 8C 2C', '3S', 'X') == ('Pass', 'Fewer than 3 ♠.')

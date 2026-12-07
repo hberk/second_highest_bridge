@@ -4263,7 +4263,7 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
                or _after_reverse_raise(ctx))
     if reverse:
         return reverse
-    support = _after_support_double(ctx)
+    support = _after_support_double(ctx) or _support_minimum_2nt(ctx)
     if support:
         return support
     forced = _opener_over_forcing_response(ctx)
@@ -4939,6 +4939,56 @@ def _after_support_double(ctx: Ctx) -> tuple | None:
             return call, f"Minimum, or invitational with four {SYM[y]}."
         return call, f"Minimum, {SYM[y]}."
     return 'Pass', "No room."
+
+
+#: Opener after its support double and responder's two-level minimum,
+#: 1x (P) 1y (2z) X (P) 2y (P): pass unless SUPPORT_X_2NT judgement points or
+#: more and a stopper in their suit, then 2NT invites (the user's rule,
+#: 2026-12-07: only a notrump invite, no raise; 3NT is the other game).
+#: Responder accepts with SUPPORT_X_2NT_ACCEPT, the invitational hand with
+#: four that bid two. None keeps opener passing.
+SUPPORT_X_2NT: int | None = 18
+SUPPORT_X_2NT_ACCEPT = 10
+#: ...counted in HCP instead of judgement points (a measured variant).
+SUPPORT_X_2NT_HCP = False
+
+
+def _support_minimum_seq(ctx: Ctx) -> str | None:
+    """Our side's 1x 1y X 2y with the support double opener's, partner's 1y
+    and 2y, and they have bid only their one overcall: the overcall's suit."""
+    seq = ctx.seq
+    if len(seq) < 4 or seq[2] != 'X' or level_of(seq[0]) != 1 or level_of(seq[1]) != 1:
+        return None
+    y = strain_of(seq[1])
+    if y not in SUITS or seq[3] != f"2{y}" or len(ctx.theirs) != 1:
+        return None
+    opener = ctx.ours[0][0]
+    if ctx.ours[2][0] != opener or ctx.ours[1][0] == opener or ctx.ours[3][0] == opener:
+        return None
+    z = strain_of(ctx.theirs[0][1])
+    return z if z in SUITS and z != y else None
+
+
+def _support_minimum_2nt(ctx: Ctx) -> tuple | None:
+    if not SUPPORT_X_2NT or len(ctx.seq) not in (4, 5):
+        return None
+    z = _support_minimum_seq(ctx)
+    if z is None or ctx.calls[-1][1] != 'Pass':
+        return None
+    h = ctx.h
+    if len(ctx.seq) == 4 and ctx.i_am_opener():
+        points = h.hcp if SUPPORT_X_2NT_HCP else h.judge
+        if points >= SUPPORT_X_2NT and h.stopper(z) and ctx.ok('2NT'):
+            return '2NT', f"Invitational, 18+ points, {SYM[z]} stopped."
+        return None
+    if len(ctx.seq) == 5 and ctx.seq[4] == '2NT' and not ctx.i_am_opener():
+        y = strain_of(ctx.seq[1])
+        if h.judge >= SUPPORT_X_2NT_ACCEPT:
+            return ('3NT', "Accepting. To play.") if ctx.ok('3NT') else None
+        if h.len[y] >= 6 and ctx.ok(f"3{y}"):
+            return f"3{y}", f"6+ {SYM[y]}, minimum. To play."
+        return 'Pass', "Minimum: no game."
+    return None
 
 
 def _overcalled(ctx: Ctx) -> bool:
