@@ -316,12 +316,13 @@ export const ILLEGAL: [Rec[], Decision][] = [];
  *  https://www.bridgebum.com/lebensohl_over_weak_two.php. See gib.py. */
 export const LEBENSOHL_WEAK_TWO = true;
 export const LEBENSOHL_INVITE = 8;
-export const LEBENSOHL_GF = 12;
+export const LEBENSOHL_GF: number | null = 12;
 export const LEBENSOHL_STRONG = 18;
 export const LEBENSOHL_ACCEPT = 15;
 export const LEBENSOHL_COUNT: 'judge' | 'points' = 'judge';
 export const LEBENSOHL_GAME_JUMP: number | null = null;
 export const LEBENSOHL_NT_ACCEPT = true;
+export const LEBENSOHL_JUMP_INVITE = true;
 
 function lebensohlSpot(ctx: Ctx): [Suit, Seat, Seat, string[]] | null {
   const k = ctx.calls.findIndex(([, c]) => c !== 'Pass');
@@ -360,11 +361,12 @@ export function lebensohlWeakTwo(ctx: Ctx): Decision | null {
   const game = (c: string) => c === '3NT' || c === '4H' || c === '4S';
   if (ctx.me === advancer && !ours.length) {
     const five = unbid.filter((s) => h.len[s] >= 5);
-    if (five.length && LEBENSOHL_GAME_JUMP !== null && h.points >= LEBENSOHL_GAME_JUMP && ctx.ok(`4${five[0]}`)) {
+    if (five.length && LEBENSOHL_GAME_JUMP !== null && h.points >= LEBENSOHL_GAME_JUMP && ctx.ok(`4${five[0]}`)
+        && !ctx.ok(`2${five[0]}`)) {
       const m = maxBy(five, (s) => [h.len[s], SUITS.indexOf(s)]);
       return [`4${m}`, `5+ ${SYM[m]}, ${LEBENSOHL_GAME_JUMP}+ points. To play.`];
     }
-    if (pts >= LEBENSOHL_GF) {
+    if (LEBENSOHL_GF !== null && pts >= LEBENSOHL_GF) {
       if (five.length && ctx.ok(`4${five[0]}`)) {
         const m = maxBy(five, (s) => [h.len[s], SUITS.indexOf(s)]);
         return [`4${m}`, `5+ ${SYM[m]}, game values. To play.`];
@@ -375,6 +377,7 @@ export function lebensohlWeakTwo(ctx: Ctx): Decision | null {
       return null;
     }
     const s = lebensohlLong(h, their);
+    if (!LEBENSOHL_JUMP_INVITE && ctx.ok(`2${s}`)) return [`2${s}`, 'Longest suit other than theirs. Answering the double.'];
     if (pts >= LEBENSOHL_INVITE) {
       return ctx.ok(`3${s}`) ? [`3${s}`, '8-11 points, longest suit. Invitational.'] : null;
     }
@@ -390,7 +393,7 @@ export function lebensohlWeakTwo(ctx: Ctx): Decision | null {
     return ctx.ok('3C') ? ['3C', 'Relay, forced. Artificial.'] : null;
   }
   if (ctx.me === advancer && same(ours, ['2NT', '3C'])) {
-    if (pts >= LEBENSOHL_GF) {
+    if (LEBENSOHL_GF !== null && pts >= LEBENSOHL_GF) {
       if (four.length && ctx.ok(cue)) return [cue, `Game forcing, a four-card unbid major, a ${t} stopper. Artificial.`];
       if (ctx.ok('3NT')) return ['3NT', `A ${t} stopper, no four-card unbid major. To play.`];
       return null;
