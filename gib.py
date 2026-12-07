@@ -4946,7 +4946,8 @@ def _after_support_double(ctx: Ctx) -> tuple | None:
 #: more and a stopper in their suit, then 2NT invites (the user's rule,
 #: 2026-12-07: only a notrump invite, no raise; 3NT is the other game).
 #: Responder accepts with SUPPORT_X_2NT_ACCEPT, the invitational hand with
-#: four that bid two. None keeps opener passing.
+#: four that bid two, and with a minimum corrects to 3y on five (a known
+#: eight-card fit; the user, same day). None keeps opener passing.
 SUPPORT_X_2NT: int | None = 18
 SUPPORT_X_2NT_ACCEPT = 10
 #: ...counted in HCP instead of judgement points (a measured variant).
@@ -4985,8 +4986,9 @@ def _support_minimum_2nt(ctx: Ctx) -> tuple | None:
         y = strain_of(ctx.seq[1])
         if h.judge >= SUPPORT_X_2NT_ACCEPT:
             return ('3NT', "Accepting. To play.") if ctx.ok('3NT') else None
-        if h.len[y] >= 6 and ctx.ok(f"3{y}"):
-            return f"3{y}", f"6+ {SYM[y]}, minimum. To play."
+        if h.len[y] >= 5 and ctx.ok(f"3{y}"):
+            # Five of y opposite the support double's three: a known fit.
+            return f"3{y}", f"5+ {SYM[y]}, minimum. To play."
         return 'Pass', "Minimum: no game."
     return None
 

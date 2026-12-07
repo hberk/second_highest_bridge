@@ -3217,6 +3217,7 @@ def test_opener_invites_2nt_after_support_double_and_minimum():
     two = calls + ('2NT', 'Pass')
     assert bid('KS QS 4S KH 8H 7H 5H 9D 4D QC 5C 4C 3C', *two) == ('3NT', 'Accepting. To play.')
     assert bid('QS 9S 4S QH 8H 7H 5H 9D 4D 6C 5C 4C 3C', *two) == ('Pass', 'Minimum: no game.')
+    assert bid('QS 9S QH 8H 7H 5H 2H 9D 4D 6C 5C 4C 3C', *two) == ('3H', '5+ ♥, minimum. To play.')
 
 
 def test_opener_over_their_four_level_jump_after_our_preemptive_raise():

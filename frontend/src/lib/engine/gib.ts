@@ -2793,7 +2793,7 @@ function fitBonus(h: Hand, trump: string | null, partnerLen: number): number {
  *  hand bidding it would make their "6+" or "6-9 HCP" untrue); a hand
  *  rebidding its own suit needs only to have bid it. */
 export const LOTT = true;
-const LOTT_MAX = 5;
+export const LOTT_MAX = 5;
 const LOTT_RAISE = [6, 9];
 export const LOTT_ALERT = 'Competing to the level of our fit.';
 /** ...and below LOTT_RAISE, a raise with 3+ trumps and a side singleton or
@@ -3743,7 +3743,7 @@ function weOpenedContested(ctx: Ctx): Decision | null {
   if (splintered) return splintered;
   const reverse = contestedReverse(ctx) ?? answerContestedReverse(ctx) ?? afterReverseRaise(ctx);
   if (reverse) return reverse;
-  const support = afterSupportDouble(ctx);
+  const support = afterSupportDouble(ctx) ?? supportMinimum2NT(ctx);
   if (support) return support;
   const forced = openerOverForcingResponse(ctx);
   if (forced) return forced;
@@ -4271,6 +4271,46 @@ function afterSupportDouble(ctx: Ctx): Decision | null {
     return [call, `Minimum, ${SYM[y]}.`];
   }
   return ['Pass', 'No room.'];
+}
+
+/** Opener after its support double and responder's two-level minimum,
+ *  1x (P) 1y (2z) X (P) 2y (P): 2NT invites on SUPPORT_X_2NT+ judgement
+ *  points with their suit stopped, otherwise the fallback passes; responder
+ *  accepts on SUPPORT_X_2NT_ACCEPT. See gib.py. */
+export const SUPPORT_X_2NT: number | null = 18;
+export const SUPPORT_X_2NT_ACCEPT = 10;
+export const SUPPORT_X_2NT_HCP = false;
+
+function supportMinimumSeq(ctx: Ctx): Suit | null {
+  const seq = ctx.seq;
+  if (seq.length < 4 || seq[2] !== 'X' || levelOf(seq[0]) !== 1 || levelOf(seq[1]) !== 1) return null;
+  const y = strainOf(seq[1]);
+  if (!isSuit(y) || seq[3] !== `2${y}` || ctx.theirs.length !== 1) return null;
+  const opener = ctx.ours[0][0];
+  if (ctx.ours[2][0] !== opener || ctx.ours[1][0] === opener || ctx.ours[3][0] === opener) return null;
+  const z = strainOf(ctx.theirs[0][1]);
+  return isSuit(z) && z !== y ? z : null;
+}
+
+function supportMinimum2NT(ctx: Ctx): Decision | null {
+  if (!SUPPORT_X_2NT || (ctx.seq.length !== 4 && ctx.seq.length !== 5)) return null;
+  const z = supportMinimumSeq(ctx);
+  if (z === null || ctx.calls[ctx.calls.length - 1][1] !== 'Pass') return null;
+  const h = ctx.h;
+  if (ctx.seq.length === 4 && ctx.iAmOpener()) {
+    const points = SUPPORT_X_2NT_HCP ? h.hcp : h.judge;
+    if (points >= SUPPORT_X_2NT && h.stopper(z) && ctx.ok('2NT')) {
+      return ['2NT', `Invitational, 18+ points, ${SYM[z]} stopped.`];
+    }
+    return null;
+  }
+  if (ctx.seq.length === 5 && ctx.seq[4] === '2NT' && !ctx.iAmOpener()) {
+    const y = strainOf(ctx.seq[1]) as Suit;
+    if (h.judge >= SUPPORT_X_2NT_ACCEPT) return ctx.ok('3NT') ? ['3NT', 'Accepting. To play.'] : null;
+    if (h.len[y] >= 5 && ctx.ok(`3${y}`)) return [`3${y}`, `5+ ${SYM[y]}, minimum. To play.`];
+    return ['Pass', 'Minimum: no game.'];
+  }
+  return null;
 }
 
 function overcalled(ctx: Ctx): boolean {

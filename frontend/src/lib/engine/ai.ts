@@ -9,7 +9,7 @@ import {
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
-import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
+import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, LOTT_MAX, nameTheSuit, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
 // meanings.ts imports this module; its functions are only called, never at load.
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
@@ -1444,6 +1444,8 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
   }
   let decision = previousSystem(player, hand, auction, legal);
   decision = preemptRaiseGame(player, hand, auction, legal, decision)
+    ?? preemptRaiseFive(player, hand, auction, legal, decision)
+    ?? preemptDoubledRaise(player, hand, auction, legal, decision)
     ?? reopeningRules(player, hand, auction, legal, decision)
     ?? overcallRebidRules(player, hand, auction, legal, decision) ?? decision;
   if (ARTIFICIAL_READ) {
@@ -1494,6 +1496,65 @@ function preemptRaiseGame(player: Seat, hand: Card[], auction: AuctionState,
     return ['3NT', 'To play.'];
   }
   return null;
+}
+
+/** ...and over their four-level jump, 1M (1y/2y) 3M (4y) ?: 5M on extra
+ *  shape, X on PREEMPT_RAISE_FIVE_JUDGE+ without it, otherwise Pass. See ai.py. */
+export const PREEMPT_RAISE_FIVE: 'both' | 'five' | 'x' | null = 'both';
+export const PREEMPT_RAISE_FIVE_JUDGE = 16;
+
+function preemptRaiseFive(player: Seat, hand: Card[], auction: AuctionState,
+                          legal: string[], _base: Decision): Decision | null {
+  if (PREEMPT_RAISE_FIVE === null) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  if (!(v.length === 4 && v[0][0] && !v[1][0] && !v[3][0])) return null;
+  const opening = parseBid(calls[0]), over = parseBid(calls[1]), jump = parseBid(calls[3]);
+  if (!(opening && over && jump && opening[0] === 1 && (opening[1] === 'H' || opening[1] === 'S')
+        && (SUITS as readonly string[]).includes(over[1]) && over[1] !== opening[1]
+        && calls[2] === `3${opening[1]}` && jump[0] === 4 && jump[1] === over[1])) return null;
+  const m = opening[1] as Suit, y = over[1] as Suit;
+  const h = new Hand(hand);
+  const shape = h.len[m] >= 6 || h.len[y] === 0
+    || SUITS.some((s) => s !== m && s !== y && h.len[s] >= 5);
+  const five = `5${m}`;
+  if (shape && (PREEMPT_RAISE_FIVE === 'both' || PREEMPT_RAISE_FIVE === 'five') && legal.includes(five)) {
+    return [five, nameTheSuit(five, 'Extra shape. To play.')];
+  }
+  if (h.judge >= PREEMPT_RAISE_FIVE_JUDGE && (PREEMPT_RAISE_FIVE === 'both' || PREEMPT_RAISE_FIVE === 'x')
+      && legal.includes('X')) {
+    return ['X', 'Penalty: extra values.'];
+  }
+  return ['Pass', 'No extra values.'];
+}
+
+/** Responder after partner's pre-empt is doubled, 2x/3x (X) ?: raise to the
+ *  total trumps' level (six by a weak two, seven by a three-level opening,
+ *  at most LOTT_MAX) with three or more, otherwise pass. See ai.py. */
+export const PREEMPT_DOUBLED_RAISE = true;
+
+function preemptDoubledRaise(player: Seat, hand: Card[], auction: AuctionState,
+                             legal: string[], _base: Decision): Decision | null {
+  if (!PREEMPT_DOUBLED_RAISE) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  if (!(v.length === 2 && v[0][0] && calls[1] === 'X')) return null;
+  const first = auction.calls.find(([, c]) => c !== 'Pass')![0];
+  const opening = parseBid(calls[0]);
+  if (first === player || !opening || !(SUITS as readonly string[]).includes(opening[1])) return null;
+  const [lvl, x] = [opening[0], opening[1] as Suit];
+  if (!(lvl === 3 || (lvl === 2 && x !== 'C'))) return null;
+  const h = new Hand(hand);
+  const sym = SUIT_SYM[x];
+  if (h.len[x] < 3) return ['Pass', `Fewer than 3 ${sym}.`];
+  const target = Math.min(h.len[x] + (lvl === 2 ? 6 : 7) - 6, LOTT_MAX);
+  let call: string | null = null;
+  for (let k = lvl + 1; k <= target; k++) {
+    if (legal.includes(`${k}${x}`)) { call = `${k}${x}`; break; }
+  }
+  if (call === null) return ['Pass', `No room to raise ${sym}.`];
+  if (legal.includes(`${target}${x}`)) call = `${target}${x}`;
+  return [call, `3+ ${sym}, competitive.`];
 }
 
 /** Opener reopens 1x (P) P (1y/2y) ?: takeout double short in theirs, or a
