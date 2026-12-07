@@ -985,3 +985,31 @@ Two user boards where declarer led trumps that did no good.
   (`tests/test_card_play_rules.py`, the board, and the 6♥ moved to East).
 - Double dummy the board's best trick 3 is a spade (10 tricks, 9 after any
   heart): this fixes the trump suit, not the timing of the draw.
+
+## A ruff partner would make anyway, and the last trumps (2026-12-07)
+
+From the K7 trace of declarer's middle-hand play: every costly declaring-side
+card on 199 deals credited to the rule that chose it
+(`/mnt/project-files/k7-declarer/`). Two small families came with a clear flaw.
+
+- **Deal 52, 4♠ by East, trick 5.** North led the J♥. East, void, held ♠AJ
+  ♦AKJ95 ♣KQ; dummy, last, held ♠643 and no hearts; North still had the Q♠.
+  East ruffed with the J♠. A club discard wins the trick as often (dummy ruffs
+  small and a lone trump wins) and keeps the J for North's queen: double dummy
+  3 tricks for N/S against 6. `_middle_play` takes the cheapest card that keeps
+  the trick, and `_cover_for_partner` scores cards only by this trick, so the
+  ruff and the discard tie and the ruff stays. `ai.RUFF_TIE_DISCARD`: on that
+  tie, the side cards are kept and the trumps dropped. Alone on 200 deals the
+  declaring side 2.06 -> 2.00, the defence 1.75 -> 1.74; 11 deals better, 2
+  worse.
+- **Deal 192, 3♠ doubled by North, trick 7.** North led the K♠ with dummy's 5♠
+  the only other trump, against West's J♠ and four hearts both our hands were
+  void in. Of K 5 J the J is second-highest: West won, our trumps were gone, the
+  hearts ran (5 tricks against 8 cashing clubs first). `_draw_plan` counts
+  trump losers only, and the J wins a round whatever is led, so the draw looked
+  free. `ai.LAST_TRUMP_CONTROL`: with one defence trump left that wins its
+  round on every layout, neither of our hands holding a second trump, and the
+  defence holding two or more cards of a suit both our hands are void in, the
+  draw is `_FUTILE_DRAW`. It fires rarely: alone on 200 deals 2 deals changed,
+  deal 66 three tricks better, deal 192 one worse, because the fallback lead then
+  chose the K♦ rather than clubs (0.00 a board).

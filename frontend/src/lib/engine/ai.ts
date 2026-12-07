@@ -2260,6 +2260,9 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
 
 // ── Second hand, partner last and in view (see ai.py) ────────────────────────
 
+/** Second hand, partner last, discards rather than ruffs on a tie (see ai.py). */
+export const RUFF_TIE_DISCARD = true;
+
 function coverForPartner(player: Seat, hand: Card[], legal: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>>, choice: Card,
   history: AnyPlay[][] | null = null, shown: Shown | null = null, count: TableCount | null = null): Card {
@@ -2298,6 +2301,11 @@ function coverForPartner(player: Seat, hand: Card[], legal: Card[], trick: AnyPl
   const scores = new Map(legal.map((c) => [cardKey(c), score(c)]));
   const best = Math.max(...scores.values());
   let tied = legal.filter((c) => scores.get(cardKey(c)) === best);
+  if (RUFF_TIE_DISCARD && isSuit(trump) && ledSuit !== trump) {
+    // A ruff that wins no more often than a discard spends a trump for nothing (see ai.py).
+    const side = tied.filter((c) => c.suit !== trump);
+    if (side.length && side.length < tied.length) tied = side;
+  }
   if (COVER_SUIT_PLAN && COVER_KEEP_MASTER && tied.length > 1 && tied.every((c) => c.suit === ledSuit)) {
     // The suit's top unplayed card isn't spent on a tie (see ai.py).
     const top = count.master(ledSuit)!;
@@ -3870,6 +3878,9 @@ function drawTrump(player: Seat, hand: Card[], trump: string | null, played: Car
  *  trump the defence holds (see ai.py's NO_FUTILE_DRAW). */
 export const NO_FUTILE_DRAW = true;
 const FUTILE_DRAW = Symbol('futile draw');
+/** The declaring side keeps its last trumps when the defence's lone trump wins
+ *  the draw anyway and they stop a suit (see ai.py). */
+export const LAST_TRUMP_CONTROL = true;
 /** The fallback lead, a trump drawTrump didn't choose, gives way to a suit
  *  visible partner can ruff (see ai.py's RUFF_NOT_DRAW). */
 export const RUFF_NOT_DRAW = true;
@@ -3920,6 +3931,12 @@ function drawPlan(player: Seat, hand: Card[], trump: string | null, played: Card
     best = minBy(near, (t) => [t[2], t[0], t[1], t[3]]);
   }
   if (NO_FUTILE_DRAW && outstanding.length >= 2 && best[0] >= outstanding.length) return FUTILE_DRAW;
+  if (LAST_TRUMP_CONTROL && outstanding.length === 1 && best[0] >= 1
+      && mine.length <= 1 && theirsPartner.length <= 1
+      && SUITS.some((s) => s !== trump && !hand.some((c) => c.suit === s)
+        && !partnerHand.some((c) => c.suit === s) && tc.unseenIn(s).length >= 2)) {
+    return FUTILE_DRAW;
+  }
   return best[4];
 }
 

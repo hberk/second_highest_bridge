@@ -3011,6 +3011,12 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
 # possible cards still leave partner a winning reply -- partner's cards are
 # known, the third player's are only the ones declarer cannot see.
 
+#: Second hand, partner last and in view, discards rather than ruffs when the
+#: discard wins the trick as often (deal 52, 4S by East: the JS ruffed a heart
+#: dummy would have ruffed with a small spade, and North's QS made).
+RUFF_TIE_DISCARD = True
+
+
 def _cover_for_partner(player: str, hand: list[Card], legal: list[Card],
                        trick: list[tuple[str, Card]], trump: str | None, played: list[Card],
                        visible: dict[str, list[Card]], choice: Card,
@@ -3053,6 +3059,12 @@ def _cover_for_partner(player: str, hand: list[Card], legal: list[Card],
     scores = {c: score(c) for c in legal}
     best = max(scores.values())
     tied = [c for c in legal if scores[c] == best]
+    if RUFF_TIE_DISCARD and trump in SUITS and led != trump:
+        # A ruff that wins no more often than a discard spends a trump for
+        # nothing: partner, last, takes the trick either way.
+        side = [c for c in tied if c.suit != trump]
+        if side and len(side) < len(tied):
+            tied = side
     if (COVER_SUIT_PLAN and COVER_KEEP_MASTER and len(tied) > 1
             and all(c.suit == led for c in tied)):
         # The suit's top unplayed card isn't spent on a tie: of 26 second-hand
@@ -4275,6 +4287,20 @@ DRAW_TRUMPS = True
 #: trump the defence holds, two or more (measurement switch).
 NO_FUTILE_DRAW = True
 
+# The lone defence trump is left out above, but not when drawing it spends
+# our last trumps for nothing. On deal 192 (3S doubled by North, trick 7)
+# North held the KS and dummy the 5S against West's JS, and both were void in
+# hearts with West holding four. The K drew dummy's 5 and West's J won (of K 5
+# J the J is second-highest), so both our trumps went and West ran the hearts:
+# 5 tricks for N/S, 8 by cashing clubs first. So when the defence's last trump
+# wins its round on every layout, neither of our hands holds a second trump,
+# and the defence holds two or more cards of a suit both our hands are void
+# in, the draw is futile: our trumps are the only stop in that suit.
+
+#: Declaring side keeps its last trumps when the defence's lone trump wins
+#: the draw anyway and they stop a suit (measurement switch).
+LAST_TRUMP_CONTROL = True
+
 #: `_draw_plan`'s answer when drawing would gain nothing.
 _FUTILE_DRAW = object()
 
@@ -4501,6 +4527,13 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
         near = [t for t in scored if t[0] <= best[0] + DRAW_WIN_MARGIN]
         best = min(near, key=lambda t: (t[2],) + t[:2] + (t[3],))
     if NO_FUTILE_DRAW and len(outstanding) >= 2 and best[0] >= len(outstanding):
+        return _FUTILE_DRAW
+    if (LAST_TRUMP_CONTROL and len(outstanding) == 1 and best[0] >= 1
+            and len(mine) <= 1 and len(theirs_partner) <= 1
+            and any(not any(c.suit == s for c in hand)
+                    and not any(c.suit == s for c in visible[partner])
+                    and len(count.unseen_in(s)) >= 2
+                    for s in SUITS if s != trump)):
         return _FUTILE_DRAW
     return best[4]
 

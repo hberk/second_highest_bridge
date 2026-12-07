@@ -6,7 +6,8 @@ PARTNER_HONOUR_LEAD, COVER_SUIT_PLAN, COVER_PLAN_LOW, LAST_SUIT_PLAN, SECOND_HAN
 SECOND_HAND_COVER_DUMMY_LED, PARTNER_WINS_NO_RUFF, LOCATED_SUIT_PLAN, THIRD_SEES_LAST,
 THIRD_HAND_PLAN, SURE_LEAD_UNRUFFED, ENTRY_TO_DRAW, RUFF_KEEPS_DRAW, DECLARER_THIRD_PLAN,
 DISCARD_SUIT_PLAN, COUNT_LEAD, COUNT_DISCARD, FOURTH_HAND_PLAN, NO_FUTILE_DRAW, RUFF_NOT_DRAW,
-FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST, DRAW_PARTNER_SEES).
+FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST, DRAW_PARTNER_SEES, RUFF_TIE_DISCARD,
+LAST_TRUMP_CONTROL).
 Every test sets the switches it needs and puts them back, so
 the result doesn't depend on which rules are adopted.
 """
@@ -32,7 +33,7 @@ RULES = ('SURE_LEAD_DECLARER', 'RUFF_LEAD', 'FORCE_DUMMY', 'DEAD_CARD_LAST',
          'ENTRY_TO_DRAW', 'RUFF_KEEPS_DRAW', 'DECLARER_THIRD_PLAN',
          'DISCARD_SUIT_PLAN', 'COUNT_LEAD', 'COUNT_DISCARD', 'FOURTH_HAND_PLAN',
          'NO_FUTILE_DRAW', 'RUFF_NOT_DRAW', 'FALSE_PROMISE_DROPPED', 'DRAW_WIN_FIRST',
-         'DRAW_PARTNER_SEES')
+         'DRAW_PARTNER_SEES', 'RUFF_TIE_DISCARD', 'LAST_TRUMP_CONTROL')
 
 
 @contextmanager
@@ -1100,6 +1101,59 @@ def test_draw_partner_sees_loses_no_heart():
             hearts = [c for _, c in trick if c.suit == 'H']
             if hearts and len(hearts) > 1:
                 assert leader in ('North', 'South'), trick
+
+
+# Deal 52, 4S by East, dummy West. At trick 5 North leads the JH; East holds
+# S AJ, D AKJ95, C KQ and dummy, last, holds S 643 and no hearts. North still
+# has the QS. Ruffing with the J wins the trick, but so does a discard (dummy
+# ruffs small and a lone trump wins), and the J is what holds North's queen:
+# double dummy 3 tricks for N/S on a club discard, 6 after the ruff.
+DEAL_52 = ['S:10H W:3H N:9H E:2H', 'N:QH E:7S S:4H W:2D',
+           'E:10S S:3D W:9S N:5S', 'W:2S N:8S E:KS S:AC']
+
+
+def _east_52():
+    hands, played, history = replay(52, DEAL_52)
+    view = {'West': hands['West']}
+    return ai.ai_play('East', hands['East'], [('North', C('JH'))], 'S', played, view, history)
+
+
+def test_deal_52_east_ruffed_a_heart_dummy_would_ruff():
+    with rules():
+        assert _east_52() == C('JS')
+
+
+def test_deal_52_ruff_tie_discard_keeps_the_trump():
+    with rules(RUFF_TIE_DISCARD=True):
+        assert _east_52().suit != 'S'
+
+
+# Deal 192, 3S doubled by North, dummy South. At trick 7 North leads with
+# S K, D AK32, C 74 opposite dummy's S 5, D J8, C AK85; West has the last
+# defence trump, the JS, and four hearts both our hands are void in. The K
+# draws dummy's 5 and West's J wins (second-highest of K 5 J), and West runs
+# the hearts: 5 tricks for N/S double dummy, 8 by cashing clubs first.
+DEAL_192 = ['E:3H S:9H W:7H N:8H', 'N:QS E:2C S:AS W:4S', 'N:7S E:3C S:2S W:6S',
+            'W:QH N:2H E:6H S:AH', 'W:JH N:8S E:4D S:5D', 'N:9S E:6D S:3S W:10S']
+
+
+def _north_192():
+    hands, played, history = replay(192, DEAL_192)
+    view = {'South': hands['South']}
+    return hands, played, history, view
+
+
+def test_deal_192_drew_the_last_trump_with_our_last_trumps():
+    hands, played, history, view = _north_192()
+    with rules(NO_FUTILE_DRAW=True):
+        assert ai.ai_play('North', hands['North'], [], 'S', played, view, history) == C('KS')
+
+
+def test_deal_192_last_trump_control_leads_a_side_suit():
+    hands, played, history, view = _north_192()
+    with rules(NO_FUTILE_DRAW=True, LAST_TRUMP_CONTROL=True):
+        assert ai._draw_plan('North', hands['North'], 'S', played, view, history) is ai._FUTILE_DRAW
+        assert ai.ai_play('North', hands['North'], [], 'S', played, view, history).suit != 'S'
 
 
 if __name__ == '__main__':
