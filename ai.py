@@ -4480,10 +4480,14 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
         worst = 0
         weights = 0
         first = 0
-        for left_trumps, right_trumps, weight in layouts:
+        rest = tuple(v for v in mine if v != card.value())
+        seen = (_after_lead_seen(card.value(), rest, tuple(theirs_partner), layouts, memo)
+                if DRAW_PARTNER_SEES else None)
+        for i, (left_trumps, right_trumps, weight) in enumerate(layouts):
             # This card is led; the rest of the trick is played by the search.
-            losers = _after_lead(card.value(), tuple(v for v in mine if v != card.value()),
-                                 tuple(theirs_partner), left_trumps, right_trumps, memo)
+            losers = (seen[i] if seen is not None else
+                      _after_lead(card.value(), rest, tuple(theirs_partner),
+                                  left_trumps, right_trumps, memo))
             total += losers * weight
             weights += weight
             worst = max(worst, losers)
@@ -5072,6 +5076,73 @@ def _after_lead(led: int, rest: tuple, partner: tuple, left: tuple, right: tuple
         if worst is None or ours_best > worst:
             worst = ours_best
     return worst
+
+
+# ── Partner plays to the draw from what it sees ─────────────────────────────
+#
+# `_after_lead` is run one layout at a time, so partner's card to the first
+# round is chosen knowing where the defence's trumps lie: double dummy for the
+# declaring side, while the defence's layout is what partner can't see. On a
+# user's board (hearts by South, trick 3) South held AQJ83 to dummy's T2, with
+# the K and 6 out. Led, the 3 lost no trick on any layout, because dummy
+# "knew" to play the T over West's K when East held the 6 and the 2 when West
+# held both; at the table dummy has to guess, guessed the T, and West's 6 took
+# a trick. The 8 needs no guess: whatever West plays, dummy's T wins or lets
+# the 8 win, and the 2 and 3 are kept to play under the last trump. So partner
+# picks one card for each card left can play, over every layout where left
+# could play it, and the defence then chooses its cards layout by layout. Only
+# the first round: later rounds are still searched a layout at a time, and the
+# plan is made again at every lead.
+
+#: Partner's card to the first round of a trump draw is chosen from what
+#: partner sees (left's card), not from the layout (measurement switch).
+DRAW_PARTNER_SEES = True
+
+
+def _after_lead_seen(led: int, rest: tuple, partner: tuple, layouts: list,
+                     memo: dict) -> list:
+    """Trump losers once `led` is on the table, one entry for each of
+    `layouts`, with partner's card to this round depending only on the card
+    left played (None: left showed out)."""
+    lead_hand = rest + (led,)
+
+    def value(left: tuple, right: tuple, b, c) -> int:
+        """Losers once left played `b` and partner `c`: right plays its best."""
+        worst = None
+        for d in _options(right, lead_hand + partner + left):
+            played = [(0, led), (1, b), (2, c), (3, d)]
+            trumps = sorted((v, who) for who, v in played if v is not None)
+            winner = trumps[0][1] if len(trumps) == 1 else trumps[-2][1]
+            new_ours = (rest, tuple(x for x in partner if x != c))
+            new_theirs = (tuple(x for x in left if x != b), tuple(x for x in right if x != d))
+            if winner in (0, 2):
+                v = _trump_losers(new_ours, new_theirs, 0 if winner == 0 else 1, memo)
+            elif new_ours[0] or new_ours[1]:
+                v = 1 + min(_trump_losers(new_ours, new_theirs, h, memo)
+                            for h in (0, 1) if new_ours[h])
+            else:
+                v = 1 + len(new_theirs[0]) + len(new_theirs[1])
+            if worst is None or v > worst:
+                worst = v
+        return worst
+
+    # Every card left can play is something partner sees and answers; partner
+    # plays any of its trumps (or discards when it has none).
+    ours = sorted(set(partner)) or [None]
+    table = {}                       # (layout, b, c) -> losers
+    seen_with: dict = {}             # b -> [(layout index, weight)]
+    for i, (left, right, weight) in enumerate(layouts):
+        for b in (sorted(set(left)) or [None]):
+            seen_with.setdefault(b, []).append((i, weight))
+            for c in ours:
+                table[i, b, c] = value(left, right, b, c)
+    answer = {}
+    for b, where in seen_with.items():
+        answer[b] = min(ours, key=lambda c: (sum(table[i, b, c] * w for i, w in where),
+                                             max(table[i, b, c] for i, _ in where),
+                                             -1 if c is None else c))
+    return [max(table[i, b, answer[b]] for b in (sorted(set(left)) or [None]))
+            for i, (left, _, _) in enumerate(layouts)]
 
 
 #: `_ruff_first`'s answer when ruffs come first but this hand can't start one.

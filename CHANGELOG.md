@@ -39,6 +39,11 @@ requirements brought up to date.
   play and stores it in a new D1 table, `suit_plays`), and the shared boards
   report has a Suit play section.
 
+**The robots' card play**
+- When declarer draws trumps, dummy's card to the first round is chosen from
+  what dummy can see, one card for each card West might play, not from the
+  whole layout (`DRAW_PARTNER_SEES`; a declarer heart-play board).
+
 **The robots' bidding**
 - Partner's doubled pre-empt is raised to the total trumps' level with three
   or more.
