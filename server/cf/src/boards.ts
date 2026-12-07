@@ -53,8 +53,13 @@ export const SCHEMA = `CREATE TABLE IF NOT EXISTS boards (
   robot_bidding_loss REAL,
   robot_play_loss REAL,
   par REAL,
-  lin TEXT
+  lin TEXT,
+  claimed INTEGER
 )`;
+
+/** `claimed` came after the table was first made (2026-12-07): added to an
+ *  older table on first use, and a table that has it already says so. */
+const ADD_CLAIMED = 'ALTER TABLE boards ADD COLUMN claimed INTEGER';
 
 /** One row, as inserted (the column order of INSERT below). */
 export interface BoardRow {
@@ -79,11 +84,15 @@ export interface BoardRow {
   robot_play_loss: number | null;
   par: number | null;
   lin: string | null;
+  /** 1 when declarer claimed before trick 13, 0 when every card was played;
+   *  null with no play (training, passed out). A claim in the LIN is taken
+   *  as sent, never checked here. */
+  claimed: number | null;
 }
 
 const COLUMNS: (keyof BoardRow)[] = ['day', 'mode', 'app', 'deal_id', 'board_num', 'dealer', 'vul', 'auction',
   'contract', 'declarer', 'tricks', 'ns_score', 'you', 'robot', 'margin', 'your_bidding_loss', 'your_play_loss',
-  'robot_bidding_loss', 'robot_play_loss', 'par', 'lin'];
+  'robot_bidding_loss', 'robot_play_loss', 'par', 'lin', 'claimed'];
 const INSERT = `INSERT INTO boards (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -113,7 +122,7 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
   const empty = {
     day, mode, app: b.app, deal_id: null, contract: null, declarer: null, tricks: null, ns_score: null,
     you: null, robot: null, margin: null, your_bidding_loss: null, your_play_loss: null,
-    robot_bidding_loss: null, robot_play_loss: null, par: null, lin: null,
+    robot_bidding_loss: null, robot_play_loss: null, par: null, lin: null, claimed: null,
   };
 
   if (mode === 'suit') return suitRowFor(b, day);
@@ -159,6 +168,7 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
     auction: callsText(r.auction_calls), contract: contractText(r.contract), declarer: r.contract?.declarer ?? null,
     tricks: r.contract ? r.tricks_taken[r.contract.side] : null, ns_score: nsScore(r),
     lin: toLin({ ...r, bid_alerts: {} }),
+    claimed: r.contract ? (r.tricks_log.length < 13 ? 1 : 0) : null,
   };
   if (mode === 'challenge') {
     // The deal must be the one `deal_id` names; your numbers are graded here
@@ -206,7 +216,11 @@ const isSuitRow = (row: BoardRow | SuitRow): row is SuitRow => 'puzzle_id' in ro
 /** Write rows, making the tables on first use. */
 export async function insertRows(db: D1Database, rows: (BoardRow | SuitRow)[]): Promise<void> {
   if (!rows.length) return;
-  ready ??= db.batch([db.prepare(SCHEMA), db.prepare(SUIT_SCHEMA)]).catch((e) => { ready = null; throw e; });
+  ready ??= db.batch([db.prepare(SCHEMA), db.prepare(SUIT_SCHEMA)])
+    .then(() => db.prepare(ADD_CLAIMED).run().catch((e: unknown) => {
+      if (!/duplicate column/i.test(String(e))) throw e;
+    }))
+    .catch((e) => { ready = null; throw e; });
   await ready;
   await db.batch(rows.map((row) => isSuitRow(row)
     ? db.prepare(SUIT_INSERT).bind(...SUIT_COLUMNS.map((k) => row[k]))

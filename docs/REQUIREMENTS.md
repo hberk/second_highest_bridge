@@ -83,7 +83,7 @@ test that solo play sends nothing during a board (**MP10**).
 | P7a | Next trick button after every trick, also one you won (a setting, on by default) | P2 | Met (2026-11-22) | `settings.alwaysNext`, `game.test.ts` |
 | P8 | A passed-out board is recorded and counted | P1 | Met | `Game.passedOutCount` |
 | P9 | A session scoreboard: N/S total, made and set, running total, margin against the robots on challenge boards | P2 | Met | `SessionScore.svelte` |
-| P10 | Declarer claims any number of the tricks left, on lead; it stands only if it holds however the defenders' cards lie, else play goes on | P2 | Met | `claim.ts`, `claim.test.ts` (against an explicit-layout search), `ClaimSheet.svelte`; a table re-checks each claim (`core.ts`). Beyond about 8 tricks left the check usually runs out and says so |
+| P10 | Declarer claims any number of the tricks left, on lead; it stands only if it holds however the defenders' cards lie, else play goes on | P2 | Met | `claim.ts`, `claim.test.ts` (against an explicit-layout search), `ClaimSheet.svelte`; a table re-checks each claim (`core.ts`). Claims start with 8 tricks left: earlier ones are refused without a search (`CLAIM_MAX_LEFT`) |
 
 ## 3. Bidding at the table
 

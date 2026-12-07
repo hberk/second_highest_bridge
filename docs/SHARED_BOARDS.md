@@ -71,6 +71,7 @@ which `boards.ts` creates on first use:
 | `your_bidding_loss`, `your_play_loss`, `robot_bidding_loss`, `robot_play_loss` | challenge: each side's loss against par |
 | `par` | training: par on the board |
 | `lin` | solo and challenge: the whole board as LIN, to replay in History or research/ |
+| `claimed` | solo and challenge: 1 when declarer claimed before trick 13, 0 when every card was played, empty with no play. The app checks a claim before it ends the board; the Worker takes the LIN's claim as sent, so leave claimed boards out of a play study. Added 2026-12-07: older rows are empty, and an older table gets the column on first use |
 
 **Suit play puzzles** go to their own table, **`suit_plays`**, made with
 `boards` (`server/cf/src/suitPlays.ts`). The play is replayed there: the puzzle

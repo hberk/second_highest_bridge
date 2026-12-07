@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { deal, sameCard, type Card, type Seat, type Side, type Strain } from './engine/card';
 import { PARTNERSHIP, clockwiseFrom, legalPlays, resolveTrick, type Play } from './engine/auction';
-import { checkClaim, type ClaimPosition } from './claim';
+import { CLAIM_MAX_LEFT, checkClaim, type ClaimPosition } from './claim';
 
 const SEATS: Seat[] = ['North', 'East', 'South', 'West'];
 
@@ -162,7 +162,16 @@ describe('claim check', () => {
   });
 
   it('gives up rather than run for ever', () => {
-    const e = ending(7, 13, 0);
-    expect(checkClaim(position(e, 'N/S'), 13, 1000)).toBe('too-long');
+    const e = ending(7, CLAIM_MAX_LEFT, 0);
+    expect(checkClaim(position(e, 'N/S'), CLAIM_MAX_LEFT, 1000)).toBe('too-long');
+  });
+
+  it('refuses a claim with more than eight tricks left without searching', () => {
+    expect(CLAIM_MAX_LEFT).toBe(8);
+    for (const left of [9, 13]) {
+      const t = performance.now();
+      expect(checkClaim(position(ending(7, left, 0), 'N/S'), 1, Number.MAX_SAFE_INTEGER)).toBe('too-long');
+      expect(performance.now() - t).toBeLessThan(50);
+    }
   });
 });

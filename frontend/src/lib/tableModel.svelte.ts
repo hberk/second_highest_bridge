@@ -15,7 +15,7 @@ import type { HistoryRecord } from './saves';
 import type { ScoreLine } from './table/protocol';
 import { otherSideOf, partnerOf, seatAt, sideOf } from './seats';
 import { settings } from './settings.svelte';
-import type { ClaimPosition } from './claim';
+import { CLAIM_MAX_LEFT, type ClaimPosition } from './claim';
 
 export const SEATS: Seat[] = ['North', 'East', 'South', 'West'];
 
@@ -179,6 +179,7 @@ export class TableModel {
   claimFrom = $derived.by((): Seat | null => {
     const g = this.game;
     if (!g.claim || this.contract?.declarer !== this.me || g.gameOver) return null;
+    if (13 - g.tricksLog.length > CLAIM_MAX_LEFT) return null;
     if (this.leadNext) return this.leadNext;
     return g.phase === 'playing' && !g.trick.length && (this.who === this.me || this.who === this.partner) ? this.who : null;
   });

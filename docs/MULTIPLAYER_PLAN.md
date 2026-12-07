@@ -142,7 +142,9 @@ with the object's SQLite, alarms and the Hibernation API.
   side's lead with the trick empty. The browser checks it first (`claim.ts`,
   in a worker); the table checks it again with the same code and only the cards
   declarer can see, so a claim that holds there ends the board as a `claim`
-  action: `tricks` to declarer's side, the rest to the defence.
+  action: `tricks` to declarer's side, the rest to the defence. A claim with
+  more than 8 tricks left (`CLAIM_MAX_LEFT`) is refused at once, with no
+  search: a long check cost the table seconds of CPU (the PR #83 review).
 - **Who plays which hand**, as at a real table:
 
   | situation | who plays dummy |

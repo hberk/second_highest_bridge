@@ -32,11 +32,17 @@ export type ClaimVerdict = 'holds' | 'fails' | 'too-long';
  *  runs out (robot-played library boards, 2026-12-07). */
 export const CLAIM_NODE_LIMIT = 3_000_000;
 
+/** The most tricks left a claim may cover: earlier claims are refused
+ *  without a search, since one usually runs out of budget and costs seconds
+ *  of the table's CPU (the PR #83 review). */
+export const CLAIM_MAX_LEFT = 8;
+
 class TooLong extends Error {}
 
 /** Can declarer's side take at least `tricks` of the tricks left, however the
  *  defenders' cards lie? The trick in progress counts as one of them. */
 export function checkClaim(pos: ClaimPosition, tricks: number, nodeLimit = CLAIM_NODE_LIMIT): ClaimVerdict {
+  if (13 - Math.floor(pos.plays.length / 4) > CLAIM_MAX_LEFT) return 'too-long';
   // First a few layouts with every card seen: if declarer can't make the
   // claim even knowing where the cards are, it fails, and that is quick to
   // find. Those searches share the budget with the real one.

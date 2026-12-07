@@ -259,7 +259,9 @@ remains the reference.
   same trick: under second-highest rules which defender holds the higher one
   decides it (the explicit-layout test caught this). It runs in a worker
   (`claimWorker.ts`). Instant with 7 tricks left; with 9 or more it usually
-  runs out of its 3M-position budget and says "Too early to check". A claimed
+  ran out of its 3M-position budget, so **Claim** shows only from 8 tricks
+  left (`CLAIM_MAX_LEFT`), and `checkClaim` answers an earlier claim "too
+  early" without searching (the PR #83 review, user's call). A claimed
   board's record stops early, as an imported LIN claim does.
 - **Double dummy in the replayer** (2026-10-21; `src/lib/dd/`,
   `dd.test.ts`). `research/solver-rs` compiled to WebAssembly

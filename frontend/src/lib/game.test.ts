@@ -358,7 +358,8 @@ describe('claims in solo play', () => {
           claimed++;
           break;
         }
-        expect(m.claimFrom).toBe(game.trick.length ? null : who);
+        // On lead, from 8 tricks left (CLAIM_MAX_LEFT); never mid-trick.
+        expect(m.claimFrom).toBe(game.trick.length || left > 8 ? null : who);
         game.humanPlays(who, legalPlays(game.hands[who], game.trick.length ? game.trick[0][1].suit : null)[0]);
       }
     }

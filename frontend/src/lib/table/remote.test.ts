@@ -228,6 +228,8 @@ describe('RemoteTable', () => {
     expect(t.boardNum).toBe(1);
     expect(t.phase).toBe('bidding');
     expect(t.tableScore).toBeNull();
+    // The desktop Session cell follows the match: back to 0 boards.
+    expect(render(DesktopTableView, { props: { game: t } }).body).toMatch(/Session<\/span>.*?0 boards · N\/S/s);
     t.newBoard(); // refused mid-board: changes nothing
     finish();
     expect(t.tableScore!.rows.map((r) => r.num)).toEqual([...Array(t.boardNum)].map((_, i) => i + 1));

@@ -15,14 +15,17 @@ tables, three bidding rules for doubled and raised pre-empts, and the
 requirements brought up to date.
 
 **Claims**
-- Declarer can claim any number of the last tricks, solo or at a table.
-  A claim holds only if it makes against every layout of the defenders'
-  cards; at a table the server checks it again before the board ends.
+- Declarer can claim any number of the last tricks, solo or at a table,
+  from 8 tricks left. A claim holds only if it makes against every layout of
+  the defenders' cards; at a table the server checks it again before the
+  board ends, and refuses an earlier claim at once.
+- Shared boards say whether the board ended in a claim (a new `claimed`
+  column).
 
 **Tables with friends**
 - The result screen shows each side's points this match, board by board,
   and the host can start a rematch: board 1 again, with the score at 0
-  (MP12).
+  (MP12). On a computer screen the Session line follows the match too.
 
 **Training**
 - A new Suit play trainer, beside Bidding in the Training tab: one suit in

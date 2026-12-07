@@ -14,7 +14,7 @@ import {
 } from './core';
 import type { Readings } from '../alerts';
 import type { ClientMessage } from './protocol';
-import { checkClaim } from '../claim';
+import { CLAIM_MAX_LEFT, checkClaim } from '../claim';
 
 const readings: Readings = new Map();
 
@@ -442,7 +442,7 @@ describe('claims', () => {
   it('declarer claims on lead; the table checks it again, and refuses anyone else', () => {
     const c = ctx({ random: prng(33) });
     const s = table(['North', 'East', 'South', 'West'], c);
-    let held = 0, refused = 0;
+    let held = 0, refused = 0, tooEarly = 0;
     for (let n = 0; n < 30 && held < 4; n++) {
       applyIntent(s, 'p-North', { type: 'deal' }, c);
       for (let guard = 0; guard < 200; guard++) {
@@ -451,6 +451,16 @@ describe('claims', () => {
         const d = p.d;
         const cn = d.contract;
         const at = s.board!.actions.length;
+        if (d.phase === 'playing' && cn && !d.trick.length && 13 - d.tricksLog.length > CLAIM_MAX_LEFT
+          && PARTNERSHIP[p.seat] === cn.side && p.player === `p-${cn.declarer}`) {
+          // Too early: refused at once, with no search, whatever is claimed.
+          const t = performance.now();
+          const early = applyIntent(s, p.player, { type: 'claim', id: intentId(), at, tricks: 1 }, c);
+          expect(early).toMatchObject({ ok: false, code: 'illegal' });
+          expect(performance.now() - t).toBeLessThan(50);
+          expect(s.board!.actions.length).toBe(at);
+          tooEarly++;
+        }
         if (d.phase === 'playing' && cn && !d.trick.length && 13 - d.tricksLog.length <= 4
           && PARTNERSHIP[p.seat] === cn.side) {
           const left = 13 - d.tricksLog.length;
@@ -490,5 +500,6 @@ describe('claims', () => {
     }
     expect(held).toBe(4);
     expect(refused).toBeGreaterThan(0);
+    expect(tooEarly).toBeGreaterThan(0);
   });
 });

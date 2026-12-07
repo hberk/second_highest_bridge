@@ -15,7 +15,7 @@ import {
 } from '../engine/auction';
 import { aiBidExplained, aiPlay, visibleHands } from '../engine/ai';
 import { scoreContract, type ScoreResult } from '../engine/scoring';
-import { checkClaim } from '../claim';
+import { CLAIM_MAX_LEFT, checkClaim } from '../claim';
 import type { TrickLog } from '../engine/challenge';
 import type { HistoryRecord } from '../saves';
 import { robotReadings, robotShown, type Readings } from '../alerts';
@@ -377,6 +377,8 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
       if (m.at !== b.actions.length) return refuse('stale', 'The table moved on; try again.');
       const left = 13 - d.tricksLog.length;
       if (m.tricks < 1 || m.tricks > left) return refuse('illegal', `There are ${left} tricks left.`);
+      // No search before the last eight tricks: refused at once.
+      if (left > CLAIM_MAX_LEFT) return refuse('illegal', `Claims start with ${CLAIM_MAX_LEFT} tricks left.`);
       // The browser checked it first; the table checks again, with only what
       // declarer can see, so the answer is the same.
       const verdict = checkClaim({

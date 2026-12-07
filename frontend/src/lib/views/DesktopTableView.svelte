@@ -46,6 +46,13 @@
     : game.phase === 'playing' ? game.tricksLog.at(-1) ?? null : null);
 
   const session = $derived.by(() => {
+    // At a table with friends, the match's own score sheet, which a rematch
+    // starts again (null until its first board ends).
+    if (game.tableScore !== undefined) {
+      const rows = game.tableScore?.rows ?? [];
+      const total = rows.reduce((a, r) => a + (mySide === 'N/S' ? r.ns : -r.ns), 0);
+      return { boards: rows.length, total };
+    }
     // This table's own boards: solo boards, or the boards of this multiplayer table.
     const played = game.history.filter((h) => !h.imported && h.table_id === game.tableId && h.contract && h.result);
     const total = played.reduce((a, h) => a + (h.result!.winner === mySide ? h.result!.points : -h.result!.points), 0);
