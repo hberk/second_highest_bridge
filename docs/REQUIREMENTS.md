@@ -7,7 +7,9 @@ through PR #76 (v0.1.9-alpha): multiplayer on Cloudflare, the one site,
 two-sided par, the card-play rules and the bidding changes from played boards;
 brought up to date again 2026-12-07 with PRs #77-#80 (v0.1.10 and
 v0.1.11-alpha): shared boards, the Worker's limits, the MP10 test, the handoff
-survey rerun, and rows for the suit play trainer and the user's bidding rules.
+survey rerun, and rows for the suit play trainer and the user's bidding rules;
+and once more after PR #83 (v0.1.12-alpha): the suit play trainer, the claim
+button, the running score and rematch, and the handoff rules all on main.
 **The priorities are a proposal until the user confirms them.**
 
 How this file relates to the others:
@@ -36,12 +38,13 @@ The open requirements, highest first (a proposal, 2026-11-24). Since
 fixed and measured head to head, then shipped in one combined PR per batch
 (v0.1.1 to v0.1.9-alpha). This list is what stays open around that loop.
 
-1. **K7** Card play gives away tricks on both sides: 2.11 a board for the
-   declaring side, 0.41 on the opening lead and 1.77 for the defence after it
-   (v0.1.11-alpha, 199 library deals). The middle of the hand is where it goes.
-2. **B2** GIB's handoff gaps: the survey was rerun 2026-11-24 (14.5% of
-   calls) and 1.3 shipped from it; 1.4 (the overcaller's second call) and 1.5
-   (systems after our 1NT overcall) are what's left.
+1. **K7** Card play gives away tricks on both sides: 2.06 a board for the
+   declaring side, 0.40 on the opening lead and 1.75 for the defence after it
+   (v0.1.12-alpha, 199 library deals). The middle of the hand is where it goes.
+2. **B2** GIB's handoff gaps: the survey lists only real gaps since
+   2026-12-07 and eight rules shipped from it, each changing few auctions;
+   next is ranking the gaps by points lost rather than by count. 1.4 (the
+   overcaller's second call) and 1.5 (systems after our 1NT overcall) remain.
 3. **A3** Tricks 1-2 of the analysis solved in the background and saved with
    the board (the user's choice, 2026-10-24; mockups waiting for approval).
 4. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
@@ -56,7 +59,9 @@ grading (**C2**), History's tricks table and par (**A6**), Bidding training
 to Cloudflare on 2026-11-18 and the only site since 2026-11-22 (**MP1-MP11**,
 **E1**). Since 2026-11-24: the handoff survey rerun and its fixes (**B2**,
 partly), shared boards (**S5**) with the Worker's limits (**E7**), and the
-test that solo play sends nothing during a board (**MP10**).
+test that solo play sends nothing during a board (**MP10**). In v0.1.12-alpha
+(PR #83): the suit play trainer (**T5-T7**), the claim button (**P10**), the
+running score and rematch (**MP12**) and the handoff rules (**B2**, partly).
 
 ## 1. Rules and scoring
 
@@ -109,7 +114,7 @@ test that solo play sends nothing during a board (**MP10**).
 | K4 | No robot move takes long enough to notice on a phone (target: under 0.5 s a board's search) | P1 | Met at 5 cards (0.18 s a board) | the TS bit-pattern search |
 | K5 | Search from 6 cards (+26.8 a board measured) | P2 | Open: 4.6 s a board, worst move 17.5 s on a desktop (the TS search, every layout of the unseen cards, ~900 at six cards). A worker alone stops the stutter, not the wait. The app's WASM solver (Rust) today serves only the History replayer and solves one known deal; the robots would need a many-layout entry in it, robot calls that wait for it in the game loop and at tables, and a measure of how much faster it is, or a faster search. The same plumbing would carry `SAMPLED_LOOKAHEAD` (ROBOT_PROGRESS 11-12) | ROBOT_PROGRESS, CHALLENGE.md |
 | K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board) | ROBOT_PROGRESS, `card_play_seated.py` |
-| K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 2.11, opening lead 0.41, defence 1.77 (v0.1.11-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 93% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
+| K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 2.06, opening lead 0.40, defence 1.75 (v0.1.12-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 92% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
 | K8 | Every card-play rule reads one count of what its seat has seen (the table count), and that count is true of the deal | P1 | Met (v0.1.4-alpha) | `test_table_count.py` |
 
 ## 5. Challenge mode
@@ -139,9 +144,9 @@ They are built on its branch and become Met when the next combined PR merges.
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
-| T5 | Training has a Bidding / Suit play switch. A suit play puzzle is one suit in notrump with a goal ("make N tricks"): you play both hands, the defenders hold one layout and play their best | P1 | Built, not merged (branch `claude/project-thread-g5mhdu`) | `suitPlay.test.ts` |
-| T6 | The result grades your line by the share of layouts it makes on, against the best line, step by step, with the best line and how it fares on each split. The solver is exact for second-highest rules, the TS port equal to the Python | P1 | Built, not merged | `tests/test_suit_combos.py`; `suitCombos.test.ts` (fixture parity, node counts included) |
-| T7 | Puzzles come easy, medium and hard, ranked by how much each wrong card costs; finished puzzles go to shared boards (S5) | P2 | Built, not merged | `data/suit_puzzles.json` (`research/make_suit_puzzles.py`); `suitPlays.test.ts` (D1 `suit_plays`) |
+| T5 | Training has a Bidding / Suit play switch. A suit play puzzle is one suit in notrump with a goal ("make N tricks"): you play both hands, the defenders hold one layout and play their best | P1 | Met (v0.1.12-alpha) | `suitPlay.test.ts` |
+| T6 | The result grades your line by the share of layouts it makes on, against the best line, step by step, with the best line and how it fares on each split. The solver is exact for second-highest rules, the TS port equal to the Python | P1 | Met (v0.1.12-alpha) | `tests/test_suit_combos.py`; `suitCombos.test.ts` (fixture parity, node counts included) |
+| T7 | Puzzles come easy, medium and hard, ranked by how much each wrong card costs; finished puzzles go to shared boards (S5) | P2 | Met (v0.1.12-alpha) | `data/suit_puzzles.json` (`research/make_suit_puzzles.py`); `suitPlays.test.ts` (D1 `suit_plays`) |
 
 ## 6. History and analysis
 
@@ -213,7 +218,7 @@ the ones the plan proposed for this file, with what holds them today.
 | E5 | The Python, TS, server and Cloudflare suites pass, CI under 30 minutes, no flaky tests | P1 | Partial: no known flaky test (2026-10-26: `test_the_evaluation_is_on_the_trick_scale` seeded); since PR #80 (2026-12-02) CI skips the fixture export and the Python suite when no Python-side file changed: about 12 min then, about 40 min cold, which every merge that changes Python still is | `tests/run_all.py`, `npm test` in `frontend/`, `server/`, `server/cf/` |
 | E6 | A robot change is measured head to head and recorded in ROBOT_PROGRESS, kept or not | P0 (process) | Met | ROBOT_PROGRESS.md |
 | E7 | No one can spend the site's free Cloudflare allowance for everyone: 60 requests a minute an address on every Worker path, at most 50 new tables a day, shared boards at most 120 an hour an address and 20,000 a day; the address is used only for the limits, never stored (the security scan, 2026-12-02) | P0 | Met (v0.1.11-alpha) | `worker.test.ts`, `boards.test.ts`; `server/cf/src/limiter.ts` |
-| E8 | Robot fixes are also picked from shared boards (S5), not only from boards the user flags: a script pulls them from D1, finds where the robots lost (the call where their auction parts from the player's, the card where their double dummy result drops; solo boards replayed and solved offline), groups the losses by auction pattern or play situation and ranks the groups by points lost times frequency. Each top group then goes through the usual loop: traced to its rule, the user approves the bridge, measured head to head (the user's OK, 2026-12-07) | P2 | Open: 22 boards so far (STATS, 2026-12-06), too few to rank; until a few hundred, the script lists each new losing board, traced, once a week | `npm run boards` in `server/cf`, the `stats` branch's STATS.md |
+| E8 | Robot fixes are also picked from shared boards (S5), not only from boards the user flags: a script pulls them from D1, finds where the robots lost (the call where their auction parts from the player's, the card where their double dummy result drops; solo boards replayed and solved offline), groups the losses by auction pattern or play situation and ranks the groups by points lost times frequency. Each top group then goes through the usual loop: traced to its rule, the user approves the bridge, measured head to head (the user's OK, 2026-12-07) | P2 | Open: 24 boards so far (STATS, 2026-12-07), too few to rank; until a few hundred, the script lists each new losing board, traced, once a week | `npm run boards` in `server/cf`, the `stats` branch's STATS.md |
 
 ## Later
 
