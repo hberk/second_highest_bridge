@@ -29,6 +29,7 @@ export type ClientMessage =
   | { type: 'call'; id: string; at: number; call: string; alert?: string }
   | { type: 'card'; id: string; at: number; seat: Seat; card: Card }
   | { type: 'deal' }
+  | { type: 'rematch' }
   | { type: 'robot'; seat: Seat }
   | { type: 'reclaim' }
   | { type: 'lock'; locked: boolean }
@@ -100,7 +101,11 @@ export interface SeatView {
 }
 
 export interface BoardView {
+  /** The board's number in this match. */
   num: number;
+  /** The table's own count of boards, which a rematch doesn't reset: tells
+   *  one board from another. */
+  serial: number;
   dealer: Seat;
   vulnerability: Vulnerability;
   phase: 'bidding' | 'playing' | 'done';
@@ -137,6 +142,22 @@ export interface TableView {
   watching: string[];
   locked: boolean;
   board: BoardView | null;
+  /** The match so far, board by board (MP12). */
+  score: ScoreLine[];
+}
+
+/** One finished board on the table's score sheet. Public: the whole table
+ *  saw it end. */
+export interface ScoreLine {
+  /** The board's number in the match. */
+  num: number;
+  /** Level, strain and any double, as '4S' or '3NTX'; null when passed out. */
+  contract: string | null;
+  declarer: Seat | null;
+  /** Tricks over the contract, or under it (negative). */
+  diff: number;
+  /** Points to N/S (negative when E/W scored). */
+  ns: number;
 }
 
 // ── Parsing ──────────────────────────────────────────────────────────────────
@@ -211,7 +232,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'remove':
       if (!keys(m, ['type', 'player']) || !isStr(m.player, 40)) return null;
       return { type: 'remove', player: m.player };
-    case 'stand': case 'deal': case 'reclaim': case 'ping':
+    case 'stand': case 'deal': case 'rematch': case 'reclaim': case 'ping':
       if (!keys(m, ['type'])) return null;
       return { type: m.type };
     case 'report': {

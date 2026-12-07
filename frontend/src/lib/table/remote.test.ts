@@ -210,6 +210,32 @@ describe('RemoteTable', () => {
     }
   });
 
+  it('shows the running score, and a rematch deals board 1 again as a new board', async () => {
+    const server = new FakeServer();
+    const { t, records } = await seated(server, 'South');
+    const finish = () => { for (let n = 0; n < 20 && playOut(t) !== 'done'; n++) t.newBoard(); };
+    t.newBoard();
+    finish();
+    const first = t.boardNum;
+    expect(t.tableScore!.rows.length).toBe(first);
+    expect(t.tableScore!.names).toEqual({ 'N/S': 'You & Robot', 'E/W': 'Robots' });
+    const html = render(TableView, { props: { game: t } }).body;
+    expect(html).toContain(`Score · ${first} board`);
+    expect(html).toContain('Rematch');
+    const firstRows = t.tableScore!.rows;
+
+    t.rematch();
+    expect(t.boardNum).toBe(1);
+    expect(t.phase).toBe('bidding');
+    expect(t.tableScore).toBeNull();
+    t.newBoard(); // refused mid-board: changes nothing
+    finish();
+    expect(t.tableScore!.rows.map((r) => r.num)).toEqual([...Array(t.boardNum)].map((_, i) => i + 1));
+    // Every played board went to History, the rematch's board 1 included.
+    const played = (rows: { contract: string | null }[]) => rows.filter((r) => r.contract).length;
+    expect(records.length).toBe(played(firstRows) + played(t.tableScore!.rows));
+  });
+
   it('holds a finished trick while the robots play on, then catches up', async () => {
     const server = new FakeServer();
     const { t } = await seated(server, 'South');

@@ -18,7 +18,9 @@ import { scoreContract, type ScoreResult } from '../engine/scoring';
 import type { TrickLog } from '../engine/challenge';
 import type { HistoryRecord } from '../saves';
 import { robotReadings, robotShown, type Readings } from '../alerts';
-import { cleanName, type BoardView, type ClientMessage, type ErrorCode, type SeatView, type TableView } from './protocol';
+import {
+  cleanName, type BoardView, type ClientMessage, type ErrorCode, type ScoreLine, type SeatView, type TableView,
+} from './protocol';
 
 /** A robot acts this long after the last action, so the table plays at the
  *  pace of a real one. */
@@ -49,7 +51,12 @@ export interface Action {
 }
 
 export interface Board {
+  /** The table's board count: what the store keys a board by. It never goes
+   *  back, so a rematch's boards don't overwrite the first match's. */
   num: number;
+  /** The board's number in its match, which sets the dealer and
+   *  vulnerability. Absent on a board dealt before rematches: then `num`. */
+  match?: number;
   dealer: Seat;
   vulnerability: Vulnerability;
   hands: Record<Seat, Card[]>;
@@ -68,6 +75,11 @@ export interface TableState {
   board: Board | null;
   /** Players who have asked for the next board. */
   ready: string[];
+  /** The match's finished boards, the board on the table not yet among them:
+   *  the running score (MP12). Absent on a table saved before it. */
+  scores?: ScoreLine[];
+  /** `boardNum` when the match began: 0, or the last board before a rematch. */
+  matchStart?: number;
   version: number;
 }
 
@@ -88,7 +100,7 @@ const refuse = (code: ErrorCode, message: string): Outcome => ({ ok: false, code
 export function newTable(id: string, now: number): TableState {
   return {
     id, createdAt: now, hostId: null, locked: false, players: [], robotSeats: [], boardNum: 0,
-    board: null, ready: [], version: 0,
+    board: null, ready: [], scores: [], matchStart: 0, version: 0,
   };
 }
 
@@ -219,13 +231,42 @@ export function maintain(s: TableState, ctx: Context): boolean {
 // ── Dealing ──────────────────────────────────────────────────────────────────
 
 function dealBoard(s: TableState, random: () => number): void {
+  s.scores = matchScores(s);
   const n = s.boardNum + 1;
+  const match = n - (s.matchStart ?? 0);
   s.boardNum = n;
   s.board = {
-    num: n, dealer: DEALER_ROTATION[(n - 1) % 4], vulnerability: VUL_ROTATION[(n - 1) % 16],
+    num: n, match, dealer: DEALER_ROTATION[(match - 1) % 4], vulnerability: VUL_ROTATION[(match - 1) % 16],
     hands: deal(random), actions: [],
   };
   s.ready = [];
+}
+
+const matchNum = (b: Board) => b.match ?? b.num;
+
+/** A finished board's line on the score sheet. */
+function scoreLine(b: Board, d: Derived): ScoreLine {
+  const c = d.contract;
+  const r = d.result;
+  if (!c || !r) return { num: matchNum(b), contract: null, declarer: null, diff: 0, ns: 0 };
+  return {
+    num: matchNum(b),
+    contract: `${c.level}${c.strain}${c.doubled === 'None' ? '' : c.doubled}`,
+    declarer: c.declarer,
+    diff: r.made ? r.overtricks : -r.undertricks,
+    ns: r.winner === 'N/S' ? r.points : -r.points,
+  };
+}
+
+/** The match's score sheet: every finished board since the match began,
+ *  passed-out ones included (0 each), the one on the table once it's over. */
+export function matchScores(s: TableState): ScoreLine[] {
+  const rows = s.scores ?? [];
+  const b = s.board;
+  if (!b || b.num <= (s.matchStart ?? 0)) return rows;
+  if (rows.length && rows[rows.length - 1].num === matchNum(b)) return rows;
+  const d = derive(b);
+  return d.phase === 'done' ? [...rows, scoreLine(b, d)] : rows;
 }
 
 const seated = (s: TableState) => s.players.filter((p) => p.seat !== null);
@@ -274,6 +315,16 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
       if (!s.ready.includes(me.id)) s.ready.push(me.id);
       const waiting = seated(s).filter((p) => ctx.connected(p.id) && !s.ready.includes(p.id));
       if (isHost || !waiting.length) dealBoard(s, ctx.random);
+      return ok;
+    }
+    case 'rematch': {
+      // A new match: the score back to 0, and board 1 dealt now, with board
+      // 1's dealer and vulnerability. Seats stay as they are.
+      if (!isHost) return refuse('not_host', 'Only the host can start a rematch.');
+      if (!s.board || live(s)) return refuse('not_now', 'A rematch starts between boards.');
+      s.scores = [];
+      s.matchStart = s.boardNum;
+      dealBoard(s, ctx.random);
       return ok;
     }
     case 'call': {
@@ -379,7 +430,7 @@ export function applyRobot(s: TableState, a: Action): void {
 export function finishedRecord(s: TableState, d: Derived, mySeat: Seat | null): HistoryRecord {
   const b = s.board!;
   return {
-    board_num: b.num,
+    board_num: matchNum(b),
     label: 'Table',
     table_id: s.id,
     ...(mySeat ? { my_seat: mySeat } : {}),
@@ -423,7 +474,8 @@ function boardView(s: TableState, seat: Seat | null): BoardView {
     if (p === seat || (dummyDown && c!.dummy === p)) hands[p] = d.hands[p];
   }
   return {
-    num: b.num,
+    num: matchNum(b),
+    serial: b.num,
     dealer: b.dealer,
     vulnerability: b.vulnerability,
     phase: d.phase,
@@ -469,5 +521,6 @@ export function viewFor(s: TableState, playerId: string | null, ctx: Context): T
     watching: s.players.filter((p) => p.seat === null).map((p) => p.name),
     locked: s.locked,
     board: s.board ? boardView(s, seat) : null,
+    score: matchScores(s),
   };
 }

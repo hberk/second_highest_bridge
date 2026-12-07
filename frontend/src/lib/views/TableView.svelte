@@ -16,6 +16,7 @@
   import SideHand from '../components/SideHand.svelte';
   import Strain from '../components/Strain.svelte';
   import Scorecard from '../components/Scorecard.svelte';
+  import TableScore from '../components/TableScore.svelte';
 
   /** `onreview` opens the Challenge tab's review of both boards. */
   let { game, onhome, onsettings = () => {}, onreview }:
@@ -44,6 +45,7 @@
   const strength = $derived(m.strength ? `${m.strength.hcp} HCP · ${m.strength.shape}` : '');
 
   let auctionOpen = $state(false);
+  let rematchOpen = $state(false);
 
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const by = (p: Parameters<TableModel['by']>[0]) => m.by(p);
@@ -63,6 +65,13 @@
   <button class="icon-btn" aria-label="Show the whole auction" onclick={() => (auctionOpen = true)}>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
   </button>
+{/snippet}
+
+{#snippet tableScore()}
+  {#if game.tableScore}
+    <TableScore rows={game.tableScore.rows} names={game.tableScore.names} {mySide} />
+    {#if game.tableScore.isHost}<button class="link-btn" onclick={() => (rematchOpen = true)}>Rematch</button>{/if}
+  {/if}
 {/snippet}
 
 {#snippet challengeResult()}
@@ -91,6 +100,7 @@
         <p class="res-detail">N/S {game.tricksTaken['N/S']} tricks · E/W {game.tricksTaken['E/W']} · {r.tricks_needed} needed</p>
       </section>
       <button class="btn primary full big" onclick={() => game.newBoard()}>Deal the next board</button>
+      {@render tableScore()}
       {@render challengeResult()}
     </div>
 
@@ -105,6 +115,7 @@
         <p class="res-detail">All four players passed: no contract, and no score on this board.</p>
       </section>
       <button class="btn primary full big" onclick={() => game.newBoard()}>Deal the next board</button>
+      {@render tableScore()}
       {@render challengeResult()}
     </div>
 
@@ -243,4 +254,9 @@
 <Sheet open={auctionOpen} title="Auction · board {game.boardNum}" onclose={() => (auctionOpen = false)}>
   <p class="caption">{m.name(game.dealer)} dealt · {m.vul}. Calls marked ! were alerted: tap one to read it.</p>
   <AuctionGrid dealer={game.dealer} calls={game.calls} alerts={game.boardOver ? game.alerts : game.liveAlerts} />
+</Sheet>
+
+<Sheet open={rematchOpen} title="Rematch" onclose={() => (rematchOpen = false)}>
+  <p class="caption">Start again from board 1, with the score back to 0. Seats stay as they are.</p>
+  <button class="btn primary full" onclick={() => { rematchOpen = false; game.rematch?.(); }}>Start the rematch</button>
 </Sheet>

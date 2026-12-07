@@ -192,7 +192,7 @@ the ones the plan proposed for this file, with what holds them today.
 | MP9 | Joining needs only a link and a name | P1 | Met | the join flow in `remote.test.ts` |
 | MP10 | Solo, Challenge, Training and History send nothing while a board is played. The live site sends only an anonymous visit beacon at page load and, once a board is over and only with Share finished boards on, that board's record (S5) | P0 | Met (2026-11-28) | `offline.test.ts` traps every way out of the page while whole boards are played, and lists every place in `src/` that can reach the network; the CSP (`server/cf/_headers`) allows only the site and the table socket |
 | MP11 | When Cloudflare's free daily allowance runs out, a table rests and says when it is back, in the reader's time; idle tables close and expire | P1 | Met | `worker.test.ts`, `remote.test.ts` |
-| MP12 | A running score across a table's boards, and a rematch | P2 | Open | MULTIPLAYER_PLAN "After the first release" |
+| MP12 | A running score across a table's boards, and a rematch | P2 | Met (2026-12-07) | The result screen shows each side's points this match, board by board; the host's Rematch deals board 1 again with the score at 0. `core.test.ts` ("the running score and the rematch"), `remote.test.ts` |
 
 ## 8. Saved games and privacy
 
