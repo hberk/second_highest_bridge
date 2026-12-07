@@ -53,6 +53,10 @@ requirements brought up to date.
 **Docs**
 - `docs/REQUIREMENTS.md` is up to date with PRs #77 to #80, adds E8 (robot
   fixes picked from shared boards) and marks MP12 met.
+- Repo cleanup: stale research logs removed, `reports/` moved to
+  `docs/archive/`, `BIDDING.md` split into the GIB system, the previous
+  system (`BIDDING_PREVIOUS.md`) and the evaluation research
+  (`BIDDING_RESEARCH.md`), and two unused exports dropped.
 
 
 ## v0.1.11-alpha (2026-12-02)
