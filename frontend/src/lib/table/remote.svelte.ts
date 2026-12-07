@@ -13,7 +13,7 @@ import type { TrickLog } from '../engine/challenge';
 import type { ScoreResult } from '../engine/scoring';
 import type { ChallengeLogEntry, ChallengeResult, Phase } from '../game.svelte';
 import type { HistoryRecord } from '../saves';
-import type { TableSource } from '../tableModel.svelte';
+import type { TableScore, TableSource } from '../tableModel.svelte';
 import {
   IDLE_CLOSE, PROTOCOL_VERSION, RESTING_CLOSE, cleanNote, type BoardView, type ClientInfo, type ClientMessage, type ServerMessage, type TableView,
 } from './protocol';
@@ -282,7 +282,7 @@ export class RemoteTable implements TableSource {
   private accept(v: TableView): void {
     this.view = v;
     const b = v.board;
-    if (this.outbox && b && (b.num !== this.outbox.board || b.at > this.outbox.at)) this.outbox = null;
+    if (this.outbox && b && (b.serial !== this.outbox.board || b.at > this.outbox.at)) this.outbox = null;
     if (!b) {
       this.shown = null;
       this.queue = [];
@@ -290,7 +290,7 @@ export class RemoteTable implements TableSource {
       return;
     }
     if (b.record && b.phase === 'done') this.save(b);
-    if (!this.shown || this.shown.num !== b.num) {
+    if (!this.shown || this.shown.serial !== b.serial) {
       // A new board (or the first view): show it as it is.
       this.queue = [];
       this.hold = 'none';
@@ -322,7 +322,7 @@ export class RemoteTable implements TableSource {
   }
 
   private save(b: BoardView): void {
-    const key = `${b.num}:${b.dealer}:${b.calls.length}`;
+    const key = `${b.serial}:${b.dealer}:${b.calls.length}`;
     if (this.savedBoards.has(key)) return;
     this.savedBoards.add(key);
     if (b.passedOut) {
@@ -409,7 +409,7 @@ export class RemoteTable implements TableSource {
 
   private act(m: ClientMessage & { at: number; id: string }): void {
     this.error = null;
-    this.outbox = { msg: m, board: this.shown?.num ?? 0, at: m.at, id: m.id };
+    this.outbox = { msg: m, board: this.shown?.serial ?? 0, at: m.at, id: m.id };
     this.raw(m);
   }
 
@@ -439,6 +439,30 @@ export class RemoteTable implements TableSource {
     if (this.hold !== 'trick') return;
     this.hold = 'none';
     this.advance();
+  }
+
+  /** The host's rematch: the score back to 0 and board 1 dealt. */
+  rematch(): void {
+    this.error = null;
+    this.raw({ type: 'rematch' });
+  }
+
+  /** The match's running score, for the result screen. */
+  get tableScore(): TableScore | null {
+    const v = this.view;
+    if (!v || !v.score.length) return null;
+    const pair = (a: Seat, b: Seat) => {
+      const n = (p: Seat) => (p === v.you.seat ? 'You' : v.seats[p].name ?? 'Robot');
+      if (n(a) === 'Robot' && n(b) === 'Robot') return 'Robots';
+      // You first, then a person before a robot.
+      const first = b === v.you.seat || (n(a) === 'Robot' && n(b) !== 'Robot');
+      return first ? `${n(b)} & ${n(a)}` : `${n(a)} & ${n(b)}`;
+    };
+    return {
+      rows: v.score,
+      names: { 'N/S': pair('North', 'South'), 'E/W': pair('East', 'West') },
+      isHost: v.you.isHost,
+    };
   }
 
   /** "Deal the next board": you're ready; the host deals at once. */

@@ -371,3 +371,68 @@ describe('finished boards', () => {
     expect(finished).toBeGreaterThan(3);
   });
 });
+
+describe('the running score and the rematch (MP12)', () => {
+  /** Deal and let robots play the whole board (South's player hands over). */
+  function playBoard(s: TableState, c: Context): void {
+    expect(applyIntent(s, 'p-South', { type: 'deal' }, c).ok).toBe(true);
+    s.robotSeats = s.players.map((p) => p.seat!);
+    runRobots(s);
+    s.robotSeats = [];
+    expect(derive(s.board!).phase).toBe('done');
+  }
+
+  it('adds up every finished board, the same for every seat, and a rematch starts at board 1', () => {
+    const c = ctx();
+    const s = table(['South', 'West'], c);
+    let expected = 0;
+    for (let n = 1; n <= 6; n++) {
+      playBoard(s, c);
+      const d = derive(s.board!);
+      const ns = d.result ? (d.result.winner === 'N/S' ? d.result.points : -d.result.points) : 0;
+      expected += ns;
+      const score = viewFor(s, 'p-South', c).score;
+      expect(score.map((r) => r.num)).toEqual([...Array(n)].map((_, i) => i + 1));
+      expect(score.at(-1)!.ns).toBe(ns);
+      expect(score.at(-1)!.contract === null).toBe(!d.result);
+      expect(score.reduce((a, r) => a + r.ns, 0)).toBe(expected);
+      expect(viewFor(s, 'p-West', c).score).toEqual(score);
+      expect(viewFor(s, null, c).score).toEqual(score);
+    }
+
+    // Only the host, and only between boards.
+    const before = JSON.stringify(s);
+    expect(applyIntent(s, 'p-West', { type: 'rematch' }, c)).toMatchObject({ ok: false, code: 'not_host' });
+    expect(JSON.stringify(s)).toBe(before);
+
+    expect(applyIntent(s, 'p-South', { type: 'rematch' }, c).ok).toBe(true);
+    const v = viewFor(s, 'p-South', c);
+    expect(v.score).toEqual([]);
+    expect(v.board).toMatchObject({ num: 1, serial: 7, dealer: 'North', vulnerability: 'None', phase: 'bidding' });
+    expect(s.players.map((p) => p.seat)).toEqual(['South', 'West']);
+    const live = JSON.stringify(s);
+    expect(applyIntent(s, 'p-South', { type: 'rematch' }, c)).toMatchObject({ ok: false, code: 'not_now' });
+    expect(JSON.stringify(s)).toBe(live);
+
+    // The new match counts from its own first board.
+    s.robotSeats = ['South', 'West'];
+    runRobots(s);
+    s.robotSeats = [];
+    expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1]);
+    playBoard(s, c);
+    expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1, 2]);
+    expect(viewFor(s, 'p-South', c).board).toMatchObject({ num: 2, serial: 8, dealer: 'East', vulnerability: 'N/S' });
+  });
+
+  it('a table saved before the score reads as a new match', () => {
+    const c = ctx();
+    const s = table(['South'], c);
+    playBoard(s, c);
+    delete s.scores;
+    delete s.matchStart;
+    delete s.board!.match;
+    expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1]);
+    playBoard(s, c);
+    expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1, 2]);
+  });
+});

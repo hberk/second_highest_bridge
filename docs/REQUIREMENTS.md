@@ -175,7 +175,7 @@ the ones the plan proposed for this file, with what holds them today.
 | MP9 | Joining needs only a link and a name | P1 | Met | the join flow in `remote.test.ts` |
 | MP10 | Solo, Challenge, Training and History make no network calls | P0 | Partial: true by construction (only a table opens a socket, and the CSP allows only the table server), but no test checks it | `server/cf/_headers`, `vite.config.ts` |
 | MP11 | When Cloudflare's free daily allowance runs out, a table rests and says when it is back, in the reader's time; idle tables close and expire | P1 | Met | `worker.test.ts`, `remote.test.ts` |
-| MP12 | A running score across a table's boards, and a rematch | P2 | Open | MULTIPLAYER_PLAN "After the first release" |
+| MP12 | A running score across a table's boards, and a rematch | P2 | Met (2026-12-07) | The result screen shows each side's points this match, board by board; the host's Rematch deals board 1 again with the score at 0. `core.test.ts` ("the running score and the rematch"), `remote.test.ts` |
 
 ## 8. Saved games and privacy
 

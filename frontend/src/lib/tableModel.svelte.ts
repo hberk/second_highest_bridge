@@ -12,16 +12,29 @@ import type { TrickLog } from './engine/challenge';
 import type { ScoreResult } from './engine/scoring';
 import type { ChallengeLogEntry, ChallengeResult, Phase } from './game.svelte';
 import type { HistoryRecord } from './saves';
+import type { ScoreLine } from './table/protocol';
 import { otherSideOf, partnerOf, seatAt, sideOf } from './seats';
 import { settings } from './settings.svelte';
 
 export const SEATS: Seat[] = ['North', 'East', 'South', 'West'];
 
 /** A table the views can draw and play at: the solo game or a remote one. */
+/** The running score of a multiplayer table, as the result screen shows it. */
+export interface TableScore {
+  rows: ScoreLine[];
+  /** Who plays each side now, as "You & Ann". */
+  names: Record<Side, string>;
+  isHost: boolean;
+}
+
 export interface TableSource {
   readonly mySeat: Seat;
   /** The multiplayer table's id; undefined for solo play. */
   readonly tableId?: string;
+  /** A multiplayer table's running score (MP12); absent in solo play. */
+  readonly tableScore?: TableScore | null;
+  /** The host starts a new match (multiplayer only). */
+  rematch?(): void;
   readonly boardNum: number;
   readonly dealer: Seat;
   readonly vulnerability: Vulnerability;

@@ -19,6 +19,8 @@
   import Strain from '../components/Strain.svelte';
   import Scorecard from '../components/Scorecard.svelte';
   import SessionScore from '../components/SessionScore.svelte';
+  import TableScore from '../components/TableScore.svelte';
+  import Sheet from '../components/Sheet.svelte';
 
   let { game, onreview }: { game: TableSource; onreview?: () => void } = $props();
 
@@ -27,6 +29,7 @@
 
   const me = $derived(m.me);
   const mySide = $derived(m.mySide);
+  let rematchOpen = $state(false);
   const names = $derived(Object.fromEntries((['North', 'East', 'South', 'West'] as Seat[])
     .map((p) => [p, m.name(p)])) as Record<Seat, string>);
   const c = $derived(m.contract);
@@ -87,6 +90,13 @@
   </div>
 {/snippet}
 
+{#snippet tableScore()}
+  {#if game.tableScore}
+    <TableScore rows={game.tableScore.rows} names={game.tableScore.names} {mySide} />
+    {#if game.tableScore.isHost}<button class="link-btn" onclick={() => (rematchOpen = true)}>Rematch</button>{/if}
+  {/if}
+{/snippet}
+
 {#snippet challengeResult()}
   {#if game.challenge}
     <section class="dk-panel challenge-result">
@@ -140,6 +150,7 @@
           <p class="res-detail">N/S {game.tricksTaken['N/S']} tricks · E/W {game.tricksTaken['E/W']} · {r.tricks_needed} needed</p>
           <button class="btn primary big dk-cta" onclick={() => game.newBoard()}>Deal the next board</button>
         </section>
+        {@render tableScore()}
         {@render challengeResult()}
 
       {:else if m.bidding && auction.passedOut}
@@ -150,6 +161,7 @@
           <p class="res-detail">All four players passed: no contract, and no score on this board.</p>
           <button class="btn primary big dk-cta" onclick={() => game.newBoard()}>Deal the next board</button>
         </section>
+        {@render tableScore()}
         {@render challengeResult()}
 
       {:else if m.bidding}
@@ -282,3 +294,8 @@
     </aside>
   </div>
 </div>
+
+<Sheet open={rematchOpen} title="Rematch" onclose={() => (rematchOpen = false)}>
+  <p class="caption">Start again from board 1, with the score back to 0. Seats stay as they are.</p>
+  <button class="btn primary full" onclick={() => { rematchOpen = false; game.rematch?.(); }}>Start the rematch</button>
+</Sheet>

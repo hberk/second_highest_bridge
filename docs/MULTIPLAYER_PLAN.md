@@ -927,8 +927,14 @@ GitHub environment `cloudflare` that only main may use.
 ## After the first release
 
 In rough order, each its own plan when it's next:
-1. **Running score across a table's boards** and **rematch** (cheap: the
-   server already has every board).
+1. **Running score across a table's boards** and **rematch**: built
+   2026-12-07 (REQUIREMENTS MP12). The table keeps the match's score sheet in
+   its meta (`scores`, one line a finished board, by direction), and every
+   view carries it. The host's Rematch empties it and deals board 1 again
+   with board 1's dealer and vulnerability; `Board.num` keeps counting (the
+   store keys boards by it), `Board.match` is the number shown, and a
+   `BoardView` carries both (`num`, `serial`). A table saved before this
+   starts its score with the board on the table.
 2. **Accounts** (ONLINE_PLAN Phase 1): Supabase Auth or Workers + D1, still
    undecided. A table then accepts an account token in place of a player token,
    and writes `trusted=true` boards for its players from the server.
