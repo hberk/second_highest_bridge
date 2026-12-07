@@ -46,6 +46,9 @@ requirements brought up to date.
   the major on extra shape, otherwise passes.
 - Lebensohl's 2NT relay over their doubled weak two, for a weak hand that
   would have to bid at three (bridgebum).
+- Three rules from championship play at the handoff gaps: reopening doubles
+  with a doubleton or over a three-level overcall (partner takes the
+  three-level one out), and responder's balancing double.
 
 **Docs**
 - `docs/REQUIREMENTS.md` is up to date with PRs #77 to #80, adds E8 (robot
