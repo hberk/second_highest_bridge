@@ -42,7 +42,7 @@ fixed and measured head to head, then shipped in one combined PR per batch
    declaring side, 0.40 on the opening lead and 1.75 for the defence after it
    (v0.1.12-alpha, 199 library deals). The middle of the hand is where it goes.
 2. **B2** GIB's handoff gaps: the survey lists only real gaps since
-   2026-12-07 and eight rules shipped from it, each changing few auctions;
+   2026-12-07 and nine rules shipped from the surveys, each changing few auctions;
    next is ranking the gaps by points lost rather than by count. 1.4 (the
    overcaller's second call) and 1.5 (systems after our 1NT overcall) remain.
 3. **A3** Tricks 1-2 of the analysis solved in the background and saved with
