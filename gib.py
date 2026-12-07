@@ -7358,7 +7358,7 @@ def doubler_guard(player: str, cards: list[Card], auction: AuctionState,
     if (s not in SUITS or ctx.mine() != ['X'] or not _takeout_doubler(ctx, player)
             or any(strain_of(c) == s for _, c in ctx.calls)
             or _partner_cuebid(ctx) or _partner_responsive(ctx)
-            or decision == _lebensohl_weak_two(ctx)):        # its own meanings
+            or (_lebensohl_weak_two(ctx) or ('',))[0] == decision[0]):   # its own meanings
         return decision
     if ctx.h.hcp >= DOUBLER_SUIT_HCP and ctx.h.len[s] >= _doubler_len(decision[0]):
         return decision[0], _doubler_alert(decision[0])

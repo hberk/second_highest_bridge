@@ -59,3 +59,17 @@ test('responder raises or passes over a doubled pre-empt', () => {
   expect(bid('QS JS 7S 8H 2H AD 8D 7D 5D 8C 7C 4C 3C', ['2H', 'X'])).toEqual(['Pass', 'Fewer than 3 ♥.']);
   expect(bid('4S KH JH 10H 8H 6H 5H 3H 5D 2D AC 8C 2C', ['3S', 'X'])).toEqual(['Pass', 'Fewer than 3 ♠.']);
 });
+
+// tests/test_gib.py: test_lebensohl_over_their_weak_two_doubled.
+test('Lebensohl over their weak two doubled', () => {
+  expect(bid('KS 10S 3S 2S JH 4H 3H 9D 3D 2D 9C 7C 2C', ['2H', 'X', 'Pass'])).toEqual(['2S', '0-7 points, longest suit, ♠.']);
+  expect(bid('JS 5S 4S 9H 10D 8D 7D 6D 3D 10C 8C 4C 3C', ['2H', 'X', 'Pass'])).toEqual(['2NT', 'Lebensohl: weak, or forcing with a ♥ stopper. Asks for 3♣.']);
+  const relay = ['2H', 'X', 'Pass', '2NT', 'Pass'];
+  expect(bid('AS QS 4S 2S 6H AD KD 5D 3D KC QC 6C 2C', relay)).toEqual(['3C', 'Relay, forced. Artificial.']);
+  expect(bid('JS 5S 4S 9H 10D 8D 7D 6D 3D 10C 8C 4C 3C', [...relay, '3C', 'Pass'])).toEqual(['3D', 'Weak. To play, ♦.']);
+  expect(bid('QS JS 9S 7S 5S JH 8H 3H QD 9D 4D 2D 5C', ['2H', 'X', 'Pass'])[0]).toBe('3S');
+  expect(bid('KS QS 9S 7S 8H 3H QD KD 4D 2D KC 9C 5C', ['2H', 'X', 'Pass'])[0]).toBe('3H');
+  const gf = 'QS 9S 7S KH QH 3H QD KD 4D 2D KC 9C 5C';
+  expect(bid(gf, ['2H', 'X', 'Pass'])[0]).toBe('2NT');
+  expect(bid(gf, [...relay, '3C', 'Pass'])).toEqual(['3NT', 'A ♥ stopper, no four-card unbid major. To play.']);
+});

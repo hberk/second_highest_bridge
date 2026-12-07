@@ -312,11 +312,121 @@ const placed = (ctx: Ctx, decision: Decision): Decision =>
 /** Calls a branch produced that were not legal, caught by the guard. */
 export const ILLEGAL: [Rec[], Decision][] = [];
 
+/** Lebensohl after their weak two is doubled for takeout, (2x) X (P) ?, from
+ *  https://www.bridgebum.com/lebensohl_over_weak_two.php. See gib.py. */
+export const LEBENSOHL_WEAK_TWO = true;
+export const LEBENSOHL_INVITE = 8;
+export const LEBENSOHL_GF = 12;
+export const LEBENSOHL_STRONG = 18;
+export const LEBENSOHL_ACCEPT = 15;
+
+function lebensohlSpot(ctx: Ctx): [Suit, Seat, Seat, string[]] | null {
+  const k = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  if (k < 0 || ctx.calls.length < k + 3) return null;
+  const [opener, opening] = ctx.calls[k];
+  const [doubler, x] = ctx.calls[k + 1];
+  const us = (w: Seat) => w === ctx.me || w === ctx.pd;
+  if (us(opener) || !['2D', '2H', '2S'].includes(opening) || x !== 'X' || !us(doubler)) return null;
+  const after = ctx.calls.slice(k + 2);
+  if (after.some(([w, c]) => c !== 'Pass' && !us(w))) return null;
+  const ours = after.filter(([w]) => us(w)).map(([, c]) => c);
+  if (ours.includes('Pass')) return null;
+  const advancer = doubler === ctx.me ? ctx.pd : ctx.me;
+  return [strainOf(opening) as Suit, doubler, advancer, ours];
+}
+
+function lebensohlLong(h: Hand, their: Suit): Suit {
+  return maxBy(SUITS.filter((s) => s !== their),
+    (s) => [h.len[s], isMajor(s) ? 1 : 0, SUITS.indexOf(s)]);
+}
+
+export function lebensohlWeakTwo(ctx: Ctx): Decision | null {
+  if (!LEBENSOHL_WEAK_TWO) return null;
+  const spot = lebensohlSpot(ctx);
+  if (spot === null) return null;
+  const [their, doubler, advancer, ours] = spot;
+  const h = ctx.h;
+  const t = SYM[their];
+  const unbid = MAJORS.filter((s) => s !== their);
+  const four = unbid.filter((s) => h.len[s] >= 4);
+  const stop = h.stopper(their);
+  const cue = `3${their}`;
+  const relay = `Lebensohl: weak, or forcing with a ${t} stopper. Asks for 3♣.`;
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c === b[i]);
+  const game = (c: string) => c === '3NT' || c === '4H' || c === '4S';
+  if (ctx.me === advancer && !ours.length) {
+    const five = unbid.filter((s) => h.len[s] >= 5);
+    if (h.judge >= LEBENSOHL_GF) {
+      if (five.length && ctx.ok(`4${five[0]}`)) {
+        const m = maxBy(five, (s) => [h.len[s], SUITS.indexOf(s)]);
+        return [`4${m}`, `5+ ${SYM[m]}, game values. To play.`];
+      }
+      if (stop && ctx.ok('2NT')) return ['2NT', relay];
+      if (four.length && ctx.ok(cue)) return [cue, `Game forcing, a four-card unbid major, no ${t} stopper. Artificial.`];
+      if (ctx.ok('3NT')) return ['3NT', `Game forcing, no four-card unbid major, no ${t} stopper. To play.`];
+      return null;
+    }
+    const s = lebensohlLong(h, their);
+    if (h.judge >= LEBENSOHL_INVITE) {
+      return ctx.ok(`3${s}`) ? [`3${s}`, '8-11 points, longest suit. Invitational.'] : null;
+    }
+    if (ctx.ok(`2${s}`)) return [`2${s}`, '0-7 points, longest suit.'];
+    if (ctx.ok('2NT')) return ['2NT', relay];
+    return null;
+  }
+  if (ctx.me === doubler && same(ours, ['2NT'])) {
+    const five = unbid.filter((s) => h.len[s] >= 5);
+    if (h.judge >= LEBENSOHL_STRONG && five.length && ctx.ok(`4${five[0]}`)) {
+      return [`4${five[0]}`, `Strong, 5+ ${SYM[five[0]]}. To play.`];
+    }
+    return ctx.ok('3C') ? ['3C', 'Relay, forced. Artificial.'] : null;
+  }
+  if (ctx.me === advancer && same(ours, ['2NT', '3C'])) {
+    if (h.judge >= LEBENSOHL_GF) {
+      if (four.length && ctx.ok(cue)) return [cue, `Game forcing, a four-card unbid major, a ${t} stopper. Artificial.`];
+      if (ctx.ok('3NT')) return ['3NT', `A ${t} stopper, no four-card unbid major. To play.`];
+      return null;
+    }
+    const s = lebensohlLong(h, their);
+    if (s === 'C') return ['Pass', 'Weak, clubs. To play.'];
+    if (ctx.ok(`3${s}`)) return [`3${s}`, 'Weak. To play.'];
+    return ['Pass', 'Weak. To play.'];
+  }
+  const slow = same(ours, ['2NT', '3C', cue]);
+  if (ctx.me === doubler && (same(ours, [cue]) || slow)) {
+    const fits = unbid.filter((s) => h.len[s] >= 4);
+    if (fits.length) {
+      const m = maxBy(fits, (s) => [h.len[s], SUITS.indexOf(s)]);
+      if (ctx.ok(`4${m}`)) return [`4${m}`, `4+ ${SYM[m]}. To play.`];
+    }
+    if ((stop || slow) && ctx.ok('3NT')) return ['3NT', TO_PLAY];
+    const m = maxBy(unbid, (s) => [h.len[s], SUITS.indexOf(s)]);
+    if (ctx.ok(`4${m}`)) return [`4${m}`, 'To play.'];
+    return null;
+  }
+  if (ctx.me === doubler && ours.length && game(ours[ours.length - 1])) return ['Pass', 'Game reached.'];
+  if (ctx.me === doubler && ours.length === 1 && levelOf(ours[0]) === 3 && isSuit(strainOf(ours[0]))
+      && strainOf(ours[0]) !== their) {
+    const s = strainOf(ours[0]) as Suit;
+    if (h.judge >= LEBENSOHL_ACCEPT) {
+      if (isMajor(s) && h.len[s] >= 3 && ctx.ok(`4${s}`)) return [`4${s}`, 'Accepting. To play.'];
+      if (stop && ctx.ok('3NT')) return ['3NT', 'Accepting. To play.'];
+    }
+    return ['Pass', 'Declining the invitation.'];
+  }
+  if (ctx.me === doubler && ours.length === 3 && ours[0] === '2NT' && ours[1] === '3C'
+      && ours[2] !== cue && ours[2] !== '3NT') return ['Pass', 'Partner is weak.'];
+  if (ctx.me === advancer && ours.length >= 2 && game(ours[ours.length - 1])) return ['Pass', 'Game reached.'];
+  return null;
+}
+
 export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Decision | null {
   const ctx = new Ctx(player, cards, auction);
   if (!ctx.legal.length) return null;
   const runout = ntRunout(ctx);
   if (runout) return [runout[0], nameTheSuit(runout[0], runout[1])];
+  const leb = lebensohlWeakTwo(ctx);
+  if (leb) return [leb[0], nameTheSuit(leb[0], leb[1])];
   if (TWO_SUITER_ALONE || ARTIFICIAL_READ) {
     const alone = (TWO_SUITER_ALONE ? twoSuiterAlone(ctx) : null) ?? afterTwoSuiterAlone(ctx);
     if (alone) return [alone[0], nameTheSuit(alone[0], alone[1])];
@@ -6277,6 +6387,8 @@ export function doublerGuard(player: Seat, cards: Card[], auction: AuctionState,
   if (!isSuit(s) || mine.length !== 1 || mine[0] !== 'X' || !takeoutDoubler(ctx, player)
     || ctx.calls.some(([, c]) => strainOf(c) === s) || partnerCuebid(ctx)
     || partnerResponsive(ctx)) return decision;
+  const leb = lebensohlWeakTwo(ctx);                   // its own meanings
+  if (leb && leb[0] === decision[0]) return decision;
   if (ctx.h.hcp >= DOUBLER_SUIT_HCP && ctx.h.len[s] >= doublerLen(decision[0])) {
     return [decision[0], doublerAlert(decision[0])];
   }
