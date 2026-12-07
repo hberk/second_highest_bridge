@@ -2006,7 +2006,9 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
         decision = gib.gib_bid(player, hand, auction)
         if decision:
             if OPENER_OVERCALL_REBID and decision[0] == 'Pass':
-                return _overcall_rebid_rules(player, hand, auction, legal, decision) or decision
+                decision = _overcall_rebid_rules(player, hand, auction, legal, decision) or decision
+            if NEG_X_NT_RAISE and decision[0] == 'Pass':
+                decision = _neg_x_nt_raise(player, hand, auction, legal) or decision
             return decision
     decision = _previous_system(player, hand, auction, legal)
     decision = (_preempt_raise_game(player, hand, auction, legal, decision)
@@ -2447,6 +2449,39 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
                                                          or gib.rank_of(f"1{s}") < gib.rank_of(f"1{y}")):
                     return call, f"5+ {sym[s]}, extra values."
         return None
+    return None
+
+
+#: The negative doubler over opener's 1NT rebid, 1x (1y) X (P) 1NT (P) ?,
+#: where GIB's catch-all passed "No game." on every hand (the 2026-12-07 gap
+#: map by IMPs lost: par was often 3NT): 2NT invites on NEG_X_NT_RAISE[0]+
+#: judgement points, 3NT on NEG_X_NT_RAISE[1]+. Opener, 1x (1y) X (P) 1NT (P)
+#: 2NT (P) ?, accepts on NEG_X_NT_ACCEPT+. None: off.
+NEG_X_NT_RAISE: tuple | None = None
+NEG_X_NT_ACCEPT = 14
+
+
+def _neg_x_nt_raise(player: str, hand: list[Card], auction: AuctionState,
+                    legal: list[str]) -> tuple | None:
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if len(v) < 6 or not v[0][0] or v[1][0]:
+        return None
+    b0, b1 = parse_bid(calls[0]), parse_bid(calls[1])
+    if not (b0 and b1 and b0[0] == 1 and b1[0] == 1 and b0[1] in SUITS and b1[1] in SUITS
+            and calls[2:6] == ['X', 'Pass', '1NT', 'Pass']):
+        return None
+    h = gib.Hand(hand)
+    lo, hi = NEG_X_NT_RAISE
+    if len(v) == 6 and auction.calls[-4][0] == player:
+        if h.judge >= hi and '3NT' in legal:
+            return '3NT', "Game values. To play."
+        if h.judge >= lo and '2NT' in legal:
+            return '2NT', "Invites 3NT."
+        return None
+    if (len(v) == 8 and calls[6:8] == ['2NT', 'Pass'] and auction.calls[-4][0] == player
+            and h.judge >= NEG_X_NT_ACCEPT and '3NT' in legal):
+        return '3NT', "Accepting the invitation."
     return None
 
 
