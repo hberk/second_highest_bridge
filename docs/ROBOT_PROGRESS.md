@@ -507,6 +507,7 @@ from the variant's side; t as above.
 | 12-07 | ...the same, partner always taking it out: raise with three, a four-card suit (majors first), else its longest (`EXPERT_REOPEN_THREE`, `EXPERT_REOPEN_THREE_LEAVE` None; `r2/`) / leaving it in with four of theirs / taking it out, 15+ to reopen | -0.00, +0.31, +0.02 / -0.05, +0.09, -0.02 / +0.01, +0.11, -0.03 | -0.09, +2.48, +0.42 / -0.57, +0.71, -0.30 / +1.00, +1.70, -0.90 | 17 (8, 9), 14 (11, 3), 12 (8, 4) / 17, 14, 12 / 1, 5, 6 | on, taking it out (your pick) |
 | 12-07 | ...responder balances 1x (P) 1y (2z) P (P) with a double on 0-2 of theirs and 8+ judgement points; opener leaves it in with three of theirs, else raises y with three, rebids five of x or bids a four-card suit (`EXPERT_BALANCE_X`) | +0.04, +0.03, -0.01 | +0.78, +0.59, -0.63 | 7 (5, 2), 6 (4, 2), 6 (2, 4) | on (your pick) |
 | 12-07 | ...the takeout doubler with extras over (1x) X (P) 2y (P): raise with four (17+, 15+ over a jump advance), 2NT strong balanced with a stopper, or a five-card suit (`EXPERT_DOUBLER_EXTRAS`). The raises of a jump advance went down | -0.04, -0.00, 0.00 | -1.89, -1.00, 0.00 | 9 (0, 6), 7 (0, 1), 0 | off |
+| 12-07 | ...the three kept rules together (the two reopening doubles, partner taking the three-level one out, and the balancing double; `r3/`) | +0.05, +0.29, +0.09 | +0.66, +2.12, +1.18 | 35 (20 better, 15 worse), 25 (16, 9), 27 (16, 11) | on (your pick) |
 
 ### The previous system (`ai_bid`)
 

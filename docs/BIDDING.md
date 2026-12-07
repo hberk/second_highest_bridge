@@ -1523,7 +1523,8 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   bridge); responder balances 1x (P) 1y (2z) P (P) with a double on 0-2 of
   theirs and 8+, and opener leaves it in with three of theirs, else raises y
   with three, rebids five of x, or bids a four-card suit (`EXPERT_BALANCE_X`,
-  +0.02). Each changes 5 to 17 auctions in 8,000 boards. The doubler's extras
+  +0.02). Each changes 5 to 17 auctions in 8,000 boards; the three together
+  +0.14 a board (+0.05, +0.29, +0.09). The doubler's extras
   over (1x) X (P) 2y (P), a raise, 2NT or a five-card suit, lost (-0.01) and
   stays off (`EXPERT_DOUBLER_EXTRAS`).
 - **Every lone rebid shows six; a suit doubled and left in is passed**
