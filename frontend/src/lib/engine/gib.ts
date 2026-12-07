@@ -316,13 +316,13 @@ export const ILLEGAL: [Rec[], Decision][] = [];
  *  https://www.bridgebum.com/lebensohl_over_weak_two.php. See gib.py. */
 export const LEBENSOHL_WEAK_TWO = true;
 export const LEBENSOHL_INVITE = 8;
-export const LEBENSOHL_GF: number | null = 12;
+export const LEBENSOHL_GF: number | null = null;
 export const LEBENSOHL_STRONG = 18;
 export const LEBENSOHL_ACCEPT = 15;
-export const LEBENSOHL_COUNT: 'judge' | 'points' = 'judge';
-export const LEBENSOHL_GAME_JUMP: number | null = null;
-export const LEBENSOHL_NT_ACCEPT = true;
-export const LEBENSOHL_JUMP_INVITE = true;
+export const LEBENSOHL_COUNT: 'judge' | 'points' = 'points';
+export const LEBENSOHL_GAME_JUMP: number | null = 9;
+export const LEBENSOHL_NT_ACCEPT = false;
+export const LEBENSOHL_JUMP_INVITE = false;
 
 function lebensohlSpot(ctx: Ctx): [Suit, Seat, Seat, string[]] | null {
   const k = ctx.calls.findIndex(([, c]) => c !== 'Pass');
@@ -356,7 +356,8 @@ export function lebensohlWeakTwo(ctx: Ctx): Decision | null {
   const four = unbid.filter((s) => h.len[s] >= 4);
   const stop = h.stopper(their);
   const cue = `3${their}`;
-  const relay = `Lebensohl: weak, or forcing with a ${t} stopper. Asks for 3♣.`;
+  const relay = LEBENSOHL_GF !== null ? `Lebensohl: weak, or forcing with a ${t} stopper. Asks for 3♣.`
+    : 'Lebensohl: weak. Asks for 3♣.';
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c === b[i]);
   const game = (c: string) => c === '3NT' || c === '4H' || c === '4S';
   if (ctx.me === advancer && !ours.length) {
@@ -379,7 +380,8 @@ export function lebensohlWeakTwo(ctx: Ctx): Decision | null {
     const s = lebensohlLong(h, their);
     if (!LEBENSOHL_JUMP_INVITE && ctx.ok(`2${s}`)) return [`2${s}`, 'Longest suit other than theirs. Answering the double.'];
     if (pts >= LEBENSOHL_INVITE) {
-      return ctx.ok(`3${s}`) ? [`3${s}`, '8-11 points, longest suit. Invitational.'] : null;
+      return ctx.ok(`3${s}`) ? [`3${s}`, LEBENSOHL_GF !== null ? '8-11 points, longest suit. Invitational.'
+        : '8+ points, longest suit.'] : null;
     }
     if (ctx.ok(`2${s}`)) return [`2${s}`, '0-7 points, longest suit.'];
     if (ctx.ok('2NT')) return ['2NT', relay];
@@ -4398,7 +4400,7 @@ function afterSupportDouble(ctx: Ctx): Decision | null {
  *  1x (P) 1y (2z) X (P) 2y (P): 2NT invites on SUPPORT_X_2NT+ judgement
  *  points with their suit stopped, otherwise the fallback passes; responder
  *  accepts on SUPPORT_X_2NT_ACCEPT. See gib.py. */
-export const SUPPORT_X_2NT: number | null = 18;
+export const SUPPORT_X_2NT: number | null = null;
 export const SUPPORT_X_2NT_ACCEPT = 10;
 export const SUPPORT_X_2NT_HCP = false;
 

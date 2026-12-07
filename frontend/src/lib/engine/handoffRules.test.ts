@@ -32,24 +32,16 @@ test('opener rebids over a one-level overcall and responder follows', () => {
   expect(bid('2S KH JH 10H 9H 5H AD QD 10D 3D JC 10C 4C', ['1D', 'Pass', '1H', '1S', '1NT', 'Pass'])).toEqual(['2D', '5+ ♥, 4+ ♦.']);
 });
 
-// tests/test_gib.py: test_opener_invites_2nt_after_support_double_and_minimum.
-test('opener invites 2NT after the support double and a minimum', () => {
-  const calls = ['1D', 'Pass', '1H', '2C', 'X', 'Pass', '2H', 'Pass'];
-  expect(bid('KS QS 3S 10H 6H KD QD 9D 6D KC QC 10C 2C', ['1D', 'Pass', '1S', '2C', 'X', 'Pass', '2S', 'Pass'])).toEqual(['2NT', 'Invitational, 18+ points, ♣ stopped.']);
-  expect(bid('KS 8S 3S 10H 6H 2H AD KD QD 6D AC KC 10C', ['1D', 'Pass', '1S', '2C', 'X', 'Pass', '2S', 'Pass'])[0]).toBe('Pass');
-  expect(bid('AS KS 10S 2S QH JH 9H AD KD JD 8D 4D 10C', calls)[0]).toBe('Pass');
-  const two = [...calls, '2NT', 'Pass'];
-  expect(bid('KS QS 4S KH 8H 7H 5H 9D 4D QC 5C 4C 3C', two)).toEqual(['3NT', 'Accepting. To play.']);
-  expect(bid('QS 9S 4S QH 8H 7H 5H 9D 4D 6C 5C 4C 3C', two)).toEqual(['Pass', 'Minimum: no game.']);
-  expect(bid('QS 9S QH 8H 7H 5H 2H 9D 4D 6C 5C 4C 3C', two)).toEqual(['3H', '5+ ♥, minimum. To play.']);
+// tests/test_gib.py: test_opener_invites_2nt_after_support_double_and_minimum (off by default).
+test('opener passes after the support double and a minimum (the 2NT invite is off)', () => {
+  expect(bid('KS QS 3S 10H 6H KD QD 9D 6D KC QC 10C 2C', ['1D', 'Pass', '1S', '2C', 'X', 'Pass', '2S', 'Pass'])[0]).toBe('Pass');
 });
 
 // tests/test_gib.py: test_opener_over_their_four_level_jump_after_our_preemptive_raise.
 test('opener over their four-level jump after our pre-emptive raise', () => {
   expect(bid('AS QS AH KH QH 10H 3H 2H 7D 5D 3D KC 9C', ['1H', '2S', '3H', '4S'])).toEqual(['5H', 'Extra shape. To play, ♥.']);
-  expect(bid('AS QS 4S AH KH QH 10H 3H KD 5D 3D KC 9C', ['1H', '2S', '3H', '4S'])).toEqual(['X', 'Penalty: extra values.']);
   expect(bid('QH JH 9H 8H 5H AD QD 6D 4D 2D 6C 4C 2C', ['1H', '2S', '3H', '4S'])[0]).toBe('5H');
-  expect(bid('AS QS JS 9H 7H 6H 5H 2H AD QD JD 10C 9C', ['1H', '2S', '3H', '4S'])).toEqual(['Pass', 'No extra values.']);
+  expect(bid('AS QS 4S AH KH QH 10H 3H KD 5D 3D KC 9C', ['1H', '2S', '3H', '4S'])).toEqual(['Pass', 'No extra values.']);
 });
 
 // tests/test_gib.py: test_responder_raises_or_passes_over_a_doubled_preempt.
@@ -62,14 +54,14 @@ test('responder raises or passes over a doubled pre-empt', () => {
 
 // tests/test_gib.py: test_lebensohl_over_their_weak_two_doubled.
 test('Lebensohl over their weak two doubled', () => {
-  expect(bid('KS 10S 3S 2S JH 4H 3H 9D 3D 2D 9C 7C 2C', ['2H', 'X', 'Pass'])).toEqual(['2S', '0-7 points, longest suit, ♠.']);
-  expect(bid('JS 5S 4S 9H 10D 8D 7D 6D 3D 10C 8C 4C 3C', ['2H', 'X', 'Pass'])).toEqual(['2NT', 'Lebensohl: weak, or forcing with a ♥ stopper. Asks for 3♣.']);
+  expect(bid('KS 10S 3S 2S JH 4H 3H 9D 3D 2D 9C 7C 2C', ['2H', 'X', 'Pass'])).toEqual(['2S', 'Longest suit other than theirs. Answering the double, ♠.']);
+  expect(bid('JS 5S 4S 9H 10D 8D 7D 6D 3D 10C 8C 4C 3C', ['2H', 'X', 'Pass'])).toEqual(['2NT', 'Lebensohl: weak. Asks for 3♣.']);
   const relay = ['2H', 'X', 'Pass', '2NT', 'Pass'];
   expect(bid('AS QS 4S 2S 6H AD KD 5D 3D KC QC 6C 2C', relay)).toEqual(['3C', 'Relay, forced. Artificial.']);
   expect(bid('JS 5S 4S 9H 10D 8D 7D 6D 3D 10C 8C 4C 3C', [...relay, '3C', 'Pass'])).toEqual(['3D', 'Weak. To play, ♦.']);
-  expect(bid('QS JS 9S 7S 5S JH 8H 3H QD 9D 4D 2D 5C', ['2H', 'X', 'Pass'])[0]).toBe('3S');
-  expect(bid('KS QS 9S 7S 8H 3H QD KD 4D 2D KC 9C 5C', ['2H', 'X', 'Pass'])[0]).toBe('3H');
-  const gf = 'QS 9S 7S KH QH 3H QD KD 4D 2D KC 9C 5C';
-  expect(bid(gf, ['2H', 'X', 'Pass'])[0]).toBe('2NT');
-  expect(bid(gf, [...relay, '3C', 'Pass'])).toEqual(['3NT', 'A ♥ stopper, no four-card unbid major. To play.']);
+  const weak = '9S 8S QH 8H 7H 5H 2H KD JD 6D 5C 4C 2C';
+  expect(bid(weak, ['2S', 'X', 'Pass'])[0]).toBe('2NT');
+  expect(bid(weak, ['2S', 'X', 'Pass', '2NT', 'Pass', '3C', 'Pass'])[0]).toBe('3H');
+  expect(bid('9S 8S 7H 5H KD QD JD 8D 6D AC 5C 4C 2C', ['2S', 'X', 'Pass'])).toEqual(['3D', '8+ points, longest suit, ♦.']);
+  expect(bid('9S 8S KH QH 8H 7H 5H AD 6D 5D 5C 4C 2C', ['2S', 'X', 'Pass'])).toEqual(['4H', '5+ ♥, 9+ points. To play.']);
 });

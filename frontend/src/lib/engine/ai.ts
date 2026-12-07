@@ -1500,7 +1500,7 @@ function preemptRaiseGame(player: Seat, hand: Card[], auction: AuctionState,
 
 /** ...and over their four-level jump, 1M (1y/2y) 3M (4y) ?: 5M on extra
  *  shape, X on PREEMPT_RAISE_FIVE_JUDGE+ without it, otherwise Pass. See ai.py. */
-export const PREEMPT_RAISE_FIVE: 'both' | 'five' | 'x' | null = 'both';
+export const PREEMPT_RAISE_FIVE: 'both' | 'five' | 'x' | null = 'five';
 export const PREEMPT_RAISE_FIVE_JUDGE = 16;
 
 function preemptRaiseFive(player: Seat, hand: Card[], auction: AuctionState,

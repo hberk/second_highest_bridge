@@ -2078,7 +2078,7 @@ def _preempt_raise_game(player: str, hand: list[Card], auction: AuctionState,
 #: second five-card suit or a void in theirs) bids 5M; with extra strength
 #: (PREEMPT_RAISE_FIVE_JUDGE+ judgement points) and no extra shape doubles;
 #: otherwise passes. 'both', 'five' (5M only), 'x' (double only), None off.
-PREEMPT_RAISE_FIVE: str | None = 'both'
+PREEMPT_RAISE_FIVE: str | None = 'five'
 PREEMPT_RAISE_FIVE_JUDGE = 16
 
 
