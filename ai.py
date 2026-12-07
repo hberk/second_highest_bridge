@@ -2096,6 +2096,8 @@ def _preempt_raise_five(player: str, hand: list[Card], auction: AuctionState,
             and jump == (4, over[1])):
         return None
     m, y = opening[1], over[1]
+    if gib.rank_of(f"4{m}") > gib.rank_of(f"4{y}"):
+        return None                     # 4M is still there: not a five-level decision
     h = gib.Hand(hand)
     shape = (h.len[m] >= 6 or h.len[y] == 0
              or any(h.len[s] >= 5 for s in SUITS if s not in (m, y)))

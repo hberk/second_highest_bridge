@@ -3227,8 +3227,8 @@ def test_opener_over_their_four_level_jump_after_our_preemptive_raise():
         '5H', 'Extra shape. To play, ♥.')
     assert bid('AS QS 4S AH KH QH 10H 3H KD 5D 3D KC 9C', '1H', '2S', '3H', '4S') == (
         'X', 'Penalty: extra values.')
-    assert bid('AS QS 5S 4S 2S QH JH 9H 8H 5H QD 6C 4C', '1S', '2D', '3S', '4D')[0] == '5S'
-    assert bid('AS QS JS 9S 7S 9H 6H 2H AD QD JD 10C 9C', '1S', '2H', '3S', '4H') == (
+    assert bid('QH JH 9H 8H 5H AD QD 6D 4D 2D 6C 4C 2C', '1H', '2S', '3H', '4S')[0] == '5H'
+    assert bid('AS QS JS 9H 7H 6H 5H 2H AD QD JD 10C 9C', '1H', '2S', '3H', '4S') == (
         'Pass', 'No extra values.')
 
 
@@ -3240,3 +3240,24 @@ def test_responder_raises_or_passes_over_a_doubled_preempt():
     assert bid('KS 7S 6S 2S KH 9H 8H 2H JD 8D 3D KC 10C', '2H', 'X')[0] == '4H'   # GIB's own jam
     assert bid('QS JS 7S 8H 2H AD 8D 7D 5D 8C 7C 4C 3C', '2H', 'X') == ('Pass', 'Fewer than 3 ♥.')
     assert bid('4S KH JH 10H 8H 6H 5H 3H 5D 2D AC 8C 2C', '3S', 'X') == ('Pass', 'Fewer than 3 ♠.')
+
+
+def test_lebensohl_over_their_weak_two_doubled():
+    # The user's system, 2026-12-07: bridgebum's Lebensohl over weak twos.
+    # Weak: two of a suit when it fits, else the 2NT relay and a suit at three.
+    assert bid('KS 10S 3S 2S JH 4H 3H 9D 3D 2D 9C 7C 2C', '2H', 'X', 'Pass') == (
+        '2S', '0-7 points, longest suit, ♠.')
+    assert bid('JS 5S 4S 9H 10D 8D 7D 6D 3D 10C 8C 4C 3C', '2H', 'X', 'Pass') == (
+        '2NT', 'Lebensohl: weak, or forcing with a ♥ stopper. Asks for 3♣.')
+    relay = ('2H', 'X', 'Pass', '2NT', 'Pass')
+    assert bid('AS QS 4S 2S 6H AD KD 5D 3D KC QC 6C 2C', *relay) == ('3C', 'Relay, forced. Artificial.')
+    assert bid('JS 5S 4S 9H 10D 8D 7D 6D 3D 10C 8C 4C 3C', *relay, '3C', 'Pass') == (
+        '3D', 'Weak. To play, ♦.')
+    # Invitational: a three-level suit at once.
+    assert bid('QS JS 9S 7S 5S JH 8H 3H QD 9D 4D 2D 5C', '2H', 'X', 'Pass')[0] == '3S'
+    # Game forcing: the cuebid with four of the unbid major, no stopper...
+    assert bid('KS QS 9S 7S 8H 3H QD KD 4D 2D KC 9C 5C', '2H', 'X', 'Pass')[0] == '3H'
+    # ...and 2NT first with a stopper (slow shows), then 3NT without four spades.
+    gf = 'QS 9S 7S KH QH 3H QD KD 4D 2D KC 9C 5C'
+    assert bid(gf, '2H', 'X', 'Pass')[0] == '2NT'
+    assert bid(gf, *relay, '3C', 'Pass') == ('3NT', 'A ♥ stopper, no four-card unbid major. To play.')

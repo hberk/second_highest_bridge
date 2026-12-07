@@ -31,3 +31,31 @@ test('opener rebids over a one-level overcall and responder follows', () => {
   expect(bid('KS QS 3S 8H 4H 2H QD JD 6D 5D 3D 2D JC', ['1C', 'Pass', '1D', '1H', '1NT', 'Pass'])).toEqual(['2D', '6+ ♦. Rebidding my own suit.']);
   expect(bid('2S KH JH 10H 9H 5H AD QD 10D 3D JC 10C 4C', ['1D', 'Pass', '1H', '1S', '1NT', 'Pass'])).toEqual(['2D', '5+ ♥, 4+ ♦.']);
 });
+
+// tests/test_gib.py: test_opener_invites_2nt_after_support_double_and_minimum.
+test('opener invites 2NT after the support double and a minimum', () => {
+  const calls = ['1D', 'Pass', '1H', '2C', 'X', 'Pass', '2H', 'Pass'];
+  expect(bid('KS QS 3S 10H 6H KD QD 9D 6D KC QC 10C 2C', ['1D', 'Pass', '1S', '2C', 'X', 'Pass', '2S', 'Pass'])).toEqual(['2NT', 'Invitational, 18+ points, ♣ stopped.']);
+  expect(bid('KS 8S 3S 10H 6H 2H AD KD QD 6D AC KC 10C', ['1D', 'Pass', '1S', '2C', 'X', 'Pass', '2S', 'Pass'])[0]).toBe('Pass');
+  expect(bid('AS KS 10S 2S QH JH 9H AD KD JD 8D 4D 10C', calls)[0]).toBe('Pass');
+  const two = [...calls, '2NT', 'Pass'];
+  expect(bid('KS QS 4S KH 8H 7H 5H 9D 4D QC 5C 4C 3C', two)).toEqual(['3NT', 'Accepting. To play.']);
+  expect(bid('QS 9S 4S QH 8H 7H 5H 9D 4D 6C 5C 4C 3C', two)).toEqual(['Pass', 'Minimum: no game.']);
+  expect(bid('QS 9S QH 8H 7H 5H 2H 9D 4D 6C 5C 4C 3C', two)).toEqual(['3H', '5+ ♥, minimum. To play.']);
+});
+
+// tests/test_gib.py: test_opener_over_their_four_level_jump_after_our_preemptive_raise.
+test('opener over their four-level jump after our pre-emptive raise', () => {
+  expect(bid('AS QS AH KH QH 10H 3H 2H 7D 5D 3D KC 9C', ['1H', '2S', '3H', '4S'])).toEqual(['5H', 'Extra shape. To play, ♥.']);
+  expect(bid('AS QS 4S AH KH QH 10H 3H KD 5D 3D KC 9C', ['1H', '2S', '3H', '4S'])).toEqual(['X', 'Penalty: extra values.']);
+  expect(bid('QH JH 9H 8H 5H AD QD 6D 4D 2D 6C 4C 2C', ['1H', '2S', '3H', '4S'])[0]).toBe('5H');
+  expect(bid('AS QS JS 9H 7H 6H 5H 2H AD QD JD 10C 9C', ['1H', '2S', '3H', '4S'])).toEqual(['Pass', 'No extra values.']);
+});
+
+// tests/test_gib.py: test_responder_raises_or_passes_over_a_doubled_preempt.
+test('responder raises or passes over a doubled pre-empt', () => {
+  expect(bid('AS 9S 8S QH 6H 4H 3H 6D 5D 3D KC 10C 8C', ['2S', 'X'])).toEqual(['3S', '3+ ♠, competitive.']);
+  expect(bid('KS QS JS 4S 3S QH 9H 2H QD JD 6D 4D 5C', ['2H', 'X'])).toEqual(['3H', '3+ ♥, competitive.']);
+  expect(bid('QS JS 7S 8H 2H AD 8D 7D 5D 8C 7C 4C 3C', ['2H', 'X'])).toEqual(['Pass', 'Fewer than 3 ♥.']);
+  expect(bid('4S KH JH 10H 8H 6H 5H 3H 5D 2D AC 8C 2C', ['3S', 'X'])).toEqual(['Pass', 'Fewer than 3 ♠.']);
+});

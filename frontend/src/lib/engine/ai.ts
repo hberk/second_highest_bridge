@@ -1514,6 +1514,7 @@ function preemptRaiseFive(player: Seat, hand: Card[], auction: AuctionState,
         && (SUITS as readonly string[]).includes(over[1]) && over[1] !== opening[1]
         && calls[2] === `3${opening[1]}` && jump[0] === 4 && jump[1] === over[1])) return null;
   const m = opening[1] as Suit, y = over[1] as Suit;
+  if (rankOf(`4${m}`) > rankOf(`4${y}`)) return null;   // 4M is still there: not a five-level decision
   const h = new Hand(hand);
   const shape = h.len[m] >= 6 || h.len[y] === 0
     || SUITS.some((s) => s !== m && s !== y && h.len[s] >= 5);
