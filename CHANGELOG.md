@@ -8,7 +8,28 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
-## v0.1.11-alpha (unreleased)
+## v0.1.12-alpha (2026-12-07)
+
+Suit play training, and the requirements brought up to date.
+
+**Training**
+- A new Suit play trainer, beside Bidding in the Training tab: one suit in
+  notrump, a goal ("make 4 tricks"), and you lead from either hand while the
+  defenders hold one random layout and play their best. The result grades
+  your line by the share of layouts it makes on, against the best line, and
+  shows the best line split by split. 150 puzzles, ranked easy, medium and
+  hard by how much the tempting wrong cards cost. The solver is exact
+  (`bridge/suit_combos.py`, ported to the app with fixture parity).
+- Finished puzzles are shared like finished boards (the Worker replays the
+  play and stores it in a new D1 table, `suit_plays`), and the shared boards
+  report has a Suit play section.
+
+**Docs**
+- `docs/REQUIREMENTS.md` is up to date with PRs #77 to #80.
+
+The robots' bidding and card play don't change in this version.
+
+## v0.1.11-alpha (2026-12-02)
 
 Opponent-aware bidding, two trump-drawing fixes, and board sharing and new
 tables from Firefox.
