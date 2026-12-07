@@ -2323,6 +2323,20 @@ EXPERT_REOPEN_THREE_LEAVE: int | None = None   # leave the double in with this m
 EXPERT_BALANCE_X = True
 EXPERT_BALANCE_X_JUDGE = 8
 EXPERT_DOUBLER_EXTRAS = False
+#: EXPERT_ANSWER_NOT_THEIRS: at the two answer spots, another rule's bid of
+#: THEIR suit is not kept (`_bids_their_suit`); off, it was alerted natural
+#: and partner's robot read it as a cuebid of ours (the PR #83 review).
+EXPERT_ANSWER_NOT_THEIRS = True
+
+
+def _bids_their_suit(call: str, theirs: str) -> bool:
+    """A bid of the suit they named, from another rule at an answer spot below.
+    The fallback (`_rebid`, `_response`) bids it as its own long suit ("5+ ♣"),
+    but partner's robot reads a bid of their suit as a cuebid showing our suit
+    (`_reads_as`) and places the contract there: 1♦ P 1♥ (2♣) P P X P 3♣ on
+    seven clubs and two hearts went 3♥. The rule answers such a hand itself."""
+    bid = parse_bid(call)
+    return EXPERT_ANSWER_NOT_THEIRS and bool(bid) and bid[1] == theirs
 
 
 def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
@@ -2360,8 +2374,9 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
             and calls[5] == 'Pass'):
         x, y = suit(0), suit(1)
         answer = "Natural, answering the reopening double."   # whatever the length
-        if base[0] != 'Pass':
-            # Another rule's bid here keeps its call and takes the same words.
+        if base[0] != 'Pass' and not _bids_their_suit(base[0], y):
+            # Another rule's bid here keeps its call and takes the same words,
+            # except a bid of their suit, which partner would read as a cue.
             return base[0], answer
         leave = EXPERT_REOPEN_THREE_LEAVE
         if leave is not None and h.len[y] >= leave:
@@ -2406,8 +2421,9 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
         # hand is answered here: at most 2 of z, 2 of y, 4 of x and 3 of the
         # fourth suit is 11 cards, so no hand falls through to another rule.
         answer = "Natural, answering partner's balancing double."
-        if base[0] != 'Pass':
-            # Another rule's bid here keeps its call and takes the same words.
+        if base[0] != 'Pass' and not _bids_their_suit(base[0], z):
+            # Another rule's bid here keeps its call and takes the same words,
+            # except a bid of their suit, which partner would read as a cue.
             return base[0], answer
         if h.len[z] >= 3:
             return 'Pass', f"Penalty: 3+ {sym[z]}."

@@ -1535,6 +1535,15 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   +0.14 a board (+0.05, +0.29, +0.09). The doubler's extras
   over (1x) X (P) 2y (P), a raise, 2NT or a five-card suit, lost (-0.01) and
   stays off (`EXPERT_DOUBLER_EXTRAS`).
+  At the two answer spots another rule's bid keeps its call under the one
+  answer alert, except a bid of THEIR suit (`EXPERT_ANSWER_NOT_THEIRS`,
+  2026-12-07, the PR #83 review): the fallback bid it as its own long suit
+  (`_new_suit_alert`, "Two suits: 5+ ♣" in 1♦ P 1♥ (2♣) P P X P 3♣ on seven
+  clubs), alerted natural, while partner's robot reads a bid of their suit as
+  a cuebid showing ours (`_reads_as`) and placed the contract in 3♥ on two
+  hearts. The rule now answers such a hand itself: a penalty pass with three
+  of theirs after the balancing double, a takeout after the three-level one.
+  No auction changed in 3 x 1,000 fresh deals (`/mnt/project-files/their-suit-answer/`).
 - **Every lone rebid shows six; a suit doubled and left in is passed**
   (2026-11-04, the user's board 1♦ P P 1♠ X P P 2♠ on ♠AQT82, and the user's
   rules). `REBID_ALONE_SIX_FROM = 2`: with partner silent, repeating my own

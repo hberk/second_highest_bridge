@@ -1704,6 +1704,16 @@ export const EXPERT_REOPEN_THREE_LEAVE: number | null = null;
 export const EXPERT_BALANCE_X = true;
 export const EXPERT_BALANCE_X_JUDGE = 8;
 export const EXPERT_DOUBLER_EXTRAS = false;
+export const EXPERT_ANSWER_NOT_THEIRS = true;
+
+/** A bid of the suit they named, from another rule at an answer spot of
+ * `expertGapRules`: the fallback bids it as its own long suit, but partner's
+ * robot reads it as a cuebid showing our suit (`readsAs`). The rule answers
+ * such a hand itself. */
+function bidsTheirSuit(call: string, theirs: Suit): boolean {
+  const bid = parseBid(call);
+  return EXPERT_ANSWER_NOT_THEIRS && !!bid && bid[1] === theirs;
+}
 
 function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
                         legal: string[], base: Decision): Decision | null {
@@ -1741,8 +1751,9 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
       && calls[3] === 'Pass' && calls[4] === 'X' && calls[5] === 'Pass') {
     const x = suit(0)!, y = suit(1)!;
     const answer = 'Natural, answering the reopening double.'; // whatever the length
-    // Another rule's bid here keeps its call and takes the same words.
-    if (base[0] !== 'Pass') return [base[0], answer];
+    // Another rule's bid here keeps its call and takes the same words,
+    // except a bid of their suit, which partner would read as a cue.
+    if (base[0] !== 'Pass' && !bidsTheirSuit(base[0], y)) return [base[0], answer];
     const leave = EXPERT_REOPEN_THREE_LEAVE;
     if (leave !== null && h.len[y] >= leave) return ['Pass', `Penalty: ${leave}+ ${SUIT_SYM[y]}.`];
     if (h.len[x] >= 3) {
@@ -1789,7 +1800,9 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
     // One alert for every answer, so the call never tells the cards. Every
     // hand is answered here (one that isn't would hold at most 11 cards).
     const answer = "Natural, answering partner's balancing double.";
-    if (base[0] !== 'Pass') return [base[0], answer];
+    // Another rule's bid here keeps its call and takes the same words,
+    // except a bid of their suit, which partner would read as a cue.
+    if (base[0] !== 'Pass' && !bidsTheirSuit(base[0], z)) return [base[0], answer];
     if (h.len[z] >= 3) return ['Pass', `Penalty: 3+ ${SUIT_SYM[z]}.`];
     if (h.len[y] >= 3) {
       const call = cheapest(y, 2, legal);

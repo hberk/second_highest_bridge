@@ -558,11 +558,15 @@ def test_a_bid_alert_depends_only_on_the_auction_and_the_call():
         'North 1D Pass 1H 2C Pass Pass',         # responder balances
         'North 1D Pass 1H 2C Pass Pass X Pass',  # opener answers it
         'North 1C Pass 1S 2H Pass Pass X Pass',
+        'North 1C Pass 1D 2S Pass Pass X Pass',
+        'North 1H Pass 1S 2D Pass Pass X Pass',
     ]
+    natural = {"Natural, answering the reopening double.",
+               "Natural, answering partner's balancing double."}
     for spot in spots:
         dealer, *prefix = spot.split()
         alerts: dict = {}
-        for _ in range(600):
+        for _ in range(1500 if spot.endswith('X Pass') else 600):
             hands = deal()
             auction = AuctionState(dealer=dealer, vulnerability='None')
             for call in prefix:
@@ -574,6 +578,13 @@ def test_a_bid_alert_depends_only_on_the_auction_and_the_call():
                 assert first == why, (
                     f"same call, same auction, different alert -- it reads the "
                     f"hand out: {spot} {call}: {first!r} vs {why!r}")
+                if why in natural:
+                    # A call alerted natural is read as natural by partner's
+                    # robot: never a bid of their suit, which it reads as a cue
+                    # (1D P 1H (2C) P P X P 3C went on to 3H on two hearts).
+                    calls = list(auction.calls) + [(who, call)]
+                    assert ai._reads_as(calls, len(calls) - 1) == call[1:], (
+                        f"alerted natural, read as a cue: {spot} {call}")
 
 
 if __name__ == '__main__':
