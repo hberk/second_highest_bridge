@@ -670,7 +670,7 @@ def opening(ctx: Ctx) -> tuple:
 #: (the user's rule, 2026-12-08: "Open 3♦ with 7? 4♦ with 8." East dealt
 #: ♠QJ5 ♥9 ♦KQJ98543 ♣J and opened 3♦). Same 5-10 HCP as every pre-empt;
 #: nine cards already bid game (LONG_GAME). False: a minor opens at three.
-PREEMPT_FOUR_MINOR = False
+PREEMPT_FOUR_MINOR = True
 
 
 def _weak_two_suit(ctx: Ctx, suit: str) -> bool:
@@ -3602,7 +3602,7 @@ def _total_tricks(ctx: Ctx, decision: tuple | None) -> tuple | None:
 #: (JAM_NEVER_AGAIN off): +1.50 a board against +1.38 with it on.
 JAM_GAME = True
 JAM_FIT = 10
-JAM_OPENINGS = (1, 2, 3)
+JAM_OPENINGS = (1, 2, 3, 4)          # 4: 4m on eight (PREEMPT_FOUR_MINOR), 2026-12-08
 JAM_OVER_BIDS = True
 JAM_UNCONTESTED = True
 JAM_MINORS = True

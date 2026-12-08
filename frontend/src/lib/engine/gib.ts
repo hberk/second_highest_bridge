@@ -566,7 +566,7 @@ function opening(ctx: Ctx): Decision {
 /** Enough judgement points in the suit for a weak two, by vulnerability and seat. */
 // An eight-card minor opens at the four level, as an eight-card major does
 // (the user's rule, 2026-12-08). False: a minor opens at three.
-export const PREEMPT_FOUR_MINOR = false;
+export const PREEMPT_FOUR_MINOR = true;
 
 function weakTwoSuit(ctx: Ctx, suit: Suit): boolean {
   const v = ctx.auction.vulnerability;
@@ -3170,7 +3170,7 @@ function totalTricks(ctx: Ctx, decision: Decision | null): Decision | null {
  *  of theirs, and over a pass too after a pre-empt; five of a minor too. See gib.py. */
 export const JAM_GAME = true;
 export const JAM_FIT = 10;
-export const JAM_OPENINGS = [1, 2, 3];
+export const JAM_OPENINGS = [1, 2, 3, 4];
 export const JAM_OVER_BIDS = true;
 export const JAM_UNCONTESTED = true;
 export const JAM_MINORS = true;
