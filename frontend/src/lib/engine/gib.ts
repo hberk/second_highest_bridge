@@ -2568,7 +2568,7 @@ export const GF_2C_CONTESTED = true;
 export const GF_2C_PENALTY_LEN = 0;          // 4: penalty X with four trumps (measured worse)
 export const GF_2C_NT = false;               // true: 3NT as the forced call (measured worse)
 export const GF_2C_X_LAST = false;           // true: a "no clear bid" double as the last resort
-export const GF_2C_FORCING_PASS = 'Forcing pass: partner must act.';
+export const GF_2C_FORCING_PASS = 'Pass over their bid: our 2♣ hand decides.';   // softened (the user, 12-08)
 export const GF_2C_FORCED_X = 'Game forcing, no clear bid: penalty-oriented.';
 
 function strong2cForced(ctx: Ctx): boolean {
@@ -3363,8 +3363,9 @@ function majorOverNotrump(ctx: Ctx, decision: Decision | null): Decision | null 
     && hb[2] === ctx.pd && ctx.auction.doubled === 'None';
   if (decision[0] !== '3NT' && !standing) return null;
   let best: [number, Suit] | null = null;
+  const opened = ntOvercallOpening(ctx);
   for (const s of MAJORS) {
-    if (agreed(ctx, s)) continue;
+    if (agreed(ctx, s) || s === opened) continue;    // their suit: it splits badly
     const nt = ntLength(ctx);
     const n = ctx.h.len[s] + (transferred(ctx, s) ? nt : (partnerLength(ctx, s) || nt));
     if (n >= 8 && ctx.ok(`4${s}`) && (best === null || n > best[0])) best = [n, s];
@@ -5811,6 +5812,10 @@ function nt2CSystems(ctx: Ctx): Decision | null {
 // False: x is natural (5+, to play at two, game forcing at three).
 export const NT_OVERCALL_STAYMAN = true;
 export const NT_OVERCALL_STAYMAN_ALERT = "Stayman: 10+ HCP, 4 cards in a major they haven't bid. Artificial.";
+// ...and Texas stays on there (the user, 2026-12-08): game values and six
+// of a major neither of them bid, 4♦ for hearts and 4♥ for spades; the 1NT
+// bidder completes it. Never a natural game in opener's suit.
+export const NT_OVERCALL_TEXAS = true;
 
 /** Their opening suit when our first call was a 1NT overcall of it. */
 function ntOvercallOpening(ctx: Ctx): Suit | null {
@@ -5828,8 +5833,18 @@ function ntOvercallOpening(ctx: Ctx): Suit | null {
 function ntOvercallStayman(ctx: Ctx, opened: Suit, their: string | null): Decision | null {
   const seq = ctx.seq;
   const h = ctx.h;
-  if (seq.length < 2 || strainOf(seq[1]) !== opened) return null;
   const unbid = MAJORS.filter((m) => m !== opened && m !== their);
+  const texasMap: Record<string, Suit> = { '4D': 'H', '4H': 'S' };
+  const texas = seq.length >= 2 ? (texasMap[seq[1]] ?? null) : null;
+  if (NT_OVERCALL_TEXAS && texas !== null && unbid.includes(texas)) {
+    if (ctx.iAmOpener() && seq.length === 2) {
+      if (ctx.ok(`4${texas}`)) return [`4${texas}`, `Completing the transfer to ${SYM[texas]}.`];
+      return ['Pass', 'No room.'];
+    }
+    if (seq.length >= 3) return ['Pass', 'Partner placed the contract.'];
+    return null;
+  }
+  if (seq.length < 2 || strainOf(seq[1]) !== opened) return null;
   if (ctx.iAmOpener() && seq.length === 2) {
     for (const m of sortedBy(unbid, (t) => [-h.len[t]])) {
       const call = ctx.cheapest(m, 2);
@@ -5906,6 +5921,10 @@ function ntInterference(ctx: Ctx): Decision | null {
     }
     if (opened && h.hcp >= 10) {
       const unbid = MAJORS.filter((m) => m !== opened && m !== their);
+      for (const m of sortedBy(unbid, (t) => [-h.len[t]])) {
+        const texas = m === 'H' ? '4D' : '4H';
+        if (NT_OVERCALL_TEXAS && h.len[m] >= 6 && ctx.ok(texas)) return [texas, `Texas: 6+ ${SYM[m]}. Artificial.`];
+      }
       const call = ctx.cheapest(opened, 2);
       if (unbid.some((m) => h.len[m] === 4) && !unbid.some((m) => h.len[m] >= 5) && call && levelOf(call) <= 3) {
         return [call, NT_OVERCALL_STAYMAN_ALERT];

@@ -2947,7 +2947,7 @@ GF_2C_CONTESTED = True
 GF_2C_PENALTY_LEN = 0          # 4: penalty X with four trumps (measured worse)
 GF_2C_NT = False               # True: 3NT as the forced call (measured worse)
 GF_2C_X_LAST = False           # True: a "no clear bid" double as the last resort
-GF_2C_FORCING_PASS = "Forcing pass: partner must act."
+GF_2C_FORCING_PASS = "Pass over their bid: our 2♣ hand decides."   # softened (the user, 12-08)
 GF_2C_FORCED_X = "Game forcing, no clear bid: penalty-oriented."
 
 
@@ -3855,8 +3855,9 @@ def _major_over_notrump(ctx: Ctx, decision: tuple | None) -> tuple | None:
     if decision[0] != '3NT' and not standing:
         return None
     best = None
+    opened = _nt_overcall_opening(ctx)
     for s in MAJORS:
-        if _agreed(ctx, s):
+        if _agreed(ctx, s) or s == opened:    # their suit: it splits badly
             continue
         nt = _nt_length(ctx)
         n = ctx.h.len[s] + (nt if _transferred(ctx, s) else (_partner_length(ctx, s) or nt))
@@ -6702,6 +6703,10 @@ def _nt_2c_systems(ctx: Ctx) -> tuple | None:
 #: False: x is natural (5+, to play at two, game forcing at three).
 NT_OVERCALL_STAYMAN = True
 NT_OVERCALL_STAYMAN_ALERT = "Stayman: 10+ HCP, 4 cards in a major they haven't bid. Artificial."
+#: ...and Texas stays on there (the user, 2026-12-08): game values and six
+#: of a major neither of them bid, 4♦ for hearts and 4♥ for spades; the 1NT
+#: bidder completes it. Never a natural game in opener's suit.
+NT_OVERCALL_TEXAS = True
 
 
 def _nt_overcall_opening(ctx: Ctx) -> str | None:
@@ -6718,9 +6723,18 @@ def _nt_overcall_opening(ctx: Ctx) -> str | None:
 def _nt_overcall_stayman(ctx: Ctx, opened: str, their: str) -> tuple | None:
     """The rounds after partner's (or my) Stayman bid of opener's suit."""
     seq, h = ctx.seq, ctx.h
+    unbid = [m for m in MAJORS if m not in (opened, their)]
+    texas = {'4D': 'H', '4H': 'S'}.get(seq[1]) if len(seq) >= 2 else None
+    if NT_OVERCALL_TEXAS and texas in unbid:
+        if ctx.i_am_opener() and len(seq) == 2:
+            if ctx.ok(f"4{texas}"):
+                return f"4{texas}", f"Completing the transfer to {SYM[texas]}."
+            return 'Pass', "No room."
+        if len(seq) >= 3:
+            return 'Pass', "Partner placed the contract."
+        return None
     if len(seq) < 2 or strain_of(seq[1]) != opened:
         return None
-    unbid = [m for m in MAJORS if m not in (opened, their)]
     if ctx.i_am_opener() and len(seq) == 2:
         for m in sorted(unbid, key=lambda m: -h.len[m]):
             call = ctx.cheapest(m, 2)
@@ -6804,6 +6818,10 @@ def _nt_interference(ctx: Ctx) -> tuple | None:
                 return 'X', f"Negative: {NEG_X_HCP}+ HCP."
         if opened and h.hcp >= 10:
             unbid = [m for m in MAJORS if m not in (opened, their)]
+            for m in sorted(unbid, key=lambda m: -h.len[m]):
+                texas = '4D' if m == 'H' else '4H'
+                if NT_OVERCALL_TEXAS and h.len[m] >= 6 and ctx.ok(texas):
+                    return texas, f"Texas: 6+ {SYM[m]}. Artificial."
             call = ctx.cheapest(opened, 2)
             if (any(h.len[m] == 4 for m in unbid) and not any(h.len[m] >= 5 for m in unbid)
                     and call and level_of(call) <= 3):

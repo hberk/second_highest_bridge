@@ -1563,6 +1563,14 @@ def test_opener_suit_after_our_nt_overcall_is_stayman():
     assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', *c, '2S', 'Pass', '3NT', 'Pass')[0] == 'Pass'
     assert bid('AS QS 5S KH JH 9H 4H KD JD 6D AC 8C 7C', *c, '2S', 'Pass', '3H', 'Pass', '4H', 'Pass')[0] == 'Pass'
     # Five of opener's suit is no longer bid: weak, the hand passes.
+    # No natural game in opener's suit (it splits badly): 3NT, not 4♥.
+    assert bid('AS AH QH JH 10H 8H 3H 2H AD QD 5D JC 6C', '1H', '1NT', '2D')[0] == '3NT'
+    # Texas stays on for a major neither of them bid: 4♥ for spades, completed.
+    assert bid('AS KS QS 9S 8S 7S 5H 9D 8D 4D QC 9C 2C', '1H', '1NT', '2D') == (
+        '4H', 'Texas: 6+ ♠. Artificial.')
+    assert bid('KH 5H 4H AS QS 7S AD QD 9D 6D AC 8C 7C', '1H', '1NT', '2D', '4H', 'Pass')[0] == '4S'
+    assert bid('AS KS QS 9S 8S 7S 5H 9D 8D 4D QC 9C 2C',
+               '1H', '1NT', '2D', '4H', 'Pass', '4S', 'Pass')[0] == 'Pass'
     weak = 'QS JS 9S 8S 7S 5H 4H 3H 8D 7D 9C 8C 2C'
     assert bid(weak, *c)[0] == 'Pass'
     gib.NT_OVERCALL_STAYMAN = False

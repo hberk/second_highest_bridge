@@ -24,3 +24,11 @@ test("a bid of opener's suit after our 1NT overcall is Stayman", () => {
   expect(bid(asker, [...c, '2S', 'Pass', '3NT', 'Pass'])[0]).toBe('Pass');
   expect(bid('QS JS 9S 8S 7S 5H 4H 3H 8D 7D 9C 8C 2C', c)[0]).toBe('Pass');
 });
+
+test("no natural game in opener's suit after our 1NT overcall; Texas stays on", () => {
+  expect(bid('AS AH QH JH 10H 8H 3H 2H AD QD 5D JC 6C', ['1H', '1NT', '2D'])[0]).toBe('3NT');
+  expect(bid('AS KS QS 9S 8S 7S 5H 9D 8D 4D QC 9C 2C', ['1H', '1NT', '2D'])).toEqual(
+    ['4H', 'Texas: 6+ ♠. Artificial.']);
+  expect(bid('KH 5H 4H AS QS 7S AD QD 9D 6D AC 8C 7C', ['1H', '1NT', '2D', '4H', 'Pass'])[0]).toBe('4S');
+  expect(bid('AS KS QS 9S 8S 7S 5H 9D 8D 4D QC 9C 2C', ['1H', '1NT', '2D', '4H', 'Pass', '4S', 'Pass'])[0]).toBe('Pass');
+});
