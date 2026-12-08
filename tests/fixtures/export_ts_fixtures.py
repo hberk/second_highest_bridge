@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import challenge  # noqa: E402
+from research.sampled_solver import use_rust_if_built  # noqa: E402
 from ai import ai_bid_explained, ai_play, eval_hand_sh, hcp, shown_lengths, visible_hands  # noqa: E402
 from bridge import lin  # noqa: E402
 from bridge.scoring import score_contract  # noqa: E402
@@ -47,6 +48,13 @@ OUT = ROOT / 'frontend' / 'src' / 'lib' / 'engine' / '__fixtures__'
 SEATS = ['North', 'East', 'South', 'West']
 VULS = ['None', 'N/S', 'E/W', 'Both']
 GUARD = 60
+
+
+
+def _solver() -> None:
+    """The sampled search's Rust solver when built (the same values as ai.py's
+    own, faster): see research/sampled_solver.py."""
+    use_rust_if_built()
 
 
 def tok(c: Card) -> str:
@@ -146,7 +154,7 @@ def export_games(n: int) -> list[dict]:
     # nothing, on every core (the robots search from five cards a hand).
     rng = random.Random(20261003)
     deals = [random_deal(rng) for _ in range(n)]
-    with ProcessPoolExecutor(os.cpu_count()) as pool:
+    with ProcessPoolExecutor(os.cpu_count(), initializer=_solver) as pool:
         return list(pool.map(_game, range(n), deals, chunksize=8))
 
 
@@ -190,7 +198,7 @@ def export_challenge() -> list[dict]:
     # card play is why this export is slow (v0.1.6-alpha timed out at 60
     # minutes), and the rest of the library is the same code on more deals.
     ids = [d for i, d in enumerate(challenge.deal_ids()) if i % 3 != 2]
-    with ProcessPoolExecutor(os.cpu_count()) as pool:
+    with ProcessPoolExecutor(os.cpu_count(), initializer=_solver) as pool:
         return list(pool.map(_challenge_deal, ids, chunksize=4))
 
 
@@ -349,6 +357,7 @@ def write(name: str, data) -> None:
 
 
 def main() -> None:
+    _solver()
     if sys.version_info < (3, 12):
         sys.exit("export_ts_fixtures.py needs Python 3.12+ (see the docstring); "
                  "on Windows: ./.venv/Scripts/python.exe")

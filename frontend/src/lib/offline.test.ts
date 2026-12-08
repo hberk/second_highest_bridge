@@ -259,10 +259,11 @@ describe('MP10: the only thing a board sends is its own record, once it is over'
 
 // ---------------------------------------------------------------------------
 
-/** Every source file under src/, by its path from src/, tests left out. */
+/** Every source file under src/, by its path from src/, tests (and their
+ *  setup file) left out. */
 const FILES: Record<string, string> = Object.fromEntries(
   Object.entries(import.meta.glob('/src/**/*.{ts,svelte}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>)
-    .filter(([p]) => !p.endsWith('.test.ts'))
+    .filter(([p]) => !p.endsWith('.test.ts') && p !== '/src/test-setup.ts')
     .map(([p, text]) => [p.slice('/src/'.length), text]));
 
 /** Every place the app can reach the network, by file, with what opens it.
@@ -274,6 +275,7 @@ const ALLOWED: Record<string, { count: number; kind: 'server' | 'asset'; why: st
   'App.svelte': { count: 2, kind: 'server', why: "fetch('tables') behind Play with friends, and the page-load visit ping (VITE_VISITS, the Cloudflare deploy only)" },
   'lib/share.ts': { count: 1, kind: 'server', why: "a finished board's anonymous record (/boards): App.svelte calls it once a board is over, with Share results on, on the live site only" },
   'lib/table/remote.svelte.ts': { count: 2, kind: 'server', why: 'healthz and the WebSocket: only at a table link (#/t/...)' },
+  'lib/dd/sampled.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file, once at start-up (main.ts): the robots' sampled search" },
   'lib/dd/worker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: History and Review the deal" },
   'lib/dd/tableWorker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: the tricks table, on a tap" },
   'lib/dd/analysis.svelte.ts': { count: 2, kind: 'asset', why: "the solver's worker, and a HEAD of its script after a failed load" },

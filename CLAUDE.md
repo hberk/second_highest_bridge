@@ -78,7 +78,7 @@ GitHub Pages and the homelab were retired on 2026-11-22.
 ## Environment
 
 Python 3.9 or newer, standard library only. Developed on 3.9.13, and the full suite
-(236 tests as of 2026-10-22; 526 on 2026-12-07) passes unchanged on **3.12.10** — no source edits were
+(236 tests as of 2026-10-22; 532 on 2026-12-08) passes unchanged on **3.12.10** — no source edits were
 needed, because every file already starts with `from __future__ import annotations`.
 `.python-version` pins 3.12, the reference (below) and what CI and the fixtures use.
 A 3.12 virtualenv lives in `.venv/` (gitignored); `./.venv/Scripts/python.exe`

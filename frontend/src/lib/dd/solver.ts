@@ -40,8 +40,7 @@ export class DdSolver {
   }
 
   static async fromBytes(bytes: BufferSource): Promise<DdSolver> {
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    return new DdSolver(instance);
+    return new DdSolver(await WebAssembly.instantiate(await WebAssembly.compile(bytes), {}));
   }
 
   /** Load a board. Throws, naming the problem, on one the solver can't read. */
