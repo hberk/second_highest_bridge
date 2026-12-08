@@ -44,6 +44,10 @@ passed-out boards in History, and "Training" as the trainer's one name.
 - The trainer is called "Training" everywhere: the home screen, the
   desktop tab and the trainer's title (Fixes #84).
 
+**Settings**
+- The app's version is shown at the bottom of Settings, so a stale
+  home-screen app can be told apart from the current one.
+
 **Docs**
 - REQUIREMENTS brought up to date with v0.1.12-alpha; ROADMAP.md retired
   to docs/archive, REQUIREMENTS' order to build is the list.
