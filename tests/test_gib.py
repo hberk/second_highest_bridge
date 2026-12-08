@@ -3380,3 +3380,24 @@ def test_lebensohl_over_their_weak_two_doubled():
     # Five of the unbid major and 9+ points: game, where three is its cheapest.
     assert bid('9S 8S KH QH 8H 7H 5H AD 6D 5D 5C 4C 2C', '2S', 'X', 'Pass') == (
         '4H', '5+ ♥, 9+ points. To play.')
+
+
+def test_converting_pass_states_its_length_for_declarer():
+    # The user's idea (2026-12-08): a doubled declarer knows the defender who
+    # left it in holds the trumps. 1♦ (2♣) P (P) X P: West passes for penalty
+    # on ♣QT94; the alert says how many, so the count reads 4+ ♣ from trick 1.
+    auction = after('Pass', '1D', '2C', 'Pass', 'Pass', 'X', 'Pass')
+    call, alert = ai.ai_bid_explained('West', hand('7S 6S AH QH 7H 6H 3H 9D 3D QC 10C 9C 4C'),
+                                      auction)
+    assert call == 'Pass' and alert == "Penalty: converting partner's double, 4+ ♣.", alert
+    calls = [(w, c) for w, c in auction.calls] + [('West', call)]
+    shown = ai.shown_lengths(calls, {len(calls) - 1: alert})
+    assert shown['West'].get('C') == 4
+    old = gib.CONVERT_LENGTH_ALERT
+    try:
+        gib.CONVERT_LENGTH_ALERT = False
+        call, alert = ai.ai_bid_explained('West', hand('7S 6S AH QH 7H 6H 3H 9D 3D QC 10C 9C 4C'),
+                                          auction)
+        assert alert == "Penalty: converting partner's double, length in ♣."
+    finally:
+        gib.CONVERT_LENGTH_ALERT = old

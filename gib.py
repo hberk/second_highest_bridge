@@ -4802,6 +4802,20 @@ def _reverse_raised(ctx: Ctx, suit: str | None = None) -> bool:
 #: A reopening double on a doubleton in their suit needs extra values.
 REOPEN_DOUBLETON_HCP = 15
 REOPEN = "Reopening double: takeout. Partner may pass for penalty."
+#: A pass that leaves partner's takeout double in for penalty states how many
+#: of their suit it holds ("4+ ♥"), as a penalty double does. Declarer then
+#: plays with that length in the passer's hand from trick 1 (the floors that
+#: TableCount and the sampled search read). False: "length in ♥", no number,
+#: so the count knew nothing (the user's idea, 2026-12-08: 1♦ (2♣) P (P) X
+#: P P P, the passer held 4 clubs and partner 2).
+CONVERT_LENGTH_ALERT = True
+
+
+def _convert_alert(suit: str, n: int) -> str:
+    """The alert for passing partner's takeout double with n+ of their suit."""
+    if CONVERT_LENGTH_ALERT:
+        return f"Penalty: converting partner's double, {n}+ {SYM[suit]}."
+    return f"Penalty: converting partner's double, length in {SYM[suit]}."
 
 
 def _reopen_suit(ctx: Ctx, extra: int) -> str | None:
@@ -4849,7 +4863,7 @@ def _answer_reopening(ctx: Ctx) -> tuple | None:
     h = ctx.h
     x = strain_of(ctx.seq[0])
     if h.len[y] >= 4 and h.top(y, ('A', 'K', 'Q', 'J', '10')) >= 2 and h.hcp >= 6:
-        return 'Pass', f"Penalty: converting partner's double, length in {SYM[y]}."
+        return 'Pass', _convert_alert(y, 4)
     answer = "Natural, answering the reopening double."
     for z in sorted(MAJORS, key=lambda s: h.len[s], reverse=True):
         if z not in (x, y) and h.len[z] >= 4:
@@ -6104,7 +6118,7 @@ def _answer_extras_double(ctx: Ctx) -> tuple | None:
     y = strain_of(after[0][1])
     h = ctx.h
     if y in SUITS and h.len[y] >= 4 and h.top(y, ('A', 'K', 'Q', 'J', '10')) >= 2:
-        return 'Pass', f"Penalty: converting partner's double, length in {SYM[y]}."
+        return 'Pass', _convert_alert(y, 4)
     unbid = [s for s in SUITS if s != x and s not in [strain_of(c) for c in before]]
     shown = [s for s in unbid if s in MAJORS] or unbid
     mine = [s for s in shown if s != y]
@@ -8013,7 +8027,7 @@ def _advance(ctx: Ctx) -> tuple | None:
     if p == 'X' and WEAK_TWO_X_PENALTY and _weak_two_x_trap(ctx):
         their = strain_of(opening)
         if h.len[their] >= WEAK_TWO_X_PENALTY and h.top(their, ('A', 'K', 'Q', 'J', '10')) >= 2:
-            return 'Pass', f"Penalty: converting partner's double, length in {SYM[their]}."
+            return 'Pass', _convert_alert(their, WEAK_TWO_X_PENALTY)
     if p == 'X':
         stands = _passed_advancer(ctx)
         if stands:
