@@ -28,11 +28,10 @@ _LINE = {
 
 
 def _real_record() -> dict:
-    for raw in (ROOT / 'research' / 'data' / 'robot_lines.jsonl').read_text(encoding='utf-8').splitlines():
-        record = json.loads(raw)
-        if record['key'] == _LINE['key']:
-            return record
-    raise AssertionError("deal 1's line is missing from robot_lines.jsonl")
+    """Frozen in tests/fixtures/presolve_line.json, so robot_lines.jsonl can move on."""
+    record = json.loads((ROOT / 'tests' / 'fixtures' / 'presolve_line.json').read_text(encoding='utf-8'))
+    assert record['key'] == _LINE['key']
+    return record
 
 
 def _planned(record: dict, key: str, deal_id: int, strain: str = 'H') -> dict:
