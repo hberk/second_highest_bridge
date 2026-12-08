@@ -495,6 +495,15 @@ ADVANCE_NOT_THEIRS = True
 #: ...and the game answer (`_advance_game`) neither: 2♥ P 3♦ X P bid 4♥ on
 #: five hearts (the review of PR #68; the user's rule, 2026-11-11).
 ADVANCE_GAME_NOT_THEIRS = True
+#: Leave partner's takeout double in when the only answer is at the five
+#: level and I have no long suit (the user's board, 2026-12-08: 4♦ X P with
+#: ♠976 ♥54 ♦AT7 ♣T9874, 4 HCP, bid 5♣ and went five down doubled; 4♦
+#: doubled was two down). The answer at five needs ADVANCE_FIVE_LEN cards in
+#: the suit, or fewer than ADVANCE_FIVE_THEIRS cards in their suit.
+ADVANCE_FIVE_PASS = False
+ADVANCE_FIVE_LEN = 6
+ADVANCE_FIVE_THEIRS = 0
+ADVANCE_FIVE_ALERT = "Penalty pass: no long suit to bid at the five level."
 
 # The guide's opener-rebid tiers. Partner passing has already denied a response,
 # so these decide whether to speak again at all, not how high to go.
@@ -742,6 +751,10 @@ def _advance_double(player: str, partner: str, auction: AuctionState, ev: dict,
                          named if ADVANCE_GAME_NOT_THEIRS else frozenset())
     if game:
         return game
+    if (ADVANCE_FIVE_PASS and cheapest and parse_bid(cheapest)[0] >= 5
+            and len(groups[best]) < ADVANCE_FIVE_LEN and theirs in SUITS
+            and len(groups[theirs]) >= ADVANCE_FIVE_THEIRS):
+        return 'Pass', ADVANCE_FIVE_ALERT
     call = _cheapest(best, start, legal)
     if call and parse_bid(call)[0] <= max(ceiling, PARTSCORE_LEVEL):
         return call, answer(call)

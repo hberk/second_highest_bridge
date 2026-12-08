@@ -657,13 +657,20 @@ def opening(ctx: Ctx) -> tuple:
         return f"1{suit}", one_level_alert(suit)
     if not fourth and WEAK[0] <= h.hcp <= WEAK[1]:
         n = h.len[best]
-        if best in MAJORS and n >= 8 and ctx.ok(f"4{best}"):
+        if (best in MAJORS or PREEMPT_FOUR_MINOR) and n >= 8 and ctx.ok(f"4{best}"):
             return f"4{best}", f"8+ {SYM[best]}, 5-10 HCP. Pre-emptive."
         if n >= 7 and ctx.ok(f"3{best}"):
             return f"3{best}", f"7+ {SYM[best]}, 5-10 HCP. Pre-emptive."
         if n == 6 and best != 'C' and _weak_two_suit(ctx, best) and ctx.ok(f"2{best}"):
             return f"2{best}", f"6 {SYM[best]}, 5-10 HCP. Weak two."
     return 'Pass', "Not an opening hand."
+
+
+#: An eight-card minor opens at the four level, as an eight-card major does
+#: (the user's rule, 2026-12-08: "Open 3♦ with 7? 4♦ with 8." East dealt
+#: ♠QJ5 ♥9 ♦KQJ98543 ♣J and opened 3♦). Same 5-10 HCP as every pre-empt;
+#: nine cards already bid game (LONG_GAME). False: a minor opens at three.
+PREEMPT_FOUR_MINOR = True
 
 
 def _weak_two_suit(ctx: Ctx, suit: str) -> bool:
@@ -3595,7 +3602,7 @@ def _total_tricks(ctx: Ctx, decision: tuple | None) -> tuple | None:
 #: (JAM_NEVER_AGAIN off): +1.50 a board against +1.38 with it on.
 JAM_GAME = True
 JAM_FIT = 10
-JAM_OPENINGS = (1, 2, 3)
+JAM_OPENINGS = (1, 2, 3, 4)          # 4: 4m on eight (PREEMPT_FOUR_MINOR), 2026-12-08
 JAM_OVER_BIDS = True
 JAM_UNCONTESTED = True
 JAM_MINORS = True

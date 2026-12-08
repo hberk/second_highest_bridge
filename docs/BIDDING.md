@@ -1817,6 +1817,23 @@ cards, advancer names the suit at the cheapest level, three at most. Fresh deals
 hearts by North take 9 tricks double dummy, so 4♥ is down one where 2♥ made an overtrick: the rule wins on
 average, not on that board.
 
+**Eight-card minors open at four (2026-12-08, `PREEMPT_FOUR_MINOR` and `JAM_OPENINGS` 1-4, on).** The user's board: East
+dealt ♠QJ5 ♥9 ♦KQJ98543 ♣J (10 HCP) and opened 3♦: the 4-level pre-empt was for majors only, so an
+eight-card minor opened at three (nine bid 5m by `LONG_GAME`). The user's rule: seven cards open at
+three, eight at four. The switch opens 4m on 5-10 HCP like 4M. Fresh deals, seeds 7M/8M/9M, 2,000
+each (`/mnt/project-files/preempt-four-minor/`), 38 auctions changed: alone +0.02, -0.00, +0.05 points
+a board (t = +0.4, -0.0, +0.7; 20 better, 10 worse), because responder's jam to 5m over 3m
+(`JAM_OPENINGS` 1-3) was lost over 4m. With `JAM_OPENINGS` (1, 2, 3, 4) as well: **+0.10, -0.00,
++0.13** (t = +2.4, -0.0, +2.2; 19 better, 4 worse). The user switched both on.
+
+**Penalty pass at the five level (2026-12-08, `ai.ADVANCE_FIVE_PASS`, off).** Same board, with 4♦:
+4♦ X P and North ♠976 ♥54 ♦AT7 ♣T9874 (4 HCP) answered 5♣ (`_advance_double` always answers),
+doubled five down; 4♦ doubled is two down. The switch passes when the cheapest answer is at the
+five level and the best suit has fewer than `ADVANCE_FIVE_LEN` (6) cards. Fresh deals 3 x 2,000
+against the 4m defaults (`/mnt/project-files/advance-five-pass/`): **+0.52, +0.01, +0.06** points a
+board (t = +2.4, +0.2, +1.0; 8 better, 1 worse). Also needing 2+ in their suit: the same. Seven
+cards to answer: +0.48, -0.17, -0.03.
+
 - **Artificial calls are read for what they show** (`gib.ARTIFICIAL_READ`,
   the user, 2026-11-22: "I don't want to see artificial bids read as natural
   anymore"). `ai._reads_as` reads each bid from the auction alone: the
