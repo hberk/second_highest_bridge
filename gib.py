@@ -6609,6 +6609,56 @@ def _nt_2c_systems(ctx: Ctx) -> tuple | None:
     return None
 
 
+#: Our 1NT overcall of their one-level suit, then their suit bid, (1x) 1NT
+#: (2y) ?: a bid of opener's suit x is never natural, as the 1NT bidder
+#: already stops it (the user, 2026-12-08). It is Stayman: 10+ HCP and four
+#: cards in a major neither of them bid, game forcing. The 1NT bidder shows
+#: such a major, else bids 3NT; partner raises a fit to game, else 3NT.
+#: False: x is natural (5+, to play at two, game forcing at three).
+NT_OVERCALL_STAYMAN = True
+NT_OVERCALL_STAYMAN_ALERT = "Stayman: 10+ HCP, 4 cards in a major they haven't bid. Artificial."
+
+
+def _nt_overcall_opening(ctx: Ctx) -> str | None:
+    """Their opening suit when our first call was a 1NT overcall of it."""
+    if not (NT_OVERCALL_STAYMAN and NT_OVERCALL_LEBENSOHL) or ctx.we_opened \
+            or not ctx.seq or ctx.seq[0] != '1NT':
+        return None
+    first = next((c for _, c in ctx.calls if c != 'Pass'), '')
+    if level_of(first) != 1 or strain_of(first) not in SUITS:
+        return None
+    return strain_of(first)
+
+
+def _nt_overcall_stayman(ctx: Ctx, opened: str, their: str) -> tuple | None:
+    """The rounds after partner's (or my) Stayman bid of opener's suit."""
+    seq, h = ctx.seq, ctx.h
+    if len(seq) < 2 or strain_of(seq[1]) != opened:
+        return None
+    unbid = [m for m in MAJORS if m not in (opened, their)]
+    if ctx.i_am_opener() and len(seq) == 2:
+        for m in sorted(unbid, key=lambda m: -h.len[m]):
+            call = ctx.cheapest(m, 2)
+            if h.len[m] >= 4 and call and level_of(call) <= 4:
+                return call, f"4+ {SYM[m]}, answering Stayman."
+        if ctx.ok('3NT'):
+            return '3NT', "No four-card major to show."
+        return 'Pass', "No room."
+    if not ctx.i_am_opener() and len(seq) == 3:
+        answer = seq[2]
+        s = strain_of(answer)
+        if answer == '3NT' or level_of(answer) >= 4:
+            return 'Pass', "Partner placed the contract."
+        if s in MAJORS and h.len[s] >= 4 and ctx.ok(f"4{s}"):
+            return f"4{s}", TO_PLAY
+        if ctx.ok('3NT'):
+            return '3NT', TO_PLAY
+        return 'Pass', "No room."
+    if len(seq) >= 4:
+        return 'Pass', "Partner placed the contract."
+    return None
+
+
 def _nt_interference(ctx: Ctx) -> tuple | None:
     """Our 1NT/2NT/2C was overcalled. Over 2C, a double is Stayman;
     otherwise Lebensohl: 2NT relays to 3C, a two-level suit is to play, a
@@ -6645,6 +6695,12 @@ def _nt_interference(ctx: Ctx) -> tuple | None:
                 return '3NT', TO_PLAY
         return 'Pass', "Nothing to show."
     their = strain_of(lb)
+    opened = _nt_overcall_opening(ctx)
+    if opened and len(seq) >= 2:
+        stayman = _nt_overcall_stayman(ctx, opened, strain_of(ctx.calls[
+            next(k for k, (w, c) in enumerate(ctx.calls) if w in (ctx.me, ctx.pd) and c == '1NT') + 1][1]))
+        if stayman:
+            return stayman
     if len(seq) == 1 and not ctx.i_am_opener():
         if lb == '2C' and ctx.calls[-1][1] == '2C' and ctx.ok('X') and \
                 any(h.len[m] >= 4 for m in MAJORS) and h.hcp >= 8:
@@ -6661,16 +6717,22 @@ def _nt_interference(ctx: Ctx) -> tuple | None:
             if (not five if h.hcp < 10 else
                     h.len[other] >= 4 or h.len[their] >= 4 or not (five or h.stopper(their))):
                 return 'X', f"Negative: {NEG_X_HCP}+ HCP."
+        if opened and h.hcp >= 10:
+            unbid = [m for m in MAJORS if m not in (opened, their)]
+            call = ctx.cheapest(opened, 2)
+            if (any(h.len[m] == 4 for m in unbid) and not any(h.len[m] >= 5 for m in unbid)
+                    and call and level_of(call) <= 3):
+                return call, NT_OVERCALL_STAYMAN_ALERT
         if h.hcp >= 10:
             for s in sorted(SUITS, key=lambda s: h.len[s], reverse=True):
-                if s != their and h.len[s] >= 5:
+                if s != their and s != opened and h.len[s] >= 5:
                     call = ctx.cheapest(s, 3)
                     if call and level_of(call) == 3:
                         return call, f"5+ {SYM[s]}, game forcing."
             if (their not in SUITS or h.stopper(their)) and ctx.ok('3NT'):
                 return '3NT', "Game values, stopper."
         for s in sorted(SUITS, key=lambda s: h.len[s], reverse=True):
-            if s != their and h.len[s] >= 5:
+            if s != their and s != opened and h.len[s] >= 5:
                 call = ctx.cheapest(s, 2)
                 if NT_2C_SYSTEMS and lb == '2C' and call in ('2D', '2H'):
                     call = '3' + s                   # 2♦ and 2♥ are transfers
@@ -6696,7 +6758,7 @@ def _nt_interference(ctx: Ctx) -> tuple | None:
         return 'Pass', "Relay interrupted."
     if not ctx.i_am_opener() and len(seq) == 3 and seq[1] == '2NT' and seq[2] == '3C':
         for s in sorted(SUITS, key=lambda s: h.len[s], reverse=True):
-            if h.len[s] >= 5:
+            if h.len[s] >= 5 and s != opened:
                 if s == 'C':
                     return 'Pass', "Clubs, to play."
                 call = ctx.cheapest(s, 3)

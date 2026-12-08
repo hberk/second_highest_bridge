@@ -1517,6 +1517,33 @@ def test_lebensohl_after_our_1nt_overcall():
         gib.NT_OVERCALL_LEBENSOHL = True
 
 
+
+def test_opener_suit_after_our_nt_overcall_is_stayman():
+    """(1x) 1NT (2y): a bid of opener's suit is Stayman, never natural, as the
+    1NT bidder already stops it (the user, 2026-12-08; NT_OVERCALL_STAYMAN).
+    Over 2♣ the double is already Stayman."""
+    c = ('1S', '1NT', '2D')
+    # 11 HCP with four hearts: 2♠ asks, not 3NT.
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', *c) == ('2S', gib.NT_OVERCALL_STAYMAN_ALERT)
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', '1C', '1NT', '2D')[0] == '3C'
+    # The overcaller shows the major, else bids 3NT.
+    assert bid('AS QS 5S KH JH 9H 4H KD JD 6D AC 8C 7C', *c, '2S', 'Pass') == (
+        '3H', '4+ ♥, answering Stayman.')
+    assert bid('AS QS 5S KH JH 9H KD JD 6D 4D AC 8C 7C', *c, '2S', 'Pass') == (
+        '3NT', 'No four-card major to show.')
+    # Partner raises the fit to game, else 3NT; the overcaller passes either.
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', *c, '2S', 'Pass', '3H', 'Pass')[0] == '4H'
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', *c, '2S', 'Pass', '3NT', 'Pass')[0] == 'Pass'
+    assert bid('AS QS 5S KH JH 9H 4H KD JD 6D AC 8C 7C', *c, '2S', 'Pass', '3H', 'Pass', '4H', 'Pass')[0] == 'Pass'
+    # Five of opener's suit is no longer bid: weak, the hand passes.
+    weak = 'QS JS 9S 8S 7S 5H 4H 3H 8D 7D 9C 8C 2C'
+    assert bid(weak, *c)[0] == 'Pass'
+    gib.NT_OVERCALL_STAYMAN = False
+    try:
+        assert bid(weak, *c) == ('2S', '5+ ♠, to play.')
+    finally:
+        gib.NT_OVERCALL_STAYMAN = True
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_') and callable(fn):

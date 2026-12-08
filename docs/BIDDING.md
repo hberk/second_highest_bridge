@@ -1533,6 +1533,15 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   three sets of 2,000 (37 auctions changed, 22 better, 8 worse); the gains
   are partscore competition, not games. The losses: relay, 3♣, opener
   doubles, a 3♦/3♥ sign-off goes down.
+- **Opener's suit after our 1NT overcall is Stayman** (2026-12-08, the
+  user's call: the 1NT bidder already stops it). After (1x) 1NT (2y), a bid
+  of x is never natural: it is Stayman, 10+ HCP and four cards in a major
+  neither of them bid, game forcing; the 1NT bidder shows the major, else
+  bids 3NT, and partner raises a fit to game, else 3NT
+  (`gib.NT_OVERCALL_STAYMAN`). Over 2♣ the double is already Stayman, and
+  over 2♥/2♠ the negative double shows the other major, so in practice it is
+  bid only over 2♦; most of the spot (about 14 in 1,000 deals) is their raise
+  of opener's suit. 0 auctions changed in three sets of 1,000.
 - **Three rules from expert calls at the gaps** (2026-12-07, ROBOT_PROGRESS
   12-07). 39,586 championship boards (1996-2002) replayed through the robots:
   of 64,147 expert calls where GIB hands off and no defined rule answers,

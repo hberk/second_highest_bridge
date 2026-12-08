@@ -5738,6 +5738,53 @@ function nt2CSystems(ctx: Ctx): Decision | null {
   return null;
 }
 
+// Our 1NT overcall of their one-level suit, then their suit bid, (1x) 1NT
+// (2y) ?: a bid of opener's suit x is never natural, as the 1NT bidder
+// already stops it (the user, 2026-12-08). It is Stayman: 10+ HCP and four
+// cards in a major neither of them bid, game forcing. The 1NT bidder shows
+// such a major, else bids 3NT; partner raises a fit to game, else 3NT.
+// False: x is natural (5+, to play at two, game forcing at three).
+export const NT_OVERCALL_STAYMAN = true;
+export const NT_OVERCALL_STAYMAN_ALERT = "Stayman: 10+ HCP, 4 cards in a major they haven't bid. Artificial.";
+
+/** Their opening suit when our first call was a 1NT overcall of it. */
+function ntOvercallOpening(ctx: Ctx): Suit | null {
+  if (!(NT_OVERCALL_STAYMAN && NT_OVERCALL_LEBENSOHL) || ctx.weOpened || !ctx.seq.length || ctx.seq[0] !== '1NT') {
+    return null;
+  }
+  const openingCall = ctx.calls.find(([, c]) => c !== 'Pass');
+  const first = openingCall ? openingCall[1] : '';
+  const s = strainOf(first);
+  if (levelOf(first) !== 1 || !isSuit(s)) return null;
+  return s as Suit;
+}
+
+/** The rounds after partner's (or my) Stayman bid of opener's suit. */
+function ntOvercallStayman(ctx: Ctx, opened: Suit, their: string | null): Decision | null {
+  const seq = ctx.seq;
+  const h = ctx.h;
+  if (seq.length < 2 || strainOf(seq[1]) !== opened) return null;
+  const unbid = MAJORS.filter((m) => m !== opened && m !== their);
+  if (ctx.iAmOpener() && seq.length === 2) {
+    for (const m of sortedBy(unbid, (t) => [-h.len[t]])) {
+      const call = ctx.cheapest(m, 2);
+      if (h.len[m] >= 4 && call && levelOf(call) <= 4) return [call, `4+ ${SYM[m]}, answering Stayman.`];
+    }
+    if (ctx.ok('3NT')) return ['3NT', 'No four-card major to show.'];
+    return ['Pass', 'No room.'];
+  }
+  if (!ctx.iAmOpener() && seq.length === 3) {
+    const answer = seq[2];
+    const s = strainOf(answer);
+    if (answer === '3NT' || levelOf(answer) >= 4) return ['Pass', 'Partner placed the contract.'];
+    if (isMajor(s) && h.len[s as Suit] >= 4 && ctx.ok(`4${s}`)) return [`4${s}`, TO_PLAY];
+    if (ctx.ok('3NT')) return ['3NT', TO_PLAY];
+    return ['Pass', 'No room.'];
+  }
+  if (seq.length >= 4) return ['Pass', 'Partner placed the contract.'];
+  return null;
+}
+
 function ntInterference(ctx: Ctx): Decision | null {
   const seq = ctx.seq;
   const h = ctx.h;
@@ -5771,6 +5818,12 @@ function ntInterference(ctx: Ctx): Decision | null {
     return ['Pass', 'Nothing to show.'];
   }
   const their = strainOf(lb);
+  const opened = ntOvercallOpening(ctx);
+  if (opened && seq.length >= 2) {
+    const at = ctx.calls.findIndex(([w, c]) => (w === ctx.me || w === ctx.pd) && c === '1NT');
+    const stayman = ntOvercallStayman(ctx, opened, strainOf(ctx.calls[at + 1][1]));
+    if (stayman) return stayman;
+  }
   if (seq.length === 1 && !ctx.iAmOpener()) {
     if (lb === '2C' && lastCall[1] === '2C' && ctx.ok('X') && MAJORS.some((m) => h.len[m] >= 4) && h.hcp >= 8) {
       return ['X', STAYMAN_DOUBLE];
@@ -5786,9 +5839,16 @@ function ntInterference(ctx: Ctx): Decision | null {
         return ['X', `Negative: ${NEG_X_HCP}+ HCP.`];
       }
     }
+    if (opened && h.hcp >= 10) {
+      const unbid = MAJORS.filter((m) => m !== opened && m !== their);
+      const call = ctx.cheapest(opened, 2);
+      if (unbid.some((m) => h.len[m] === 4) && !unbid.some((m) => h.len[m] >= 5) && call && levelOf(call) <= 3) {
+        return [call, NT_OVERCALL_STAYMAN_ALERT];
+      }
+    }
     if (h.hcp >= 10) {
       for (const s of sortedBy(SUITS, (t) => [h.len[t]], true)) {
-        if (s !== their && h.len[s] >= 5) {
+        if (s !== their && s !== opened && h.len[s] >= 5) {
           const call = ctx.cheapest(s, 3);
           if (call && levelOf(call) === 3) return [call, `5+ ${SYM[s]}, game forcing.`];
         }
@@ -5796,7 +5856,7 @@ function ntInterference(ctx: Ctx): Decision | null {
       if ((!isSuit(their) || h.stopper(their)) && ctx.ok('3NT')) return ['3NT', 'Game values, stopper.'];
     }
     for (const s of sortedBy(SUITS, (t) => [h.len[t]], true)) {
-      if (s !== their && h.len[s] >= 5) {
+      if (s !== their && s !== opened && h.len[s] >= 5) {
         let call = ctx.cheapest(s, 2);
         if (NT_2C_SYSTEMS && lb === '2C' && (call === '2D' || call === '2H')) call = `3${s}`;   // transfers
         if (call && levelOf(call) === 2) return [call, `5+ ${SYM[s]}, to play.`];
@@ -5823,7 +5883,7 @@ function ntInterference(ctx: Ctx): Decision | null {
   }
   if (!ctx.iAmOpener() && seq.length === 3 && seq[1] === '2NT' && seq[2] === '3C') {
     for (const s of sortedBy(SUITS, (t) => [h.len[t]], true)) {
-      if (h.len[s] >= 5) {
+      if (h.len[s] >= 5 && s !== opened) {
         if (s === 'C') return ['Pass', 'Clubs, to play.'];
         const call = ctx.cheapest(s, 3);
         if (call && levelOf(call) === 3) return [call, `5+ ${SYM[s]}, to play.`];
