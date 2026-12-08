@@ -134,7 +134,7 @@ export const ADVANCE_GAME_LEN = 5;
 export const ADVANCE_NOT_THEIRS = true;
 // Leave partner's takeout double in when the only answer is at the five level
 // and I have no long suit (the user's board, 2026-12-08; see ai.py).
-export const ADVANCE_FIVE_PASS = false;
+export const ADVANCE_FIVE_PASS = true;
 export const ADVANCE_FIVE_LEN = 6;
 export const ADVANCE_FIVE_THEIRS = 0;
 export const ADVANCE_FIVE_ALERT = 'Penalty pass: no long suit to bid at the five level.';

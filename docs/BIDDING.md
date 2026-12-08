@@ -1826,13 +1826,17 @@ a board (t = +0.4, -0.0, +0.7; 20 better, 10 worse), because responder's jam to 
 (`JAM_OPENINGS` 1-3) was lost over 4m. With `JAM_OPENINGS` (1, 2, 3, 4) as well: **+0.10, -0.00,
 +0.13** (t = +2.4, -0.0, +2.2; 19 better, 4 worse). The user switched both on.
 
-**Penalty pass at the five level (2026-12-08, `ai.ADVANCE_FIVE_PASS`, off).** Same board, with 4♦:
+**Penalty pass at the five level (2026-12-08, `ai.ADVANCE_FIVE_PASS`, on).** Same board, with 4♦:
 4♦ X P and North ♠976 ♥54 ♦AT7 ♣T9874 (4 HCP) answered 5♣ (`_advance_double` always answers),
 doubled five down; 4♦ doubled is two down. The switch passes when the cheapest answer is at the
 five level and the best suit has fewer than `ADVANCE_FIVE_LEN` (6) cards. Fresh deals 3 x 2,000
 against the 4m defaults (`/mnt/project-files/advance-five-pass/`): **+0.52, +0.01, +0.06** points a
 board (t = +2.4, +0.2, +1.0; 8 better, 1 worse). Also needing 2+ in their suit: the same. Seven
-cards to answer: +0.48, -0.17, -0.03.
+cards to answer: +0.48, -0.17, -0.03. The user switched it on. By strength and vulnerability (the
+user asked, `/mnt/project-files/advance-five-pass/r2/`, 3 x 2,000 with the rule on): seven cards with 8+
+points 1 better, 7 worse; seven at favourable 1 better, 2 worse; seven at unfavourable 0 better, 2
+worse; five with 8+ points 1 better, 1 worse; five at either vulnerability 1 changed in total. None
+kept: the plain six-card bar stays.
 
 - **Artificial calls are read for what they show** (`gib.ARTIFICIAL_READ`,
   the user, 2026-11-22: "I don't want to see artificial bids read as natural
