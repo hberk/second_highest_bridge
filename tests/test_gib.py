@@ -201,6 +201,16 @@ def test_eight_card_minor_opens_at_four():
     finally:
         gib.PREEMPT_FOUR_MINOR = saved
 
+
+def test_penalty_pass_instead_of_a_weak_five_level_answer():
+    # The user's board (2026-12-08): 4♦ X P with ♠976 ♥54 ♦AT7 ♣T9874 bid
+    # 5♣ and went five down doubled; 4♦ doubled was two down.
+    north = '9S 7S 6S 5H 4H AD 10D 7D 10C 9C 8C 7C 4C'
+    call, alert = bid(north, '4D', 'X', 'Pass', dealer='East')
+    assert call == 'Pass' and alert.startswith('Penalty pass')
+    six = '9S 7S 6H 5H AD 10D 7D 10C 9C 8C 7C 4C 3C'
+    assert bid(six, '4D', 'X', 'Pass', dealer='East')[0] == '5C'
+
 # ── Notrump: Stayman, transfers, Texas, Gerber, quantitative ─────────────────
 
 def test_stayman():

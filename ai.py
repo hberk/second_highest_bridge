@@ -500,7 +500,7 @@ ADVANCE_GAME_NOT_THEIRS = True
 #: ♠976 ♥54 ♦AT7 ♣T9874, 4 HCP, bid 5♣ and went five down doubled; 4♦
 #: doubled was two down). The answer at five needs ADVANCE_FIVE_LEN cards in
 #: the suit, or fewer than ADVANCE_FIVE_THEIRS cards in their suit.
-ADVANCE_FIVE_PASS = False
+ADVANCE_FIVE_PASS = True
 ADVANCE_FIVE_LEN = 6
 ADVANCE_FIVE_THEIRS = 0
 ADVANCE_FIVE_ALERT = "Penalty pass: no long suit to bid at the five level."
