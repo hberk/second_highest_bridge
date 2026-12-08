@@ -125,7 +125,7 @@
         <div class="dk-main">
           <header class="topbar bt-top">
             <div class="topbar-center">
-              <div class="topbar-title">Bidding training · board {trainer.boardNum}</div>
+              <div class="topbar-title">Training · board {trainer.boardNum}</div>
               <div class="topbar-sub">bid only, no play</div>
             </div>
           </header>
@@ -151,7 +151,7 @@
       <header class="topbar bt-top">
         <span></span>
         <div class="topbar-center">
-          <div class="topbar-title">Bidding training · board {trainer.boardNum}</div>
+          <div class="topbar-title">Training · board {trainer.boardNum}</div>
           <div class="topbar-sub">{trainer.dealer} deals · {VUL[trainer.vulnerability]} · bid only, no play</div>
         </div>
         <button class="icon-btn" aria-label="Show the whole auction" onclick={() => (auctionOpen = true)}>

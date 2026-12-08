@@ -55,7 +55,7 @@
 
   <nav class="home-actions" aria-label="Start">
     <button class="btn primary full huge" onclick={onplay}>{live ? `Resume board ${game.boardNum}` : 'Play'}</button>
-    <button class="btn ghost full big" onclick={ontraining}>Bidding training</button>
+    <button class="btn ghost full big" onclick={ontraining}>Training</button>
     <button class="btn ghost full big" onclick={onchallenge}>Challenge the robots</button>
     <button class="btn ghost full big" onclick={onfriends}>Play with friends</button>
     <div class="home-links">
