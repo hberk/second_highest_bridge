@@ -31,6 +31,9 @@ passed-out boards in History, and "Training" as the trainer's one name.
   over a 1NT opening (+0.02/+0.11/+0.14 a board).
   A bid of opener's suit there is Stayman, never natural, as the 1NT bidder
   already stops it.
+- An eight-card minor opens at the four level (seven at three), and
+  partner's jam to five of the minor works over it too
+  (+0.10/-0.00/+0.13 a board).
 - The negative doubler raises opener's 1NT rebid: 2NT invites, 3NT on
   more; opener accepts on 14 (`NEG_X_NT_RAISE`, 14-16).
 - An answer to a reopening or balancing double never bids their suit
