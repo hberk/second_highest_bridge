@@ -510,6 +510,11 @@ from the variant's side; t as above.
 | 12-07 | ...responder balances 1x (P) 1y (2z) P (P) with a double on 0-2 of theirs and 8+ judgement points; opener leaves it in with three of theirs, else raises y with three, rebids five of x or bids a four-card suit (`EXPERT_BALANCE_X`) | +0.04, +0.03, -0.01 | +0.78, +0.59, -0.63 | 7 (5, 2), 6 (4, 2), 6 (2, 4) | on (your pick) |
 | 12-07 | ...the takeout doubler with extras over (1x) X (P) 2y (P): raise with four (17+, 15+ over a jump advance), 2NT strong balanced with a stopper, or a five-card suit (`EXPERT_DOUBLER_EXTRAS`). The raises of a jump advance went down | -0.04, -0.00, 0.00 | -1.89, -1.00, 0.00 | 9 (0, 6), 7 (0, 1), 0 | off |
 | 12-07 | ...the three kept rules together (the two reopening doubles, partner taking the three-level one out, and the balancing double; `r3/`) | +0.05, +0.29, +0.09 | +0.66, +2.12, +1.18 | 35 (20 better, 15 worse), 25 (16, 9), 27 (16, 11) | on (your pick) |
+| 12-08 | No takeout double after their strong 2♣: only the lead double or the penalty double of their game (your board: 2♣ P 2♦ P 2NT P 3♠ P 4♣ X; `STRONG_2C_NO_TAKEOUT`). Fresh deals with a 22+ HCP hand, 3 x 2,000 (`/mnt/project-files/strong-2c-contested/`; plain deals changed nothing in 4,000) | +0.04, +0.00, +0.09 | +1.00, 0.00, +1.19 | 10 (1, 0), 3 (0, 0), 9 (2, 3) | on (your pick) |
+| 12-08 | Our strong 2♣ stays forcing when they bid in: forcing pass, then the 2♣ side never passes below game (penalty X with four trumps, 3NT, else a suit or X; `GF_2C_CONTESTED`, `GF_2C_PENALTY_LEN` 4, `GF_2C_NT`, `GF_2C_X_LAST`; your board 2♣ P 2♦ P 2♠ 3♥ P P P) | -0.37, -0.05, -0.13 | -2.66, -0.42, -1.08 | 74 (37, 37), 39 (19, 20), 47 (18, 29) | off (sub-switches) |
+| 12-08 | ...after the forcing pass a suit bid only (no penalty X, no 3NT; it may still pass with no suit) | +0.05, +0.14, +0.17 | +0.33, +1.16, +1.46 | 70 (45, 22), 54 (28, 24), 40 (28, 12) | on (your pick) |
+| 12-08 | ...with 3NT as well | -0.16, +0.01, +0.01 | -0.98, +0.03, +0.11 | 72 (39, 33), 39 (21, 17), 40 (17, 23) | off |
+| 12-08 | ...both kept together (no takeout X, suit bids only) | +0.09, +0.14, +0.27 | +0.67, +1.16, +1.88 | 80 (46, 22), 57 (28, 24), 49 (30, 15) | on (your pick) |
 
 ### The previous system (`ai_bid`)
 

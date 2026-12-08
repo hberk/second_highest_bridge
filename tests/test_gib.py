@@ -3313,15 +3313,22 @@ def test_no_takeout_double_over_their_strong_2c():
 
 def test_our_strong_2c_stays_forcing_when_they_bid():
     """The user's board, 2026-12-08: 2♣ P 2♦ P 2♠ 3♥ P P P, sold out with
-    3NT and 5♣ cold. North's pass is forcing; South never passes 3♥."""
+    3NT and 5♣ cold. North's pass is forcing; South bids a suit over 3♥
+    (the user's pick, 2026-12-08: suit bids only, as measured)."""
     north = '6S 5S 10H KD 9D 8D 7D 2D QC 9C 6C 5C 4C'
     south = 'AS KS JS 7S 2S AH 8H QD JD AC KC 10C 8C'
     calls = ('2C', 'Pass', '2D', 'Pass', '2S', '3H')
     assert bid(north, *calls, dealer='South') == ('Pass', gib.GF_2C_FORCING_PASS)
-    assert bid(south, *calls, 'Pass', 'Pass', dealer='South')[0] == '3NT'
-    # Four of their suit after partner's forcing pass: penalty.
+    assert bid(south, *calls, 'Pass', 'Pass', dealer='South')[0] == '3S'
+    # Measured worse and off: a penalty double with four of their suit, 3NT.
     four = 'AS KS JS 7S 2S AH 8H 6H 4H AC KC 10C 8C'
-    assert bid(four, *calls, 'Pass', 'Pass', dealer='South') == ('X', gib.GF_2C_PENALTY_X)
+    assert bid(four, *calls, 'Pass', 'Pass', dealer='South')[0] == '3S'
+    gib.GF_2C_PENALTY_LEN, gib.GF_2C_NT = 4, True
+    try:
+        assert bid(four, *calls, 'Pass', 'Pass', dealer='South')[0] == 'X'
+        assert bid(south, *calls, 'Pass', 'Pass', dealer='South')[0] == '3NT'
+    finally:
+        gib.GF_2C_PENALTY_LEN, gib.GF_2C_NT = 0, False
     # 2♣ 2♦ 2NT is not forcing: no change there.
     assert not gib._strong_2c_forced(gib.Ctx('South', hand(south), after(
         '2C', 'Pass', '2D', 'Pass', '2NT', '3H', 'Pass', 'Pass', dealer='South')))

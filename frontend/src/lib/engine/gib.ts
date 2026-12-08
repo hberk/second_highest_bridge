@@ -2561,11 +2561,10 @@ export const GF_MINOR_STOP = true;
  *  a pass straight over their bid is forcing, and after partner's forcing
  *  pass we never pass below game (gib.py GF_2C_CONTESTED). */
 export const GF_2C_CONTESTED = true;
-export const GF_2C_PENALTY_LEN = 4;          // 0: no penalty double after the forcing pass
-export const GF_2C_NT = true;                // 3NT allowed as the forced call
-export const GF_2C_X_LAST = true;            // the "no clear bid" double as the last resort
+export const GF_2C_PENALTY_LEN = 0;          // 4: penalty X with four trumps (measured worse)
+export const GF_2C_NT = false;               // true: 3NT as the forced call (measured worse)
+export const GF_2C_X_LAST = false;           // true: a "no clear bid" double as the last resort
 export const GF_2C_FORCING_PASS = 'Forcing pass: partner must act.';
-export const GF_2C_PENALTY_X = `Penalty: ${GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing.`;
 export const GF_2C_FORCED_X = 'Game forcing, no clear bid: penalty-oriented.';
 
 function strong2cForced(ctx: Ctx): boolean {
@@ -2588,7 +2587,7 @@ function strong2cContested(ctx: Ctx): Decision | null {
   if (!(n >= 3 && ctx.calls[n - 1][1] === 'Pass' && ctx.calls[n - 2][0] === ctx.pd
         && ctx.calls[n - 2][1] === 'Pass' && ctx.calls[n - 3][1] === lb)) return null;
   const h = ctx.h;
-  if (GF_2C_PENALTY_LEN && isSuit(their) && h.len[their as Suit] >= GF_2C_PENALTY_LEN && ctx.ok('X')) return ['X', GF_2C_PENALTY_X];
+  if (GF_2C_PENALTY_LEN && isSuit(their) && h.len[their as Suit] >= GF_2C_PENALTY_LEN && ctx.ok('X')) return ['X', `Penalty: ${GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing.`];
   const forced = continuation(ctx);
   if (forced[0] !== 'Pass' && ctx.legal.includes(forced[0])
       && (strainOf(forced[0]) !== 'NT' || (GF_2C_NT && (!isSuit(their) || h.stopper(their as Suit))))

@@ -2937,11 +2937,10 @@ GF_MINOR_STOP = True
 #: 5♣ cold). Before, `_nt_interference` read the 2♣ like a 1NT opening:
 #: below 8 HCP and a five-card suit it passed, and so did the 2♣ bidder.
 GF_2C_CONTESTED = True
-GF_2C_PENALTY_LEN = 4          # 0: no penalty double after the forcing pass
-GF_2C_NT = True                # 3NT allowed as the forced call
-GF_2C_X_LAST = True            # the "no clear bid" double as the last resort
+GF_2C_PENALTY_LEN = 0          # 4: penalty X with four trumps (measured worse)
+GF_2C_NT = False               # True: 3NT as the forced call (measured worse)
+GF_2C_X_LAST = False           # True: a "no clear bid" double as the last resort
 GF_2C_FORCING_PASS = "Forcing pass: partner must act."
-GF_2C_PENALTY_X = f"Penalty: {GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing."
 GF_2C_FORCED_X = "Game forcing, no clear bid: penalty-oriented."
 
 
@@ -2974,7 +2973,7 @@ def _strong_2c_contested(ctx: Ctx) -> tuple | None:
         return None
     h = ctx.h
     if GF_2C_PENALTY_LEN and their in SUITS and h.len[their] >= GF_2C_PENALTY_LEN and ctx.ok('X'):
-        return 'X', GF_2C_PENALTY_X
+        return 'X', f"Penalty: {GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing."
     forced = continuation(ctx)
     if forced[0] != 'Pass' and forced[0] in ctx.legal and (
             strain_of(forced[0]) != 'NT' or (GF_2C_NT and (their not in SUITS or h.stopper(their)))) \
