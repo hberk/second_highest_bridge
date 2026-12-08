@@ -34,13 +34,15 @@ passed-out boards in History, and "Training" as the trainer's one name.
 - After our 1NT overcall and their suit bid, the robots play Lebensohl as
   over a 1NT opening (+0.02/+0.11/+0.14 a board).
   A bid of opener's suit there is Stayman, never natural, as the 1NT bidder
-  already stops it.
+  already stops it; a game in opener's suit is never natural either, and
+  Texas stays on (4♦ for hearts, 4♥ for spades).
 - An eight-card minor opens at the four level (seven at three), and
   partner's jam to five of the minor works over it too
   (+0.10/-0.00/+0.13 a board).
 - Strong 2♣ in competition: no takeout double over their strong 2♣, and
   our 2♣ stays forcing when they bid in (a forcing pass, then suit bids
-  only; +0.09/+0.14/+0.27 a board on 22+ HCP deals).
+  only; +0.09/+0.14/+0.27 a board on 22+ HCP deals). The pass over their
+  bid is alerted "our 2♣ hand decides", as the 2♣ side may still pass.
 - When the only answer to partner's takeout double is at the five level
   and there is no six-card suit, the advancer passes for penalty
   (+0.52/+0.01/+0.06).

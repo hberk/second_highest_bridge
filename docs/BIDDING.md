@@ -979,7 +979,9 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   3NT (`GF_2C_NT`) and a last-resort double (`GF_2C_X_LAST`) all lost on fresh
   deals with a 22+ HCP hand and are off, so the 2♣ side can still pass with no
   suit to bid, and partner may pass its suit bid below game (`GF_NO_PASS` is
-  uncontested only). Figures in ROBOT_PROGRESS.md, 12-08.
+  uncontested only). Figures in ROBOT_PROGRESS.md, 12-08. Since the 2♣ side
+  may pass, the pass is alerted "Pass over their bid: our 2♣ hand decides."
+  (`GF_2C_FORCING_PASS`), not "partner must act" (the user, 2026-12-08).
 - **Lead-directing doubles** (`gib.LEAD_DOUBLE`, `LEAD_DOUBLE_JUDGE`; the
   user's call, 2026-10-28). A double of an opponents' artificial suit bid
   (Stayman, a transfer, the 2♣ opening, the 2♦ waiting response, a splinter or
@@ -1555,7 +1557,13 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   (`gib.NT_OVERCALL_STAYMAN`). Over 2♣ the double is already Stayman, and
   over 2♥/2♠ the negative double shows the other major, so in practice it is
   bid only over 2♦; most of the spot (about 14 in 1,000 deals) is their raise
-  of opener's suit. 0 auctions changed in three sets of 1,000.
+  of opener's suit. 0 auctions changed in three sets of 1,000. Nor is a
+  game in opener's suit natural: `_major_over_notrump` no longer turns 3NT
+  into 4♥ on (1♥) 1NT (2♦) with seven hearts, as their suit splits badly.
+  Texas stays on there (`gib.NT_OVERCALL_TEXAS`, the user's call): game
+  values and six of a major neither of them bid bid 4♦ for hearts or 4♥ for
+  spades, and the 1NT bidder completes it. 0 auctions changed in three sets
+  of 1,000: the spot is rare.
 - **Three rules from expert calls at the gaps** (2026-12-07, ROBOT_PROGRESS
   12-07). 39,586 championship boards (1996-2002) replayed through the robots:
   of 64,147 expert calls where GIB hands off and no defined rule answers,
