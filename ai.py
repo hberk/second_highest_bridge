@@ -2988,7 +2988,7 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
         choice = _discard_suit_plan(player, hand, trick, trump, played, visible,
                                     history, choice, count=count)
 
-    if (not searched and SAMPLED_SEARCH and SAMPLED_SOLVER is not None
+    if (not searched and SAMPLED_SEARCH
             and history is not None and visible and PARTNERS[player] in visible
             and len(legal) > 1 and len(hand) <= SAMPLED_SEARCH_CARDS):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
@@ -4264,15 +4264,16 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
 # card. The layouts come from a fixed generator seeded by the position, so
 # the robots stay deterministic and ai.py still imports no RNG.
 #
-# The double dummy solver is supplied from outside (`SAMPLED_SOLVER`): ai.py
-# keeps no solver of its own fast enough for eight cards a hand. Without one
-# the search is skipped. An earlier try of eight sampled layouts in the
+# Each layout is solved by the endgame search's `_bit_search` (`_bit_solver`),
+# or by a faster solver plugged in as `SAMPLED_SOLVER` (research/ plugs in the
+# Rust one; the web app uses it as WebAssembly). Double dummy values are exact,
+# so every solver picks the same card. An earlier try of eight sampled layouts in the
 # endgame search was dropped (deal 0, the K♦ against the 6♦): there every
 # layout is affordable, here the alternative is the rules.
 
 #: The declaring side picks its card from sampled layouts solved double dummy
 #: before the endgame search (measurement switch; needs SAMPLED_SOLVER).
-SAMPLED_SEARCH = False
+SAMPLED_SEARCH = True
 #: The most cards a hand at which the sampled search starts.
 SAMPLED_SEARCH_CARDS = 8
 #: Layouts dealt for each decision.
@@ -4281,8 +4282,48 @@ SAMPLED_LAYOUTS = 16
 SAMPLED_TRIES = 40
 #: solver(hands, trick, leader, trump, legal) -> {card: N/S tricks from the
 #: start of this trick to the end}, hands being each seat's cards before this
-#: trick. None: no sampled search.
+#: trick. None: the endgame search's own `_bit_search` (exact, slower than
+#: the Rust solver research/ plugs in, same values).
 SAMPLED_SOLVER = None
+
+
+def _bit_solver(hands: dict, trick: list, leader: str, trump: str | None,
+                legal: list[Card]) -> dict:
+    """SAMPLED_SOLVER's default: `_bit_search` on one layout, every legal
+    card. Cards with no unplayed card between them score the same, so one of
+    each run is searched."""
+    held = {seat: list(cards) for seat, cards in hands.items()}
+    for p, c in trick:
+        held[p].remove(c)
+    masks = [sum(1 << _bit(c) for c in held[p]) for p in PLAYERS]
+    bits_trick = tuple((PLAYERS.index(p), _bit(c)) for p, c in trick)
+    trump_bit = SUITS.index(trump) if trump in SUITS else None
+    memo = _position_memo(trump_bit) if SHARED_POSITIONS else {}
+    seat = (PLAYERS.index(leader) + len(trick)) % 4
+    others = 0
+    for p in range(4):
+        if p != seat:
+            others |= masks[p]
+    for _, b in bits_trick:
+        others |= 1 << b
+    out = {}
+    done = {}
+    for card in sorted(legal, key=_bit):
+        b = _bit(card)
+        run = None
+        for prev, value in done.items():
+            lo, hi = min(prev, b), max(prev, b)
+            if prev // 13 == b // 13 and not others & (((1 << hi) - 1) ^ ((1 << (lo + 1)) - 1)):
+                run = value
+                break
+        if run is None:
+            masks[seat] ^= 1 << b
+            run = _bit_search(masks, bits_trick + ((seat, b),), PLAYERS.index(leader),
+                              trump_bit, True, memo)
+            masks[seat] ^= 1 << b
+        done[b] = run
+        out[card] = run
+    return out
 
 
 def _position_seed(player: str, hand: list[Card], unseen: list[Card]) -> int:
@@ -4290,7 +4331,7 @@ def _position_seed(player: str, hand: list[Card], unseen: list[Card]) -> int:
     seed = 2166136261
     for c in [Card('S', 'A')] * (PLAYERS.index(player) + 1) + list(hand) + list(unseen):
         seed = ((seed ^ (_bit(c) + 1)) * 16777619) % (1 << 32)
-    return seed
+    return seed or 1
 
 
 def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]],
@@ -4322,7 +4363,10 @@ def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
             break
         order = list(range(len(unseen)))
         for i in range(len(order) - 1, 0, -1):
-            state = (state * 1103515245 + 12345) % (1 << 31)
+            # xorshift32: the same numbers in the TypeScript port.
+            state ^= (state << 13) & 0xFFFFFFFF
+            state ^= state >> 17
+            state ^= (state << 5) & 0xFFFFFFFF
             j = state % (i + 1)
             order[i], order[j] = order[j], order[i]
         chosen = frozenset(order[:size[first]])
@@ -4355,7 +4399,8 @@ def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
         held[first], held[second] = a, b
         for p, c in trick:
             held[p] = held[p] + [c]
-        values = SAMPLED_SOLVER(held, list(trick), leader, trump, list(legal))
+        solver = SAMPLED_SOLVER or _bit_solver
+        values = solver(held, list(trick), leader, trump, list(legal))
         for card in legal:
             ns = values[card]
             totals[card] += ns if side == 'N/S' else left - ns

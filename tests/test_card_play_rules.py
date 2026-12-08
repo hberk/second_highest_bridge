@@ -7,7 +7,7 @@ SECOND_HAND_COVER_DUMMY_LED, PARTNER_WINS_NO_RUFF, LOCATED_SUIT_PLAN, THIRD_SEES
 THIRD_HAND_PLAN, SURE_LEAD_UNRUFFED, ENTRY_TO_DRAW, RUFF_KEEPS_DRAW, DECLARER_THIRD_PLAN,
 DISCARD_SUIT_PLAN, COUNT_LEAD, COUNT_DISCARD, FOURTH_HAND_PLAN, NO_FUTILE_DRAW, RUFF_NOT_DRAW,
 FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST, DRAW_PARTNER_SEES, RUFF_TIE_DISCARD,
-LAST_TRUMP_CONTROL).
+LAST_TRUMP_CONTROL, SAMPLED_SEARCH).
 Every test sets the switches it needs and puts them back, so
 the result doesn't depend on which rules are adopted.
 """
@@ -33,7 +33,7 @@ RULES = ('SURE_LEAD_DECLARER', 'RUFF_LEAD', 'FORCE_DUMMY', 'DEAD_CARD_LAST',
          'ENTRY_TO_DRAW', 'RUFF_KEEPS_DRAW', 'DECLARER_THIRD_PLAN',
          'DISCARD_SUIT_PLAN', 'COUNT_LEAD', 'COUNT_DISCARD', 'FOURTH_HAND_PLAN',
          'NO_FUTILE_DRAW', 'RUFF_NOT_DRAW', 'FALSE_PROMISE_DROPPED', 'DRAW_WIN_FIRST',
-         'DRAW_PARTNER_SEES', 'RUFF_TIE_DISCARD', 'LAST_TRUMP_CONTROL')
+         'DRAW_PARTNER_SEES', 'RUFF_TIE_DISCARD', 'LAST_TRUMP_CONTROL', 'SAMPLED_SEARCH')
 
 
 @contextmanager
@@ -1165,6 +1165,7 @@ def _sampled_52(record):
     saved = ai.SAMPLED_SEARCH, ai.SAMPLED_SOLVER
     def solver(held, trick, leader, trump, legal):
         record.append({seat: sorted(map(str, cards)) for seat, cards in held.items()})
+        _sampled_52.layouts.append({seat: list(cards) for seat, cards in held.items()})
         return {c: 0 for c in legal}
     try:
         ai.SAMPLED_SEARCH, ai.SAMPLED_SOLVER = True, solver
@@ -1173,6 +1174,9 @@ def _sampled_52(record):
                                   legal), hands
     finally:
         ai.SAMPLED_SEARCH, ai.SAMPLED_SOLVER = saved
+
+
+_sampled_52.layouts = []
 
 
 def test_sampled_layouts_fit_the_count_and_repeat():
@@ -1191,8 +1195,19 @@ def test_sampled_layouts_fit_the_count_and_repeat():
         assert not any(c.endswith('\u2660') or c.endswith('S') for c in held['South']), held
 
 
-def test_sampled_search_is_off_without_a_solver():
-    assert ai.SAMPLED_SEARCH is False and ai.SAMPLED_SOLVER is None
+def test_sampled_bit_solver_matches_the_rust_solver():
+    # Every solver must give the same values, or the robots would play
+    # differently in Python, in the browser and in measurements.
+    from unittest import SkipTest
+    from research import sampled_solver
+    if not sampled_solver.EXE.exists():
+        raise SkipTest('the Rust solver is not built')
+    _sampled_52.layouts = []
+    _sampled_52([])
+    for held in _sampled_52.layouts[:6]:
+        legal = list(held['West'])
+        assert (ai._bit_solver(held, [], 'West', 'S', legal)
+                == sampled_solver.solve(held, [], 'West', 'S', legal)), held
 
 
 if __name__ == '__main__':

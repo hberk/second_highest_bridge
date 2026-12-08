@@ -1,7 +1,10 @@
-"""The Rust double dummy solver as ai.SAMPLED_SOLVER, for measuring the
-sampled search (ai.SAMPLED_SEARCH). Research only: the app never imports it.
+"""The Rust double dummy solver as ai.SAMPLED_SOLVER, the sampled search's
+solver (ai.SAMPLED_SEARCH). ai.py's own `_bit_solver` gives the same values,
+much slower in Python, so the test runner and the fixture export plug this in
+when the binary is built (`cargo build --release` in research/solver-rs/). The
+app never imports it.
 
-    from research.sampled_solver import install; install()
+    from research.sampled_solver import use_rust_if_built; use_rust_if_built()
 """
 from __future__ import annotations
 
@@ -36,6 +39,17 @@ def solve(hands, trick, leader, trump, legal):
 
 
 def install(on: bool = True) -> None:
+    """The Rust solver, and the search on (or both off): for measurements."""
     import ai
     ai.SAMPLED_SOLVER = solve if on else None
     ai.SAMPLED_SEARCH = on
+
+
+def use_rust_if_built() -> bool:
+    """The Rust solver for the sampled search when its binary exists; the
+    search's switch is left as it is."""
+    import ai
+    if EXE.exists():
+        ai.SAMPLED_SOLVER = solve
+        return True
+    return False
