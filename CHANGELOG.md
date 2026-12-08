@@ -19,6 +19,10 @@ passed-out boards in History, and "Training" as the trainer's one name.
   and playing the card that wins most tricks over them (`SAMPLED_SEARCH`).
   In the app and at Cloudflare tables the solver is the WebAssembly one the
   History replayer already uses; the Python engine has the same search.
+- A pass that leaves partner's takeout double in now says "4+" of their
+  suit, so declarer and the defence count that hand's trumps from trick 1
+  (on 248 converted doubles: declaring side 0.605 -> 0.528 tricks given a
+  board, defence 0.75 -> 0.69).
 - Declarer keeps a trump on a ruff-or-discard tie (`RUFF_TIE_DISCARD`) and
   doesn't spend its last trumps drawing a defender's lone winning trump
   (`LAST_TRUMP_CONTROL`).
