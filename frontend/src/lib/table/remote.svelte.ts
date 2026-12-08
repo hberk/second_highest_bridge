@@ -325,10 +325,7 @@ export class RemoteTable implements TableSource {
     const key = `${b.serial}:${b.dealer}:${b.calls.length}`;
     if (this.savedBoards.has(key)) return;
     this.savedBoards.add(key);
-    if (b.passedOut) {
-      this.passedOut += 1;
-      return;
-    }
+    if (b.passedOut) this.passedOut += 1;
     this.records = [...this.records, b.record!];
     this.onfinished(b.record!);
   }

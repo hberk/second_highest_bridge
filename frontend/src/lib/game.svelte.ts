@@ -31,8 +31,7 @@ export interface ChallengeResult {
   your_contract: Contract | null;
   robot_contract: Contract | null;
   robot_record: HistoryRecord;
-  /** Your board when it passed out: passed-out boards stay out of `history`,
-   *  so the review would otherwise have only the robots' side to show. */
+  /** Your board when it passed out, so the review has both sides to show. */
   your_record?: HistoryRecord;
   margin: number;
 }
@@ -100,8 +99,9 @@ export class Game {
   challenge = $state.raw<ChallengeResult | null>(null);
   history = $state<HistoryRecord[]>([]);
   challengeLog = $state<ChallengeLogEntry[]>([]);
-  /** Boards that passed out: not in `history` (there's nothing to replay),
-   *  but they were played, so the session scoreboard counts them. */
+  /** Boards that passed out. They're in `history` too, but the session score
+   *  reads only played boards from it (contract and result), so it counts
+   *  pass-outs from here. */
   passedOutCount = $state(0);
   /** passedOutCount as last read from or written to storage, so a save adds
    *  only this tab's new pass-outs to what another tab may have counted. */
@@ -272,20 +272,25 @@ export class Game {
       // A challenge board is graded even so: passing out scores 0 against
       // whatever the robots made of the same cards.
       this.gradeChallenge();
-      this.persist();
-      this.boardDone({
+      // History keeps it too: nothing to replay, but the deal, the auction and
+      // its par are still worth a look. The session score counts it by
+      // passedOutCount, never from history, so it isn't counted twice.
+      this.history.push({
         board_num: this.boardNum,
         dealer: this.dealer,
         vulnerability: this.vulnerability,
         initial_hands: this.initialHands,
         auction_calls: $state.snapshot(this.calls) as CallRecord[],
-        bid_alerts: {},
+        bid_alerts: { ...this.alerts },
         contract: null,
         passed_out: true,
         tricks_log: [],
         tricks_taken: { 'N/S': 0, 'E/W': 0 },
         result: null,
       });
+      this.persist();
+      // Shared without the pass reasons, as before.
+      this.boardDone({ ...($state.snapshot(this.history[this.history.length - 1]) as HistoryRecord), bid_alerts: {} });
       return;
     }
     const contract = auction.getContract()!;

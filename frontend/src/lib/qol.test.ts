@@ -93,6 +93,14 @@ describe('session scoreboard', () => {
     }
     expect(seen).toBeGreaterThan(0);
     expect(game.passedOutCount).toBe(seen);
+    // History keeps them too (issue #85), for their deal and par.
+    const passed = game.history.filter((h) => h.passed_out);
+    expect(passed.length).toBe(seen);
+    expect(passed.every((h) => h.contract === null && h.result === null && h.auction_calls.length === 4)).toBe(true);
+    // Counted once: by passedOutCount, not again from history.
+    const html = render(SessionScore, { props: { history: game.history, challengeLog: [], passedOut: game.passedOutCount } }).body;
+    const boards = game.history.filter((h) => h.contract).length + seen;
+    expect(html).toContain(`${boards} board${boards === 1 ? '' : 's'}`);
   });
 
   it('totals N/S scores and leaves imported boards out', () => {
@@ -101,14 +109,15 @@ describe('session scoreboard', () => {
       playBoard(game);
       game.newBoard();
     }
-    const total = game.history.reduce((a, h) => a + (h.result!.winner === 'N/S' ? h.result!.points : -h.result!.points), 0);
+    const played = game.history.filter((h) => !h.passed_out);
+    const total = played.reduce((a, h) => a + (h.result!.winner === 'N/S' ? h.result!.points : -h.result!.points), 0);
     const props = { history: game.history, challengeLog: game.challengeLog, passedOut: game.passedOutCount };
     const html = render(SessionScore, { props }).body;
-    const boards = game.history.length + game.passedOutCount;
+    const boards = played.length + game.passedOutCount;
     expect(html).toContain(`${boards} board${boards === 1 ? '' : 's'}`);
     expect(html).toContain(total >= 0 ? `+${total}` : `${total}`);
 
-    const imported = { ...game.history[0], board_num: 999, imported: true };
+    const imported = { ...played[0], board_num: 999, imported: true };
     const withImport = render(SessionScore, { props: { ...props, history: [...game.history, imported] } }).body;
     expect(withImport).not.toContain('#999');
     expect(withImport).toContain(`${boards} board${boards === 1 ? '' : 's'}`);
