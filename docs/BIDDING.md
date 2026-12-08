@@ -95,7 +95,7 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   overcaller's 2nd (14%) -- where the fallback passes 63-96% of the time and
   **never doubles**. First calls are covered; the one deliberate exception is
   advancing a takeout double. Each fix below came from this survey; the
-  open candidates are listed in [ROADMAP.md](ROADMAP.md). Tools:
+  open candidates are listed under B2 in [REQUIREMENTS.md](REQUIREMENTS.md). Tools:
   `research/gib_handoffs.py` (the survey) and `research/gib_h2h.py` (head to
   head for a new branch).
 - **Passes with no meaning** (the gap analysis, 2026-11-04, on v0.1.0-alpha;

@@ -17,9 +17,10 @@ How this file relates to the others:
 - **REQUIREMENTS.md (this file)** says *what must be true* of the game, and
   how we know it is. A requirement stays here once met, so a change that
   breaks it is caught.
-- [ROADMAP.md](ROADMAP.md) says *what to work on next*, step by step. Every
-  open roadmap item should serve a requirement here; work that serves none
-  needs a reason.
+- "The order to build" below says *what to work on next*. It replaced
+  ROADMAP.md, retired on 2026-12-08 (kept as
+  [archive/2026-10-26-roadmap.md](archive/2026-10-26-roadmap.md)); work that
+  serves no requirement here needs a reason.
 - The area docs ([FRONTEND](FRONTEND.md), [BIDDING](BIDDING.md),
   [CHALLENGE](CHALLENGE.md), [SOLVER](SOLVER.md)) say *how* it is done, with
   the measurements.
@@ -95,7 +96,7 @@ running score and rematch (**MP12**) and the handoff rules (**B2**, partly).
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
 | B1 | Every call is explained before you make it (two taps), from what the robots mean by it | P1 | Met | `BidPad`, `meanings.test.ts` |
-| B2 | When GIB has no rule, the fallback doesn't misread the auction; close the measured handoff gaps | P1 | Partial: 1.1, 1.2 done; the 2026-11-04 gap analysis answered the passes with no meaning (`RESPONSIVE_ANSWER`); survey rerun 2026-11-24 (14.5% of calls, 49% of boards), and from it 1.3 (`PREEMPT_RAISE_GAME_JUDGE`), the reopening double's answer (`REOPENING_DOUBLE`) and opener's rebid over their overcall (`OPENER_OVERCALL_REBID`); 2026-12-07: the survey lists only real gaps (`gib_handoffs.py gaps`: 4,547 of 5,092 handoffs), and the doubled pre-empt raise, 5M over their four-level jump and core Lebensohl over their doubled weak two shipped; three rules from expert calls at the gaps (championship replay) shipped: the doubleton and three-level reopening doubles and responder's balancing double; 1.4, 1.5 open | ROADMAP 1, `research/gib_handoffs.py`, BIDDING.md |
+| B2 | When GIB has no rule, the fallback doesn't misread the auction; close the measured handoff gaps | P1 | Partial: 1.1, 1.2 done; the 2026-11-04 gap analysis answered the passes with no meaning (`RESPONSIVE_ANSWER`); survey rerun 2026-11-24 (14.5% of calls, 49% of boards), and from it 1.3 (`PREEMPT_RAISE_GAME_JUDGE`), the reopening double's answer (`REOPENING_DOUBLE`) and opener's rebid over their overcall (`OPENER_OVERCALL_REBID`); 2026-12-07: the survey lists only real gaps (`gib_handoffs.py gaps`: 4,547 of 5,092 handoffs), and the doubled pre-empt raise, 5M over their four-level jump and core Lebensohl over their doubled weak two shipped; three rules from expert calls at the gaps (championship replay) shipped: the doubleton and three-level reopening doubles and responder's balancing double; still open: the overcaller's second call, e.g. `(1x) 1y (X) 2y (P) ?` (no bug known yet; survey `hands` first), and systems after our 1NT overcall and their suit bid (the user's choice 2026-12-08: Lebensohl as over a 1NT opening, `gib.NT_OVERCALL_LEBENSOHL`, being measured) | `research/gib_handoffs.py`, BIDDING.md |
 | B3 | Robots reach makeable games: bid game on a known fit, with shortness counted. Measured head to head, never from one side | P1 | Met (2026-10-24). LoTT and fit count (+4.66 a board, PR #22); shortness +2.62 (PR #26); game by points (3NT at 32, majors 26, 4M over 3NT) +6.78, the jack at 1 +1.17 (PR #28). Slam: settled as not paying here, see Declined | `research/gib_h2h.py`, BIDDING.md |
 | B4 | Alerts state what a call shows, true of the hand, from the auction and call only, under 70 characters; pass reasons hidden while the board is live | P0 | Met | machine-checked, ARCHITECTURE.md |
 | B5 | You can alert your own calls; the text is cleaned and escaped | P1 | Met | `cleanAlert`, `lin.test.ts` bans `{@html}` |
@@ -113,7 +114,7 @@ running score and rematch (**MP12**) and the handoff rules (**B2**, partly).
 | K3 | Robots search the endgame single dummy from 5 cards | P1 | Met (PR #23, +22.8 a board) | `DEEP_ENDGAME_CARDS`, ROBOT_PROGRESS |
 | K4 | No robot move takes long enough to notice on a phone (target: under 0.5 s a board's search) | P1 | Met at 5 cards (0.18 s a board) | the TS bit-pattern search |
 | K5 | Search from 6 cards (+26.8 a board measured) | P2 | Open: 4.6 s a board, worst move 17.5 s on a desktop (the TS search, every layout of the unseen cards, ~900 at six cards). A worker alone stops the stutter, not the wait. The app's WASM solver (Rust) today serves only the History replayer and solves one known deal; the robots would need a many-layout entry in it, robot calls that wait for it in the game loop and at tables, and a measure of how much faster it is, or a faster search. The same plumbing would carry `SAMPLED_LOOKAHEAD` (ROBOT_PROGRESS 11-12) | ROBOT_PROGRESS, CHALLENGE.md |
-| K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board) | ROBOT_PROGRESS, `card_play_seated.py` |
+| K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board); a follow-up from the retired roadmap, not rechecked since October: `_gap` may count dummy's cards as an opponent's (measure with `research/card_play_h2h.py`) | ROBOT_PROGRESS, `card_play_seated.py` |
 | K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 2.06, opening lead 0.40, defence 1.75 (v0.1.12-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 92% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
 | K8 | Every card-play rule reads one count of what its seat has seen (the table count), and that count is true of the deal | P1 | Met (v0.1.4-alpha) | `test_table_count.py` |
 
@@ -163,14 +164,14 @@ They are built on its branch and become Met when the next combined PR merges.
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
-| U1 | Phone first: the bidding screen and your hand fit 390x844 without scrolling | P0 | Met (home-screen app); Partial in Safari with toolbars | ROADMAP 2.8 |
+| U1 | Phone first: the bidding screen and your hand fit 390x844 without scrolling | P0 | Met (home-screen app); Partial in Safari with toolbars (~660-750px of height; the bidding screen needs ~770) | FRONTEND.md |
 | U2 | Every card of your hand visible at once; a suit never splits or clips | P0 | Met | `Fan` |
 | U3 | Play, Bidding training, Challenge and History one tap apart, in a compact row | P1 | Met (PR #25; Bidding training added 2026-10-27) | `TabStrip` |
 | U4 | A desktop layout from 1200px, from the same table model | P2 | Met | `game.test.ts` renders both |
 | U5 | Browser back and the phone's back swipe move between screens | P1 | Met | URL hash routing |
 | U6 | History and Challenge in the Felt style, not the old busy layout | P1 | Met (2026-10-23, approved from phone screenshots) | `HistoryView`, `ChallengeView`, `game.test.ts` |
-| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Open | ROADMAP 2.7 |
-| U8 | No stutter when the bid pad opens (bid meanings off the main thread if needed) | P2 | Open, unmeasured on a phone | ROADMAP 2.9 |
+| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Open: it still uses the old `FeltTable` | FRONTEND.md |
+| U8 | No stutter when the bid pad opens (bid meanings off the main thread if needed) | P2 | Open, unmeasured on a phone (`callMeanings`, 4,000 sampled hands, ~100 ms on a laptop; a Web Worker if a phone stutters) | FRONTEND.md |
 | U9 | Colours readable for colour-blind players: four-colour deck, WCAG AA inks, double dummy values signed as well as coloured | P1 | Met | `settings.svelte.ts` |
 | U10 | UI changes are approved from a phone screenshot before they're built | P0 (process) | Met since 2026-10-22 | the user's rule |
 
@@ -233,7 +234,12 @@ the ones the plan proposed for this file, with what holds them today.
 
 ## Declined
 
-The ones in ROADMAP's "Declined or settled", plus: an X-ray view of the
+Don't re-propose these. A coloured board dropdown in History (native
+dropdowns can't be coloured; the Contract line under it is coloured instead);
+reviewing past challenge boards beyond the latest (the user found the review
+sufficient); dropping responder's penalty pass of a reopening double
+(measured as indistinguishable, +1.74 against +1.64; kept by the user's
+choice); an X-ray view of the
 robots' hands at the table (removed 2026-10-21; History shows them); a slam
 bidding rule (2026-10-23: even seeing both hands, the best slam cells make
 24-50%, under the ~50% a small slam needs; BIDDING.md); a singleton opening

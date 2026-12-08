@@ -7050,7 +7050,7 @@ def _nt_x_garbage(ctx: Ctx) -> tuple | None:
 
 #: Our 1NT overcall of a one-level opening, then they bid a suit straight
 #: over it, (1x) 1NT (2y) ?: we play it as over our 1NT opening (the user's
-#: call, 2026-12-08, ROADMAP 1.5): Lebensohl's 2NT relay, a two-level suit to
+#: call, 2026-12-08, REQUIREMENTS B2): Lebensohl's 2NT relay, a two-level suit to
 #: play, a three-level suit game forcing, the negative and penalty doubles,
 #: and the later rounds, all `_nt_interference`'s. False: ai.py answers.
 NT_OVERCALL_LEBENSOHL = False
