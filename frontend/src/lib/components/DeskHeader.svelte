@@ -9,7 +9,7 @@
 
   const tabs = $derived([
     ['table', 'Bridge Table'],
-    ['training', 'Bidding Training'],
+    ['training', 'Training'],
     ['challenge', `Challenge${game.challengeLog.length ? ` (${game.challengeLog.length})` : ''}`],
     ['history', `Hand History (${game.history.length})`],
     ['howto', 'How to Play'],

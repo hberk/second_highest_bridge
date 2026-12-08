@@ -160,7 +160,7 @@ They are built on its branch and become Met when the next combined PR merges.
 |---|---|---|---|---|
 | U1 | Phone first: the bidding screen and your hand fit 390x844 without scrolling | P0 | Met (home-screen app); Partial in Safari with toolbars | ROADMAP 2.8 |
 | U2 | Every card of your hand visible at once; a suit never splits or clips | P0 | Met | `Fan` |
-| U3 | Play, Bidding training, Challenge and History one tap apart, in a compact row | P1 | Met (PR #25; Bidding training added 2026-10-27) | `TabStrip` |
+| U3 | Play, Training, Challenge and History one tap apart, in a compact row | P1 | Met (PR #25; Bidding training added 2026-10-27) | `TabStrip` |
 | U4 | A desktop layout from 1200px, from the same table model | P2 | Met | `game.test.ts` renders both |
 | U5 | Browser back and the phone's back swipe move between screens | P1 | Met | URL hash routing |
 | U6 | History and Challenge in the Felt style, not the old busy layout | P1 | Met (2026-10-23, approved from phone screenshots) | `HistoryView`, `ChallengeView`, `game.test.ts` |

@@ -1,4 +1,4 @@
-<!-- The phone's tabs: Play, Bidding training, Challenge and History one tap apart, in one slim
+<!-- The phone's tabs: Play, Training, Challenge and History one tap apart, in one slim
      row. The spade goes home; the question mark opens How to play. On
      Challenge and History it is the whole top bar, since the tab already says
      where you are; at the table it sits above the board's own bar. -->
@@ -10,8 +10,6 @@
 
   const tabs = $derived([
     ['table', 'Play', 0],
-    // "Training" here: the full name (as on the home page) pushed the row
-    // past a 360px phone.
     ['training', 'Training', 0],
     ['challenge', 'Challenge', game.challengeLog.length],
     ['history', 'History', game.history.length],
