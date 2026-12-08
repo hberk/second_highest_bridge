@@ -79,6 +79,13 @@ jobs:
           path: .ci/python-tests-passed
           key: python-tests-${{ env.CACHE_EPOCH }}-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ steps.engine.outputs.hash }}
           lookup-only: true
+      # The sampled declarer search (ai.SAMPLED_SEARCH) solves layouts on
+      # every card from trick 6; run_all.py plugs in the Rust solver when it
+      # is built, else ai.py's own solver is far slower. Rust is on the runner.
+      - name: Build the Rust solver
+        if: steps.passed.outputs.cache-hit != 'true'
+        working-directory: research/solver-rs
+        run: cargo build --release
       - name: Test (rules, scoring, bidding, solver, challenge, LIN)
         if: steps.passed.outputs.cache-hit != 'true'
         run: python tests/run_all.py
@@ -121,6 +128,13 @@ jobs:
         run: npm run build
       # The same tables on Cloudflare (server/cf): a Worker and a Durable
       # Object per table, run in workerd, wrangler's local runtime.
+      # The table object imports the WebAssembly solver for the sampled
+      # declarer search (frontend/src/lib/dd/solver.wasm, gitignored): build it.
+      - name: Rust for WebAssembly
+        run: rustup target add wasm32-unknown-unknown
+      - name: Build the WebAssembly solver
+        working-directory: frontend
+        run: npm ci && npm run wasm
       - name: Install (Cloudflare)
         working-directory: server/cf
         run: npm ci
@@ -158,6 +172,11 @@ jobs:
         with:
           path: frontend/src/lib/engine/__fixtures__
           key: ts-fixtures-${{ env.CACHE_EPOCH }}-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ steps.engine.outputs.hash }}
+      # The export plugs in the Rust solver for the sampled search when built.
+      - name: Build the Rust solver
+        if: steps.fixtures.outputs.cache-hit != 'true'
+        working-directory: research/solver-rs
+        run: cargo build --release
       - name: Export engine fixtures from Python
         if: steps.fixtures.outputs.cache-hit != 'true'
         run: python tests/fixtures/export_ts_fixtures.py

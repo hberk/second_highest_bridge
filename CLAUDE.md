@@ -64,7 +64,7 @@ npm run bench      # robot decision times and retained memory, 200 boards
 ```bash
 cd server/cf       # the same tables on Cloudflare (Worker + Durable Objects): MULTIPLAYER_PLAN M7
 npm install
-npm test           # the Worker in workerd on a random port: a whole board, restart, limits, rows a board
+npm test           # the Worker in workerd on a random port (needs `npm run wasm` in frontend/ first: the table object imports solver.wasm)
 npm run check      # tsc
 npm run site       # the site for Cloudflare (visit count and shared boards on), into frontend/dist
 npm run boards     # the shared boards report from D1 (needs CLOUDFLARE_D1_TOKEN): docs/SHARED_BOARDS.md

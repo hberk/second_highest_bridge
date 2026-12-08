@@ -22,8 +22,9 @@ passed-out boards in History, and "Training" as the trainer's one name.
 - Declarer keeps a trump on a ruff-or-discard tie (`RUFF_TIE_DISCARD`) and
   doesn't spend its last trumps drawing a defender's lone winning trump
   (`LAST_TRUMP_CONTROL`).
-- Together, on 199 deals: declarer gives away 1.65 tricks a board (was
-  2.00), the defence 1.69 (was 1.74), the opening lead 0.40 (unchanged).
+- Together, on 199 deals: declarer gives away 1.65 tricks a board (2.06
+  in v0.1.12-alpha), the defence 1.69 (1.75), the opening lead 0.40
+  (unchanged).
 
 **The robots' bidding**
 - After our 1NT overcall and their suit bid, the robots play Lebensohl as
