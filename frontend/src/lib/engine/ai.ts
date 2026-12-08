@@ -132,6 +132,12 @@ export const ADVANCE_GAME_LEN = 5;
 // The answer to partner's takeout double never names a suit they bid (the
 // user's rule, 2026-11-10: after 1S P 1NT X P the answer was 2S).
 export const ADVANCE_NOT_THEIRS = true;
+// Leave partner's takeout double in when the only answer is at the five level
+// and I have no long suit (the user's board, 2026-12-08; see ai.py).
+export const ADVANCE_FIVE_PASS = false;
+export const ADVANCE_FIVE_LEN = 6;
+export const ADVANCE_FIVE_THEIRS = 0;
+export const ADVANCE_FIVE_ALERT = 'Penalty pass: no long suit to bid at the five level.';
 // ...and the game answer neither (2♥ P 3♦ X P: not 4♥; the user's rule, 2026-11-11).
 export const ADVANCE_GAME_NOT_THEIRS = true;
 export const REBID_MINIMUM = 12;
@@ -445,6 +451,10 @@ function advanceDouble(player: Seat, auction: AuctionState, ev: HandEval, groups
 
   const game = advanceGame(theirs, groups, pts, legal, ADVANCE_GAME_NOT_THEIRS ? named : new Set());
   if (game) return game;
+  if (ADVANCE_FIVE_PASS && lowest && levelOf(lowest) >= 5 && groups[best].length < ADVANCE_FIVE_LEN
+    && theirs !== null && isSuit(theirs) && groups[theirs as Suit].length >= ADVANCE_FIVE_THEIRS) {
+    return ['Pass', ADVANCE_FIVE_ALERT];
+  }
   let call = cheapest(best, start, legal);
   if (call && levelOf(call) <= Math.max(ceiling, PARTSCORE_LEVEL)) return [call, answer(call)];
   call = lowest;
