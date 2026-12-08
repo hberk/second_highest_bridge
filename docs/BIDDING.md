@@ -95,7 +95,7 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   overcaller's 2nd (14%) -- where the fallback passes 63-96% of the time and
   **never doubles**. First calls are covered; the one deliberate exception is
   advancing a takeout double. Each fix below came from this survey; the
-  open candidates are listed in [ROADMAP.md](ROADMAP.md). Tools:
+  open candidates are listed under B2 in [REQUIREMENTS.md](REQUIREMENTS.md). Tools:
   `research/gib_handoffs.py` (the survey) and `research/gib_h2h.py` (head to
   head for a new branch).
 - **Passes with no meaning** (the gap analysis, 2026-11-04, on v0.1.0-alpha;
@@ -1514,6 +1514,25 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   the ones a defined rule answers, advancing a takeout double among them: on
   4,000 boards 4,547 of 5,092 handoffs remain real gaps, most of them the
   fallback's generic rebids (`_place`, `_rebid_alone`, `_response`).
+- **The negative doubler raises opener's 1NT** (2026-12-07, the gap map by
+  IMPs lost; ROBOT_PROGRESS 12-07). Ranking the gaps by IMPs lost against par
+  (3,200 library boards, `/mnt/project-files/gap-cost-dec7/`) put GIB's
+  catch-all for responder first, but the traces showed most of that cost comes
+  from earlier calls; the one gap call that was itself wrong is 1x (1y) X (P)
+  1NT (P), passed "No game." on every hand. Now 2NT invites on 14-15
+  judgement points and 3NT on 16+, the system's notrump line (28 with
+  opener's 12-14); opener accepts on 14 (`ai.NEG_X_NT_RAISE = (14, 16)`,
+  `NEG_X_NT_ACCEPT`). 0.00, +0.04, 0.00 a board over three sets of 2,000
+  (2 better, none worse); 12-14 lost.
+- **Lebensohl after our 1NT overcall** (2026-12-08, the user's call;
+  ROBOT_PROGRESS 12-08). After (1x) 1NT (2y), GIB's catch-all passed every
+  hand "No game.". Now advancer plays it as over our 1NT opening, through
+  `_nt_interference`: a two-level suit to play, the 2NT relay to 3♣, a
+  three-level suit game forcing, the negative and penalty doubles, 3NT with a
+  stopper (`gib.NT_OVERCALL_LEBENSOHL`). +0.02, +0.11, +0.14 a board over
+  three sets of 2,000 (37 auctions changed, 22 better, 8 worse); the gains
+  are partscore competition, not games. The losses: relay, 3♣, opener
+  doubles, a 3♦/3♥ sign-off goes down.
 - **Three rules from expert calls at the gaps** (2026-12-07, ROBOT_PROGRESS
   12-07). 39,586 championship boards (1996-2002) replayed through the robots:
   of 64,147 expert calls where GIB hands off and no defined rule answers,

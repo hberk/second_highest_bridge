@@ -1486,6 +1486,37 @@ def test_expert_gap_rules():
     assert bid('KS 10S 7S 4H 3H 2H AD KD 8D 5D 2D 7C 2C', *balance, 'X', 'Pass')[0] == '2H'
 
 
+def test_negative_doubler_raises_openers_1nt():
+    """1x (1y) X (P) 1NT (P): GIB's catch-all passed every hand "No game."
+    (the 2026-12-07 gap map by IMPs lost). 2NT on 14-15 judgement points,
+    3NT on 16+; opener accepts the invite on 14+ (NEG_X_NT_RAISE)."""
+    calls = ('1C', '1H', 'X', 'Pass', '1NT', 'Pass')
+    assert bid('KS 9S 3S 2S QH 5H 3H AD 10D 9D QC 10C 9C', *calls) == ('2NT', 'Invites 3NT.')
+    assert bid('KS QS 3S 2S QH 5H 3H KD 10D 9D QC 10C 9C', *calls) == ('3NT', 'Game values. To play.')
+    assert bid('AS 9S 3S 2S KH 5H 3H AD 10D 9D QC 10C 9C', *calls)[0] == 'Pass'     # 13
+    assert bid('AS QS 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', *calls, '2NT', 'Pass') == (
+        '3NT', 'Accepting the invitation.')
+    assert bid('JS 4S 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', *calls, '2NT', 'Pass')[0] == 'Pass'
+
+
+def test_lebensohl_after_our_1nt_overcall():
+    """(1x) 1NT (2y) ?: the user's call (2026-12-08): Lebensohl as over our
+    1NT opening, where GIB's catch-all passed every hand "No game."
+    (NT_OVERCALL_LEBENSOHL)."""
+    c = ('1D', '1NT', '2H')
+    assert bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', *c) == ('2S', '5+ ♠, to play.')
+    assert bid('7S 5S 6H 5H 4H 9D 8D QC JC 9C 8C 7C 2C', *c) == (
+        '2NT', 'Lebensohl: relay to 3C. Artificial.')
+    assert bid('KS 7S 5S 6H 5H AH 9D 8D 7D QC JC 9C 2C', *c) == ('3NT', 'Game values, stopper.')
+    assert bid('KS QS 5S AH QH JH KD 9D 8D AC 9C 8C 7C', *c, '2NT', 'Pass') == (
+        '3C', 'Completing the Lebensohl relay, ♣.')
+    gib.NT_OVERCALL_LEBENSOHL = False
+    try:
+        assert bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', *c)[0] == 'Pass'
+    finally:
+        gib.NT_OVERCALL_LEBENSOHL = True
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_') and callable(fn):

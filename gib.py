@@ -7048,6 +7048,29 @@ def _nt_x_garbage(ctx: Ctx) -> tuple | None:
     return None
 
 
+#: Our 1NT overcall of a one-level opening, then they bid a suit straight
+#: over it, (1x) 1NT (2y) ?: we play it as over our 1NT opening (the user's
+#: call, 2026-12-08, REQUIREMENTS B2): Lebensohl's 2NT relay, a two-level suit to
+#: play, a three-level suit game forcing, the negative and penalty doubles,
+#: and the later rounds, all `_nt_interference`'s. 3x2,000 fresh deals:
+#: +0.02/+0.11/+0.14 a board (37 auctions changed, 22 better, 8 worse).
+#: False: GIB's catch-all passes ("No game.").
+NT_OVERCALL_LEBENSOHL = True
+
+
+def _nt_overcall_lebensohl(ctx: Ctx) -> tuple | None:
+    first = next((c for _, c in ctx.calls if c != 'Pass'), '')
+    if level_of(first) != 1 or first == '1NT':
+        return None
+    i = next(k for k, (w, c) in enumerate(ctx.calls) if w in (ctx.me, ctx.pd) and c == '1NT')
+    if i + 1 >= len(ctx.calls):
+        return None
+    nxt = ctx.calls[i + 1][1]
+    if not parse_bid(nxt) or strain_of(nxt) not in SUITS:
+        return None
+    return _nt_interference(ctx)
+
+
 def they_opened(ctx: Ctx) -> tuple | None:
     seq = ctx.seq
     if not seq:
@@ -7064,6 +7087,10 @@ def they_opened(ctx: Ctx) -> tuple | None:
             interfered = _transfer_interfered(ctx, '1NT', first)
             if interfered:
                 return interfered
+    if NT_OVERCALL_LEBENSOHL and not ctx.nt_overcall and seq[0] == '1NT':
+        leb = _nt_overcall_lebensohl(ctx)
+        if leb:
+            return leb
     mine = ctx.mine()
     partners = ctx.partners()
     if _was_lead_double(ctx, ctx.me) and not partners:
