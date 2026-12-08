@@ -3,7 +3,7 @@
   import type { Game } from '../game.svelte';
   import { settings, DECK_HELP, DECK_LABELS, type DeckName } from '../settings.svelte';
   import { STATS_URL } from '../shareRecord';
-  import pkg from '../../../package.json';
+  import { version } from '../../../package.json';
 
   let { game }: { game: Game } = $props();
 
@@ -62,7 +62,7 @@
     </p>
     <button class="btn" disabled={!n && !game.challengeLog.length && !game.passedOutCount} onclick={clearSaved}>Clear saved games</button>
   </fieldset>
-  <p class="caption app-version">v{pkg.version}</p>
+  <p class="caption app-version">v{version}</p>
 </div>
 
 <style>

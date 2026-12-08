@@ -37,8 +37,9 @@ passed-out boards in History, and "Training" as the trainer's one name.
 - Strong 2♣ in competition: no takeout double over their strong 2♣, and
   our 2♣ stays forcing when they bid in (a forcing pass, then suit bids
   only; +0.09/+0.14/+0.27 a board on 22+ HCP deals).
-- Over their four-level minor doubled, partner passes for penalty rather
-  than answer at the five level without a six-card suit (+0.52/+0.01/+0.06).
+- When the only answer to partner's takeout double is at the five level
+  and there is no six-card suit, the advancer passes for penalty
+  (+0.52/+0.01/+0.06).
 - The negative doubler raises opener's 1NT rebid: 2NT invites, 3NT on
   more; opener accepts on 14 (`NEG_X_NT_RAISE`, 14-16).
 - An answer to a reopening or balancing double never bids their suit
