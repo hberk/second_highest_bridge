@@ -1499,6 +1499,24 @@ def test_negative_doubler_raises_openers_1nt():
     assert bid('JS 4S 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', *calls, '2NT', 'Pass')[0] == 'Pass'
 
 
+def test_lebensohl_after_our_1nt_overcall():
+    """(1x) 1NT (2y) ?: the user's call (2026-12-08): Lebensohl as over our
+    1NT opening, where GIB's catch-all passed every hand "No game."
+    (NT_OVERCALL_LEBENSOHL)."""
+    c = ('1D', '1NT', '2H')
+    assert bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', *c) == ('2S', '5+ ♠, to play.')
+    assert bid('7S 5S 6H 5H 4H 9D 8D QC JC 9C 8C 7C 2C', *c) == (
+        '2NT', 'Lebensohl: relay to 3C. Artificial.')
+    assert bid('KS 7S 5S 6H 5H AH 9D 8D 7D QC JC 9C 2C', *c) == ('3NT', 'Game values, stopper.')
+    assert bid('KS QS 5S AH QH JH KD 9D 8D AC 9C 8C 7C', *c, '2NT', 'Pass') == (
+        '3C', 'Completing the Lebensohl relay, ♣.')
+    gib.NT_OVERCALL_LEBENSOHL = False
+    try:
+        assert bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', *c)[0] == 'Pass'
+    finally:
+        gib.NT_OVERCALL_LEBENSOHL = True
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_') and callable(fn):

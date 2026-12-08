@@ -1524,6 +1524,15 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   opener's 12-14); opener accepts on 14 (`ai.NEG_X_NT_RAISE = (14, 16)`,
   `NEG_X_NT_ACCEPT`). 0.00, +0.04, 0.00 a board over three sets of 2,000
   (2 better, none worse); 12-14 lost.
+- **Lebensohl after our 1NT overcall** (2026-12-08, the user's call;
+  ROBOT_PROGRESS 12-08). After (1x) 1NT (2y), GIB's catch-all passed every
+  hand "No game.". Now advancer plays it as over our 1NT opening, through
+  `_nt_interference`: a two-level suit to play, the 2NT relay to 3♣, a
+  three-level suit game forcing, the negative and penalty doubles, 3NT with a
+  stopper (`gib.NT_OVERCALL_LEBENSOHL`). +0.02, +0.11, +0.14 a board over
+  three sets of 2,000 (37 auctions changed, 22 better, 8 worse); the gains
+  are partscore competition, not games. The losses: relay, 3♣, opener
+  doubles, a 3♦/3♥ sign-off goes down.
 - **Three rules from expert calls at the gaps** (2026-12-07, ROBOT_PROGRESS
   12-07). 39,586 championship boards (1996-2002) replayed through the robots:
   of 64,147 expert calls where GIB hands off and no defined rule answers,

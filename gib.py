@@ -7052,8 +7052,10 @@ def _nt_x_garbage(ctx: Ctx) -> tuple | None:
 #: over it, (1x) 1NT (2y) ?: we play it as over our 1NT opening (the user's
 #: call, 2026-12-08, REQUIREMENTS B2): Lebensohl's 2NT relay, a two-level suit to
 #: play, a three-level suit game forcing, the negative and penalty doubles,
-#: and the later rounds, all `_nt_interference`'s. False: ai.py answers.
-NT_OVERCALL_LEBENSOHL = False
+#: and the later rounds, all `_nt_interference`'s. 3x2,000 fresh deals:
+#: +0.02/+0.11/+0.14 a board (37 auctions changed, 22 better, 8 worse).
+#: False: GIB's catch-all passes ("No game.").
+NT_OVERCALL_LEBENSOHL = True
 
 
 def _nt_overcall_lebensohl(ctx: Ctx) -> tuple | None:

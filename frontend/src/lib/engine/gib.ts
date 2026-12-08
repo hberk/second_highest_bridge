@@ -6104,6 +6104,27 @@ function ntXGarbage(ctx: Ctx): Decision | null {
   return null;
 }
 
+// Our 1NT overcall of a one-level opening, then they bid a suit straight
+// over it, (1x) 1NT (2y) ?: we play it as over our 1NT opening (the user's
+// call, 2026-12-08, REQUIREMENTS B2): Lebensohl's 2NT relay, a two-level suit
+// to play, a three-level suit game forcing, the negative and penalty doubles,
+// and the later rounds, all ntInterference's. 3x2,000 fresh deals:
+// +0.02/+0.11/+0.14 a board (37 auctions changed, 22 better, 8 worse).
+// False: GIB's catch-all passes ("No game.").
+export const NT_OVERCALL_LEBENSOHL = true;
+
+function ntOvercallLebensohl(ctx: Ctx): Decision | null {
+  const openingCall = ctx.calls.find(([, c]) => c !== 'Pass');
+  const first = openingCall ? openingCall[1] : '';
+  if (levelOf(first) !== 1 || first === '1NT') return null;
+  const i = ctx.calls.findIndex(([w, c]) => (w === ctx.me || w === ctx.pd) && c === '1NT');
+  if (i + 1 >= ctx.calls.length) return null;
+  const nxt = ctx.calls[i + 1][1];
+  const parsed = parseBid(nxt);
+  if (!parsed || !(SUITS as readonly string[]).includes(parsed[1])) return null;
+  return ntInterference(ctx);
+}
+
 function theyOpened(ctx: Ctx): Decision | null {
   const seq = ctx.seq;
   if (!seq.length) return defend(ctx);
@@ -6118,6 +6139,10 @@ function theyOpened(ctx: Ctx): Decision | null {
       const interfered = transferInterfered(ctx, '1NT', first);
       if (interfered) return interfered;
     }
+  }
+  if (NT_OVERCALL_LEBENSOHL && !ctx.ntOvercall && seq[0] === '1NT') {
+    const leb = ntOvercallLebensohl(ctx);
+    if (leb) return leb;
   }
   const mine = ctx.mine();
   const partners = ctx.partners();

@@ -92,3 +92,11 @@ test('the negative doubler raises opener\'s 1NT', () => {
   expect(bid('AS QS 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', [...calls, '2NT', 'Pass'])).toEqual(['3NT', 'Accepting the invitation.']);
   expect(bid('JS 4S 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', [...calls, '2NT', 'Pass'])[0]).toBe('Pass');
 });
+
+test('Lebensohl after our 1NT overcall and their suit bid', () => {
+  const c = ['1D', '1NT', '2H'];
+  expect(bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', c)).toEqual(['2S', '5+ ♠, to play.']);
+  expect(bid('7S 5S 6H 5H 4H 9D 8D QC JC 9C 8C 7C 2C', c)).toEqual(['2NT', 'Lebensohl: relay to 3C. Artificial.']);
+  expect(bid('KS 7S 5S 6H 5H AH 9D 8D 7D QC JC 9C 2C', c)).toEqual(['3NT', 'Game values, stopper.']);
+  expect(bid('KS QS 5S AH QH JH KD 9D 8D AC 9C 8C 7C', [...c, '2NT', 'Pass'])).toEqual(['3C', 'Completing the Lebensohl relay, ♣.']);
+});
