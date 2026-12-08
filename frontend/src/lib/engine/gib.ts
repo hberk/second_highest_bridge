@@ -552,7 +552,7 @@ function opening(ctx: Ctx): Decision {
   }
   if (!fourth && WEAK[0] <= h.hcp && h.hcp <= WEAK[1]) {
     const n = h.len[best];
-    if (isMajor(best) && n >= 8 && ctx.ok(`4${best}`)) {
+    if ((isMajor(best) || PREEMPT_FOUR_MINOR) && n >= 8 && ctx.ok(`4${best}`)) {
       return [`4${best}`, `8+ ${SYM[best]}, 5-10 HCP. Pre-emptive.`];
     }
     if (n >= 7 && ctx.ok(`3${best}`)) return [`3${best}`, `7+ ${SYM[best]}, 5-10 HCP. Pre-emptive.`];
@@ -564,6 +564,10 @@ function opening(ctx: Ctx): Decision {
 }
 
 /** Enough judgement points in the suit for a weak two, by vulnerability and seat. */
+// An eight-card minor opens at the four level, as an eight-card major does
+// (the user's rule, 2026-12-08). False: a minor opens at three.
+export const PREEMPT_FOUR_MINOR = false;
+
 function weakTwoSuit(ctx: Ctx, suit: Suit): boolean {
   const v = ctx.auction.vulnerability;
   const ns = ctx.me === 'North' || ctx.me === 'South';

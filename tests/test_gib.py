@@ -184,6 +184,23 @@ def test_weak_two_suit_by_seat_and_vulnerability():
     assert opens(two, 'Both', 'Pass') == '2H'           # second seat, equal: 1
 
 
+
+def test_eight_card_minor_opens_at_four():
+    # The user's board (2026-12-08): East dealt ♠QJ5 ♥9 ♦KQJ98543 ♣J, 10 HCP,
+    # and opened 3♦. Seven cards open at three, eight at four.
+    east = 'QS JS 5S 9H KD QD JD 9D 8D 5D 4D 3D JC'
+    saved = gib.PREEMPT_FOUR_MINOR
+    try:
+        gib.PREEMPT_FOUR_MINOR = False
+        assert bid(east)[0] == '3D'
+        gib.PREEMPT_FOUR_MINOR = True
+        call, alert = bid(east)
+        assert call == '4D' and alert.startswith('8+')
+        seven = 'QS JS 5S 9H 7H KD QD JD 9D 8D 5D 4D JC'
+        assert bid(seven)[0] == '3D'
+    finally:
+        gib.PREEMPT_FOUR_MINOR = saved
+
 # ── Notrump: Stayman, transfers, Texas, Gerber, quantitative ─────────────────
 
 def test_stayman():
