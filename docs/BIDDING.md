@@ -966,6 +966,20 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     **+1.17 a board, t = +4.5, 516 auctions changed** (3,000 fresh deals).
     With it, 3NT at 34 +1.27 (inside the noise of the same line), at 30
     +0.45, majors at 27 +0.89; a jack worth 2 +0.79.
+- **A strong 2♣ in competition** (2026-12-08, your boards). Over *their*
+  strong 2♣ our double is never takeout (`STRONG_2C_NO_TAKEOUT`): only the
+  lead double of an artificial bid or the penalty double of their game. Before,
+  `_defend`'s takeout double doubled a natural 4♣ in 2♣ P 2♦ P 2NT P 3♠ P 4♣.
+  *Our* 2♣ stays game forcing over their bid (`GF_2C_CONTESTED`; not after
+  2♣ 2♦ 2NT): a pass straight over it is a forcing pass, and after partner's
+  forcing pass the 2♣ side bids a suit (`continuation`'s suit, else its
+  longest five-card suit). Before, `we_opened_contested` sent 2♣ to
+  `_nt_interference`, the 1NT path, which passed below 8 HCP, so 2♣ P 2♦ P 2♠
+  3♥ was passed out. Penalty doubles with four trumps (`GF_2C_PENALTY_LEN`),
+  3NT (`GF_2C_NT`) and a last-resort double (`GF_2C_X_LAST`) all lost on fresh
+  deals with a 22+ HCP hand and are off, so the 2♣ side can still pass with no
+  suit to bid, and partner may pass its suit bid below game (`GF_NO_PASS` is
+  uncontested only). Figures in ROBOT_PROGRESS.md, 12-08.
 - **Lead-directing doubles** (`gib.LEAD_DOUBLE`, `LEAD_DOUBLE_JUDGE`; the
   user's call, 2026-10-28). A double of an opponents' artificial suit bid
   (Stayman, a transfer, the 2♣ opening, the 2♦ waiting response, a splinter or

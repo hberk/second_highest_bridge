@@ -466,6 +466,7 @@ export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Deci
   decision = minorNotNotrump(ctx, decision) ?? decision;
   decision = minorGameBar(ctx, decision) ?? decision;
   if (decision === null) return null;
+  if (GF_2C_CONTESTED && decision[0] === 'Pass') decision = strong2cContested(ctx) ?? decision;
   if (GF_NO_PASS && decision[0] === 'Pass' && forcedToGame(ctx)) {
     const forced = continuation(ctx);
     if (forced[0] !== 'Pass' && ctx.legal.includes(forced[0])) decision = forced;
@@ -2559,6 +2560,53 @@ export const GF_NO_FIT_SUITS = true;
 export const GF_2NT_ALERT = 'No fit yet. Game forcing.';
 /** ...but a minor both of us have bid may still be passed below game (1♦ 2♣ 2♦ 3♦). */
 export const GF_MINOR_STOP = true;
+
+/** Our strong 2♣ stays game forcing when they bid in (not after 2♣ 2♦ 2NT):
+ *  a pass straight over their bid is forcing, and after partner's forcing
+ *  pass we never pass below game (gib.py GF_2C_CONTESTED). */
+export const GF_2C_CONTESTED = true;
+export const GF_2C_PENALTY_LEN = 0;          // 4: penalty X with four trumps (measured worse)
+export const GF_2C_NT = false;               // true: 3NT as the forced call (measured worse)
+export const GF_2C_X_LAST = false;           // true: a "no clear bid" double as the last resort
+export const GF_2C_FORCING_PASS = 'Forcing pass: partner must act.';
+export const GF_2C_FORCED_X = 'Game forcing, no clear bid: penalty-oriented.';
+
+function strong2cForced(ctx: Ctx): boolean {
+  const seq = ctx.seq;
+  if (!seq.length || seq[0] !== '2C' || !ctx.weOpened || ctx.natural) return false;
+  const first = ctx.calls.find(([, c]) => c !== 'Pass');
+  if (!first || first[1] !== '2C') return false;
+  if (seq.length >= 3 && seq[0] === '2C' && seq[1] === '2D' && seq[2] === '2NT') return false;
+  const hb = ctx.auction.highestBid;
+  return hb !== null && hb[2] !== ctx.me && hb[2] !== ctx.pd && ctx.auction.doubled === 'None'
+    && rankOf(ctx.current() as string) < rankOf('5C');
+}
+
+function strong2cContested(ctx: Ctx): Decision | null {
+  if (!ctx.theirs.length || !strong2cForced(ctx)) return null;
+  const lb = lastTheirBid(ctx) as string;
+  const their = strainOf(lb);
+  const n = ctx.calls.length;
+  if (ctx.calls[n - 1][1] === lb) return ['Pass', GF_2C_FORCING_PASS];
+  if (!(n >= 3 && ctx.calls[n - 1][1] === 'Pass' && ctx.calls[n - 2][0] === ctx.pd
+        && ctx.calls[n - 2][1] === 'Pass' && ctx.calls[n - 3][1] === lb)) return null;
+  const h = ctx.h;
+  if (GF_2C_PENALTY_LEN && isSuit(their) && h.len[their as Suit] >= GF_2C_PENALTY_LEN && ctx.ok('X')) return ['X', `Penalty: ${GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing.`];
+  const forced = continuation(ctx);
+  if (forced[0] !== 'Pass' && ctx.legal.includes(forced[0])
+      && (strainOf(forced[0]) !== 'NT' || (GF_2C_NT && (!isSuit(their) || h.stopper(their as Suit))))
+      && (forced[0] !== 'X' || GF_2C_X_LAST)) return forced;
+  const order = [...SUITS].sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(b) - SUITS.indexOf(a)));
+  for (const s of order) {
+    if (s !== their && h.len[s] >= 5) {
+      const call = ctx.cheapest(s, 1);
+      if (call && levelOf(call) <= 5) return [call, natural(s)];
+    }
+  }
+  if (GF_2C_NT && isSuit(their) && h.stopper(their as Suit) && ctx.ok('3NT')) return ['3NT', TO_PLAY];
+  if (GF_2C_X_LAST && ctx.ok('X')) return ['X', GF_2C_FORCED_X];
+  return null;
+}
 
 /** Is our uncontested auction game forcing, with our undoubled contract still
  *  below 3NT? `_forced_to_game` in gib.py. */
@@ -6754,6 +6802,7 @@ function defend(ctx: Ctx): Decision | null {
   if (ctx.ok('X') && rankOf(lb) <= rankOf('4H') && isSuit(their)
     && !(GAME_PENALTY_X && gameValuesShown(ctx.theirs, lb))
     && !(LEAD_DOUBLE && theirArtificial(ctx, ctx.calls.length - 1))
+    && !(STRONG_2C_NO_TAKEOUT && theirStrong2c(ctx))
     && takeoutAfterNotrump(ctx)) {
     let shapeOk = h.len[their] <= 2 && SUITS.every((s) => s === their || h.len[s] >= 3);
     if (MAJORS_TAKEOUT && (opening === '1C' || opening === '1D') && h.len.H >= 4
@@ -6789,6 +6838,16 @@ export const MAJORS_TAKEOUT = true;
 /** ... and in the balancing seat too (gib.py MAJORS_TAKEOUT_BALANCE). */
 export const MAJORS_TAKEOUT_BALANCE = true;
 export const NT_TAKEOUT_TRANSFER_ONLY = true;
+
+/** After their strong 2♣ opening our double is never takeout: only the lead
+ *  double or the penalty double of their game (gib.py STRONG_2C_NO_TAKEOUT). */
+export const STRONG_2C_NO_TAKEOUT = true;
+
+function theirStrong2c(ctx: Ctx): boolean {
+  if (ctx.weOpened || !ctx.theirs.length || ctx.theirs[0][1] !== '2C') return false;
+  const at = ctx.calls.findIndex(([w, c]) => w === ctx.theirs[0][0] && c === ctx.theirs[0][1]);
+  return ctx.calls.slice(0, at).every(([, c]) => c === 'Pass');
+}
 
 function takeoutAfterNotrump(ctx: Ctx): boolean {
   const seq = ctx.theirs.map(([, c]) => c);

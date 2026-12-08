@@ -550,6 +550,8 @@ def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | No
     decision = _minor_game_bar(ctx, decision) or decision
     if decision is None:
         return None
+    if GF_2C_CONTESTED and decision[0] == 'Pass':
+        decision = _strong_2c_contested(ctx) or decision
     if GF_NO_PASS and decision[0] == 'Pass' and _forced_to_game(ctx):
         forced = continuation(ctx)
         if forced[0] != 'Pass' and forced[0] in ctx.legal:
@@ -2932,6 +2934,68 @@ GF_2NT_ALERT = "No fit yet. Game forcing."
 #: ...but a minor both of us have bid may still be passed below game
 #: (1♦ 2♣ 2♦ 3♦): forcing those on to 3NT or 5m lost on fresh deals.
 GF_MINOR_STOP = True
+
+
+#: Our strong 2♣ stays game forcing when they bid in (not after 2♣ 2♦ 2NT,
+#: which is not forcing). Straight over their bid a pass is a forcing pass;
+#: after partner's forcing pass we never pass below game: a penalty double
+#: with four of their suit, else the game-forced continuation (the user's
+#: board, 2026-12-08: 2♣ P 2♦ P 2♠ 3♥ P P P, sold out at -140 with 3NT and
+#: 5♣ cold). Before, `_nt_interference` read the 2♣ like a 1NT opening:
+#: below 8 HCP and a five-card suit it passed, and so did the 2♣ bidder.
+GF_2C_CONTESTED = True
+GF_2C_PENALTY_LEN = 0          # 4: penalty X with four trumps (measured worse)
+GF_2C_NT = False               # True: 3NT as the forced call (measured worse)
+GF_2C_X_LAST = False           # True: a "no clear bid" double as the last resort
+GF_2C_FORCING_PASS = "Forcing pass: partner must act."
+GF_2C_FORCED_X = "Game forcing, no clear bid: penalty-oriented."
+
+
+def _strong_2c_forced(ctx: Ctx) -> bool:
+    """Our uncontested strong 2♣ (the opening bid), game forcing, and their
+    undoubled bid is the contract, below the five level."""
+    seq = ctx.seq
+    if not seq or seq[0] != '2C' or not ctx.we_opened or ctx.natural:
+        return False
+    if ctx.calls[next(i for i, (w, c) in enumerate(ctx.calls) if c != 'Pass')][1] != '2C':
+        return False
+    if seq[:3] == ['2C', '2D', '2NT']:
+        return False
+    hb = ctx.auction.highest_bid
+    return (hb is not None and hb[2] not in (ctx.me, ctx.pd) and ctx.auction.doubled == 'None'
+            and rank_of(ctx.current()) < rank_of('5C'))
+
+
+def _strong_2c_contested(ctx: Ctx) -> tuple | None:
+    """A pass in our contested 2♣ game force: forcing straight over their
+    bid, never after partner's forcing pass."""
+    if not ctx.theirs or not _strong_2c_forced(ctx):
+        return None
+    lb = _last_their_bid(ctx)
+    their = strain_of(lb)
+    if ctx.calls[-1][1] == lb:
+        return 'Pass', GF_2C_FORCING_PASS
+    if not (len(ctx.calls) >= 3 and ctx.calls[-1][1] == 'Pass' and ctx.calls[-2] == (ctx.pd, 'Pass')
+            and ctx.calls[-3][1] == lb):
+        return None
+    h = ctx.h
+    if GF_2C_PENALTY_LEN and their in SUITS and h.len[their] >= GF_2C_PENALTY_LEN and ctx.ok('X'):
+        return 'X', f"Penalty: {GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing."
+    forced = continuation(ctx)
+    if forced[0] != 'Pass' and forced[0] in ctx.legal and (
+            strain_of(forced[0]) != 'NT' or (GF_2C_NT and (their not in SUITS or h.stopper(their)))) \
+            and (forced[0] != 'X' or GF_2C_X_LAST):
+        return forced
+    for s in sorted(SUITS, key=lambda s: (-h.len[s], -SUITS.index(s))):
+        if s != their and h.len[s] >= 5:
+            call = ctx.cheapest(s, 1)
+            if call and level_of(call) <= 5:
+                return call, natural(s)
+    if GF_2C_NT and their in SUITS and h.stopper(their) and ctx.ok('3NT'):
+        return '3NT', TO_PLAY
+    if GF_2C_X_LAST and ctx.ok('X'):
+        return 'X', GF_2C_FORCED_X
+    return None
 
 
 def _forced_to_game(ctx: Ctx) -> bool:
@@ -7794,6 +7858,7 @@ def _defend(ctx: Ctx) -> tuple | None:
     if (ctx.ok('X') and rank_of(lb) <= rank_of('4H') and their in SUITS
             and not (GAME_PENALTY_X and game_values_shown(ctx.theirs, lb))
             and not (LEAD_DOUBLE and _their_artificial(ctx, len(ctx.calls) - 1))
+            and not (STRONG_2C_NO_TAKEOUT and _their_strong_2c(ctx))
             and _takeout_after_notrump(ctx)):
         shape_ok = h.len[their] <= 2 and all(h.len[s] >= 3 for s in SUITS if s != their)
         if (MAJORS_TAKEOUT and opening in ('1C', '1D') and h.len['H'] >= 4
@@ -7833,6 +7898,20 @@ MAJORS_TAKEOUT_BALANCE = True
 #: super accept shows a fit and a maximum, and nothing else of theirs has
 #: shown a suit we can take out: too dangerous in general.
 NT_TAKEOUT_TRANSFER_ONLY = True
+
+
+#: After their strong 2♣ opening our double is never takeout: only the lead
+#: double of an artificial bid (LEAD_DOUBLE) or the penalty double of their
+#: game (GAME_PENALTY_X). They have shown game values, so there is nothing
+#: to compete for (the user's board, 2026-12-08: 2♣ P 2♦ P 2NT P 3♠ P 4♣,
+#: West ♠Q98 ♥KQJ96 ♦AT64 ♣J doubled the natural 4♣ "Takeout: 13+ HCP").
+STRONG_2C_NO_TAKEOUT = True
+
+
+def _their_strong_2c(ctx: Ctx) -> bool:
+    """Did they open a strong 2♣?"""
+    return not ctx.we_opened and bool(ctx.theirs) and ctx.theirs[0][1] == '2C' and all(
+        c == 'Pass' for w, c in ctx.calls[:ctx.calls.index(ctx.theirs[0])])
 
 
 def _takeout_after_notrump(ctx: Ctx) -> bool:
