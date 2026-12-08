@@ -3417,3 +3417,24 @@ def test_our_strong_2c_stays_forcing_when_they_bid():
     # 2♣ 2♦ 2NT is not forcing: no change there.
     assert not gib._strong_2c_forced(gib.Ctx('South', hand(south), after(
         '2C', 'Pass', '2D', 'Pass', '2NT', '3H', 'Pass', 'Pass', dealer='South')))
+
+
+def test_converting_pass_states_its_length_for_declarer():
+    # The user's idea (2026-12-08): a doubled declarer knows the defender who
+    # left it in holds the trumps. 1♦ (2♣) P (P) X P: West passes for penalty
+    # on ♣QT94; the alert says how many, so the count reads 4+ ♣ from trick 1.
+    auction = after('Pass', '1D', '2C', 'Pass', 'Pass', 'X', 'Pass')
+    call, alert = ai.ai_bid_explained('West', hand('7S 6S AH QH 7H 6H 3H 9D 3D QC 10C 9C 4C'),
+                                      auction)
+    assert call == 'Pass' and alert == "Penalty: converting partner's double, 4+ ♣.", alert
+    calls = [(w, c) for w, c in auction.calls] + [('West', call)]
+    shown = ai.shown_lengths(calls, {len(calls) - 1: alert})
+    assert shown['West'].get('C') == 4
+    old = gib.CONVERT_LENGTH_ALERT
+    try:
+        gib.CONVERT_LENGTH_ALERT = False
+        call, alert = ai.ai_bid_explained('West', hand('7S 6S AH QH 7H 6H 3H 9D 3D QC 10C 9C 4C'),
+                                          auction)
+        assert alert == "Penalty: converting partner's double, length in ♣."
+    finally:
+        gib.CONVERT_LENGTH_ALERT = old

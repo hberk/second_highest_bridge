@@ -4222,6 +4222,19 @@ function reverseRaised(ctx: Ctx, suit?: Suit): boolean {
 /** A reopening double on a doubleton in their suit needs extra values. */
 export const REOPEN_DOUBLETON_HCP = 15;
 export const REOPEN = 'Reopening double: takeout. Partner may pass for penalty.';
+/** A pass that leaves partner's takeout double in for penalty states how many
+ *  of their suit it holds ("4+ ♥"), as a penalty double does. Declarer then
+ *  plays with that length in the passer's hand from trick 1 (the floors that
+ *  TableCount and the sampled search read). False: "length in ♥", no number,
+ *  so the count knew nothing (the user's idea, 2026-12-08: 1♦ (2♣) P (P) X
+ *  P P P, the passer held 4 clubs and partner 2). */
+export const CONVERT_LENGTH_ALERT: boolean = true;
+
+/** The alert for passing partner's takeout double with n+ of their suit. */
+function convertAlert(suit: Suit, n: number): string {
+  if (CONVERT_LENGTH_ALERT) return `Penalty: converting partner's double, ${n}+ ${SYM[suit]}.`;
+  return `Penalty: converting partner's double, length in ${SYM[suit]}.`;
+}
 
 /** Their suit, when the auction began 1x (y) P (P) -- our one-level
  *  opening, their natural overcall at the one or two level, two passes --
@@ -4265,7 +4278,7 @@ function answerReopening(ctx: Ctx): Decision | null {
   const h = ctx.h;
   const x = strainOf(ctx.seq[0]) as Suit;
   if (h.len[y] >= 4 && h.top(y, ['A', 'K', 'Q', 'J', '10']) >= 2 && h.hcp >= 6) {
-    return ['Pass', `Penalty: converting partner's double, length in ${SYM[y]}.`];
+    return ['Pass', convertAlert(y, 4)];
   }
   const answer = 'Natural, answering the reopening double.';
   for (const z of [...MAJORS].sort((a, b) => h.len[b] - h.len[a])) {
@@ -5294,7 +5307,7 @@ function answerExtrasDouble(ctx: Ctx): Decision | null {
   const y = strainOf(after[0][1]);
   const h = ctx.h;
   if (isSuit(y) && h.len[y] >= 4 && h.top(y, ['A', 'K', 'Q', 'J', '10']) >= 2) {
-    return ['Pass', `Penalty: converting partner's double, length in ${SYM[y]}.`];
+    return ['Pass', convertAlert(y, 4)];
   }
   const bid = before.map((c) => strainOf(c));
   const unbid = SUITS.filter((s) => s !== x && !bid.includes(s));
@@ -6976,7 +6989,7 @@ function advance(ctx: Ctx): Decision | null {
   if (p === 'X' && WEAK_TWO_X_PENALTY && weakTwoXTrap(ctx)) {
     const t = strainOf(opening!) as Suit;
     if (h.len[t] >= WEAK_TWO_X_PENALTY && h.top(t, ['A', 'K', 'Q', 'J', '10']) >= 2) {
-      return ['Pass', `Penalty: converting partner's double, length in ${SYM[t]}.`];
+      return ['Pass', convertAlert(t, WEAK_TWO_X_PENALTY)];
     }
   }
   if (p === 'X') {
