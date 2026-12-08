@@ -1013,3 +1013,43 @@ card on 199 deals credited to the rule that chose it
   draw is `_FUTILE_DRAW`. It fires rarely: alone on 200 deals 2 deals changed,
   deal 66 three tricks better, deal 192 one worse, because the fallback lead then
   chose the K♦ rather than clubs (0.00 a board).
+
+## Sampled search from trick 6 (2026-12-08)
+
+The K7 trace put most of declarer's loss in tricks 2-8 (0.24-0.34 tricks
+each), spread over a dozen rules that each judge one suit or one trick; from
+trick 9 the exact endgame search loses ~0.03. `ai.SAMPLED_SEARCH` (the user's
+call: start at trick 6, go earlier once it's cheaper) plays the middle of the
+hand by search instead:
+
+- When declarer or dummy is to play, the partner's hand is in view, there is a
+  choice, and the hand holds at most `SAMPLED_SEARCH_CARDS = 8` cards (from
+  trick 6), and the 5-card endgame search hasn't already answered.
+- Layouts: the unseen cards dealt to the two hidden hands by a xorshift32
+  shuffle seeded from the position (`_position_seed`, FNV over the seat, the
+  hand and the unseen cards), so the same position always gets the same
+  layouts and `ai.py` still imports no RNG. Up to `SAMPLED_TRIES = 40` deals,
+  repeats dropped; a layout is kept when it fits the table count (shown-out
+  suits, the auction's length floors) and the hidden hands would have bid as
+  they did (`AUCTION_REPLAY`'s `_calls_alike`). About 9 survive on a typical
+  position, at most `SAMPLED_LAYOUTS = 16`.
+- Each layout is solved double dummy for every legal card; the card with the
+  most tricks summed is played, and on a tie the rules' own card stays.
+- The solver is injected (`ai.SAMPLED_SOLVER`, TS `setSampledSolver`). Every
+  exact solver gives the same values, so the solver changes the speed, never
+  the card. The page (`main.ts`) and the Cloudflare tables (`table-object.ts`)
+  use the WebAssembly solver (`dd/sampled.ts`, a 65,536-slot table, ~1.5 MB);
+  vitest does too (`src/test-setup.ts`). Python's own is `_bit_solver`;
+  `tests/run_all.py` and the fixture export plug in the Rust binary
+  (`research/sampled_solver.py`) when it is built, for speed.
+
+Speed, eight cards a hand (the 16 `dd.json` boards at trick 6, one layout):
+WebAssembly 13 ms median, 94 ms worst; the TS bit search 78 / 760 ms. A whole
+decision, natively, 0.08 s median, 0.35 s p90, 2.2 s worst. At nine cards
+(trick 5) a decision took 0.33 s median and 5.8 s worst and gained only 0.04
+more, so trick 6 is where it starts.
+
+**On 199 deals the declaring side 2.00 -> 1.65 tricks given away a board, the
+defence 1.74 -> 1.69 (fewer chances handed to it), the opening lead 0.40.**
+Measured by re-solving only each line's suffix after it leaves the cached
+lines (`/mnt/project-files/k7-declarer/sampled/`).

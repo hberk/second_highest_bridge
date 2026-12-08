@@ -3258,7 +3258,7 @@ function positionSeed(player: Seat, hand: Card[], unseen: Card[]): number {
 }
 
 /** SAMPLED_SOLVER's default: `bitSearch` on one layout, every legal card. */
-function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader: Seat,
+export function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader: Seat,
   trump: string | null, legal: Card[]): Map<string, number> {
   const held: Record<string, Card[]> = {};
   for (const p of PLAYERS) held[p] = [...hands[p]];
