@@ -8,6 +8,43 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.13-alpha (2026-12-08)
+
+Declarer looks ahead from trick 6, two bidding rules from the gap map,
+passed-out boards in History, and "Training" as the trainer's one name.
+
+**The robots' card play**
+- From trick 6, the declaring side picks its card by solving a sample of
+  the layouts the play and the auction still allow (about nine a decision)
+  and playing the card that wins most tricks over them (`SAMPLED_SEARCH`).
+  In the app and at Cloudflare tables the solver is the WebAssembly one the
+  History replayer already uses; the Python engine has the same search.
+- Declarer keeps a trump on a ruff-or-discard tie (`RUFF_TIE_DISCARD`) and
+  doesn't spend its last trumps drawing a defender's lone winning trump
+  (`LAST_TRUMP_CONTROL`).
+- Together, on 199 deals: declarer gives away 1.65 tricks a board (was
+  2.00), the defence 1.69 (was 1.74), the opening lead 0.40 (unchanged).
+
+**The robots' bidding**
+- After our 1NT overcall and their suit bid, the robots play Lebensohl as
+  over a 1NT opening (+0.02/+0.11/+0.14 a board).
+- The negative doubler raises opener's 1NT rebid: 2NT invites, 3NT on
+  more; opener accepts on 14 (`NEG_X_NT_RAISE`, 14-16).
+- An answer to a reopening or balancing double never bids their suit
+  (`EXPERT_ANSWER_NOT_THEIRS`; the alert said natural, partner read a cue).
+
+**History**
+- A passed-out board is kept in History with its par, solo and at tables;
+  the session score still counts it once (Fixes #85).
+
+**Training**
+- The trainer is called "Training" everywhere: the home screen, the
+  desktop tab and the trainer's title (Fixes #84).
+
+**Docs**
+- REQUIREMENTS brought up to date with v0.1.12-alpha; ROADMAP.md retired
+  to docs/archive, REQUIREMENTS' order to build is the list.
+
 ## v0.1.12-alpha (2026-12-07)
 
 Suit play training, a claim button, a running score and rematch at
