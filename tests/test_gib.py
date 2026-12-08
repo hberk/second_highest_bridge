@@ -3295,3 +3295,33 @@ def test_lebensohl_over_their_weak_two_doubled():
     # Five of the unbid major and 9+ points: game, where three is its cheapest.
     assert bid('9S 8S KH QH 8H 7H 5H AD 6D 5D 5C 4C 2C', '2S', 'X', 'Pass') == (
         '4H', '5+ ♥, 9+ points. To play.')
+
+
+def test_no_takeout_double_over_their_strong_2c():
+    """The user's board, 2026-12-08: 2♣ P 2♦ P 2NT P 3♠ P 4♣, and West
+    doubled the natural 4♣ "Takeout: 13+ HCP". Over their strong 2♣ a double
+    is only lead-directing or a penalty double of their game."""
+    west = 'QS 9S 8S KH QH JH 9H 6H AD 10D 6D 4D JC'
+    calls = ('2C', 'Pass', '2D', 'Pass', '2NT', 'Pass', '3S', 'Pass', '4C')
+    assert bid(west, *calls, dealer='South')[0] == 'Pass'
+    gib.STRONG_2C_NO_TAKEOUT = False
+    try:
+        assert bid(west, *calls, dealer='South')[0] == 'X'
+    finally:
+        gib.STRONG_2C_NO_TAKEOUT = True
+
+
+def test_our_strong_2c_stays_forcing_when_they_bid():
+    """The user's board, 2026-12-08: 2♣ P 2♦ P 2♠ 3♥ P P P, sold out with
+    3NT and 5♣ cold. North's pass is forcing; South never passes 3♥."""
+    north = '6S 5S 10H KD 9D 8D 7D 2D QC 9C 6C 5C 4C'
+    south = 'AS KS JS 7S 2S AH 8H QD JD AC KC 10C 8C'
+    calls = ('2C', 'Pass', '2D', 'Pass', '2S', '3H')
+    assert bid(north, *calls, dealer='South') == ('Pass', gib.GF_2C_FORCING_PASS)
+    assert bid(south, *calls, 'Pass', 'Pass', dealer='South')[0] == '3NT'
+    # Four of their suit after partner's forcing pass: penalty.
+    four = 'AS KS JS 7S 2S AH 8H 6H 4H AC KC 10C 8C'
+    assert bid(four, *calls, 'Pass', 'Pass', dealer='South') == ('X', gib.GF_2C_PENALTY_X)
+    # 2♣ 2♦ 2NT is not forcing: no change there.
+    assert not gib._strong_2c_forced(gib.Ctx('South', hand(south), after(
+        '2C', 'Pass', '2D', 'Pass', '2NT', '3H', 'Pass', 'Pass', dealer='South')))
