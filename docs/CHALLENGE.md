@@ -298,8 +298,10 @@ lines already solved.
     python research/robot_line_report.py
     python research/robot_line_report.py --compare research/data/robot_lines_2026-10-18.jsonl
 
-`research/data/robot_lines.jsonl` holds main's lines after PR #63 (the first
-200 deals, 2026-11-05): the "before" for the next change.
+`research/data/robot_lines.jsonl` holds v0.1.13-alpha's lines (the first
+200 deals, 2026-12-08): the "before" for the next change. Refresh it with each
+combined PR. `tests/test_presolve_cache.py` reads one frozen line from
+`tests/fixtures/presolve_line.json` instead, so the file can move on.
 
 **Declarer draws trumps** (`ai.DRAW_TRUMPS`, `_draw_trump`). `_lead` is one rule
 for every seat and ranks trumps last, so the declaring side kept leading side
@@ -985,3 +987,71 @@ Two user boards where declarer led trumps that did no good.
   (`tests/test_card_play_rules.py`, the board, and the 6♥ moved to East).
 - Double dummy the board's best trick 3 is a spade (10 tricks, 9 after any
   heart): this fixes the trump suit, not the timing of the draw.
+
+## A ruff partner would make anyway, and the last trumps (2026-12-07)
+
+From the K7 trace of declarer's middle-hand play: every costly declaring-side
+card on 199 deals credited to the rule that chose it
+(`/mnt/project-files/k7-declarer/`). Two small families came with a clear flaw.
+
+- **Deal 52, 4♠ by East, trick 5.** North led the J♥. East, void, held ♠AJ
+  ♦AKJ95 ♣KQ; dummy, last, held ♠643 and no hearts; North still had the Q♠.
+  East ruffed with the J♠. A club discard wins the trick as often (dummy ruffs
+  small and a lone trump wins) and keeps the J for North's queen: double dummy
+  3 tricks for N/S against 6. `_middle_play` takes the cheapest card that keeps
+  the trick, and `_cover_for_partner` scores cards only by this trick, so the
+  ruff and the discard tie and the ruff stays. `ai.RUFF_TIE_DISCARD`: on that
+  tie, the side cards are kept and the trumps dropped. Alone on 200 deals the
+  declaring side 2.06 -> 2.00, the defence 1.75 -> 1.74; 11 deals better, 2
+  worse.
+- **Deal 192, 3♠ doubled by North, trick 7.** North led the K♠ with dummy's 5♠
+  the only other trump, against West's J♠ and four hearts both our hands were
+  void in. Of K 5 J the J is second-highest: West won, our trumps were gone, the
+  hearts ran (5 tricks against 8 cashing clubs first). `_draw_plan` counts
+  trump losers only, and the J wins a round whatever is led, so the draw looked
+  free. `ai.LAST_TRUMP_CONTROL`: with one defence trump left that wins its
+  round on every layout, neither of our hands holding a second trump, and the
+  defence holding two or more cards of a suit both our hands are void in, the
+  draw is `_FUTILE_DRAW`. It fires rarely: alone on 200 deals 2 deals changed,
+  deal 66 three tricks better, deal 192 one worse, because the fallback lead then
+  chose the K♦ rather than clubs (0.00 a board).
+
+## Sampled search from trick 6 (2026-12-08)
+
+The K7 trace put most of declarer's loss in tricks 2-8 (0.24-0.34 tricks
+each), spread over a dozen rules that each judge one suit or one trick; from
+trick 9 the exact endgame search loses ~0.03. `ai.SAMPLED_SEARCH` (the user's
+call: start at trick 6, go earlier once it's cheaper) plays the middle of the
+hand by search instead:
+
+- When declarer or dummy is to play, the partner's hand is in view, there is a
+  choice, and the hand holds at most `SAMPLED_SEARCH_CARDS = 8` cards (from
+  trick 6), and the 5-card endgame search hasn't already answered.
+- Layouts: the unseen cards dealt to the two hidden hands by a xorshift32
+  shuffle seeded from the position (`_position_seed`, FNV over the seat, the
+  hand and the unseen cards), so the same position always gets the same
+  layouts and `ai.py` still imports no RNG. Up to `SAMPLED_TRIES = 40` deals,
+  repeats dropped; a layout is kept when it fits the table count (shown-out
+  suits, the auction's length floors) and the hidden hands would have bid as
+  they did (`AUCTION_REPLAY`'s `_calls_alike`). About 9 survive on a typical
+  position, at most `SAMPLED_LAYOUTS = 16`.
+- Each layout is solved double dummy for every legal card; the card with the
+  most tricks summed is played, and on a tie the rules' own card stays.
+- The solver is injected (`ai.SAMPLED_SOLVER`, TS `setSampledSolver`). Every
+  exact solver gives the same values, so the solver changes the speed, never
+  the card. The page (`main.ts`) and the Cloudflare tables (`table-object.ts`)
+  use the WebAssembly solver (`dd/sampled.ts`, a 65,536-slot table, ~1.5 MB);
+  vitest does too (`src/test-setup.ts`). Python's own is `_bit_solver`;
+  `tests/run_all.py` and the fixture export plug in the Rust binary
+  (`research/sampled_solver.py`) when it is built, for speed.
+
+Speed, eight cards a hand (the 16 `dd.json` boards at trick 6, one layout):
+WebAssembly 13 ms median, 94 ms worst; the TS bit search 78 / 760 ms. A whole
+decision, natively, 0.08 s median, 0.35 s p90, 2.2 s worst. At nine cards
+(trick 5) a decision took 0.33 s median and 5.8 s worst and gained only 0.04
+more, so trick 6 is where it starts.
+
+**On 199 deals the declaring side 2.00 -> 1.65 tricks given away a board, the
+defence 1.74 -> 1.69 (fewer chances handed to it), the opening lead 0.40.**
+Measured by re-solving only each line's suffix after it leaves the cached
+lines (`/mnt/project-files/k7-declarer/sampled/`).

@@ -466,6 +466,7 @@ export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Deci
   decision = minorNotNotrump(ctx, decision) ?? decision;
   decision = minorGameBar(ctx, decision) ?? decision;
   if (decision === null) return null;
+  if (GF_2C_CONTESTED && decision[0] === 'Pass') decision = strong2cContested(ctx) ?? decision;
   if (GF_NO_PASS && decision[0] === 'Pass' && forcedToGame(ctx)) {
     const forced = continuation(ctx);
     if (forced[0] !== 'Pass' && ctx.legal.includes(forced[0])) decision = forced;
@@ -552,7 +553,7 @@ function opening(ctx: Ctx): Decision {
   }
   if (!fourth && WEAK[0] <= h.hcp && h.hcp <= WEAK[1]) {
     const n = h.len[best];
-    if (isMajor(best) && n >= 8 && ctx.ok(`4${best}`)) {
+    if ((isMajor(best) || PREEMPT_FOUR_MINOR) && n >= 8 && ctx.ok(`4${best}`)) {
       return [`4${best}`, `8+ ${SYM[best]}, 5-10 HCP. Pre-emptive.`];
     }
     if (n >= 7 && ctx.ok(`3${best}`)) return [`3${best}`, `7+ ${SYM[best]}, 5-10 HCP. Pre-emptive.`];
@@ -564,6 +565,10 @@ function opening(ctx: Ctx): Decision {
 }
 
 /** Enough judgement points in the suit for a weak two, by vulnerability and seat. */
+// An eight-card minor opens at the four level, as an eight-card major does
+// (the user's rule, 2026-12-08). False: a minor opens at three.
+export const PREEMPT_FOUR_MINOR = true;
+
 function weakTwoSuit(ctx: Ctx, suit: Suit): boolean {
   const v = ctx.auction.vulnerability;
   const ns = ctx.me === 'North' || ctx.me === 'South';
@@ -2556,6 +2561,53 @@ export const GF_2NT_ALERT = 'No fit yet. Game forcing.';
 /** ...but a minor both of us have bid may still be passed below game (1♦ 2♣ 2♦ 3♦). */
 export const GF_MINOR_STOP = true;
 
+/** Our strong 2♣ stays game forcing when they bid in (not after 2♣ 2♦ 2NT):
+ *  a pass straight over their bid is forcing, and after partner's forcing
+ *  pass we never pass below game (gib.py GF_2C_CONTESTED). */
+export const GF_2C_CONTESTED = true;
+export const GF_2C_PENALTY_LEN = 0;          // 4: penalty X with four trumps (measured worse)
+export const GF_2C_NT = false;               // true: 3NT as the forced call (measured worse)
+export const GF_2C_X_LAST = false;           // true: a "no clear bid" double as the last resort
+export const GF_2C_FORCING_PASS = 'Pass over their bid: our 2♣ hand decides.';   // softened (the user, 12-08)
+export const GF_2C_FORCED_X = 'Game forcing, no clear bid: penalty-oriented.';
+
+function strong2cForced(ctx: Ctx): boolean {
+  const seq = ctx.seq;
+  if (!seq.length || seq[0] !== '2C' || !ctx.weOpened || ctx.natural) return false;
+  const first = ctx.calls.find(([, c]) => c !== 'Pass');
+  if (!first || first[1] !== '2C') return false;
+  if (seq.length >= 3 && seq[0] === '2C' && seq[1] === '2D' && seq[2] === '2NT') return false;
+  const hb = ctx.auction.highestBid;
+  return hb !== null && hb[2] !== ctx.me && hb[2] !== ctx.pd && ctx.auction.doubled === 'None'
+    && rankOf(ctx.current() as string) < rankOf('5C');
+}
+
+function strong2cContested(ctx: Ctx): Decision | null {
+  if (!ctx.theirs.length || !strong2cForced(ctx)) return null;
+  const lb = lastTheirBid(ctx) as string;
+  const their = strainOf(lb);
+  const n = ctx.calls.length;
+  if (ctx.calls[n - 1][1] === lb) return ['Pass', GF_2C_FORCING_PASS];
+  if (!(n >= 3 && ctx.calls[n - 1][1] === 'Pass' && ctx.calls[n - 2][0] === ctx.pd
+        && ctx.calls[n - 2][1] === 'Pass' && ctx.calls[n - 3][1] === lb)) return null;
+  const h = ctx.h;
+  if (GF_2C_PENALTY_LEN && isSuit(their) && h.len[their as Suit] >= GF_2C_PENALTY_LEN && ctx.ok('X')) return ['X', `Penalty: ${GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing.`];
+  const forced = continuation(ctx);
+  if (forced[0] !== 'Pass' && ctx.legal.includes(forced[0])
+      && (strainOf(forced[0]) !== 'NT' || (GF_2C_NT && (!isSuit(their) || h.stopper(their as Suit))))
+      && (forced[0] !== 'X' || GF_2C_X_LAST)) return forced;
+  const order = [...SUITS].sort((a, b) => (h.len[b] - h.len[a]) || (SUITS.indexOf(b) - SUITS.indexOf(a)));
+  for (const s of order) {
+    if (s !== their && h.len[s] >= 5) {
+      const call = ctx.cheapest(s, 1);
+      if (call && levelOf(call) <= 5) return [call, natural(s)];
+    }
+  }
+  if (GF_2C_NT && isSuit(their) && h.stopper(their as Suit) && ctx.ok('3NT')) return ['3NT', TO_PLAY];
+  if (GF_2C_X_LAST && ctx.ok('X')) return ['X', GF_2C_FORCED_X];
+  return null;
+}
+
 /** Is our uncontested auction game forcing, with our undoubled contract still
  *  below 3NT? `_forced_to_game` in gib.py. */
 function forcedToGame(ctx: Ctx): boolean {
@@ -3166,7 +3218,7 @@ function totalTricks(ctx: Ctx, decision: Decision | null): Decision | null {
  *  of theirs, and over a pass too after a pre-empt; five of a minor too. See gib.py. */
 export const JAM_GAME = true;
 export const JAM_FIT = 10;
-export const JAM_OPENINGS = [1, 2, 3];
+export const JAM_OPENINGS = [1, 2, 3, 4];
 export const JAM_OVER_BIDS = true;
 export const JAM_UNCONTESTED = true;
 export const JAM_MINORS = true;
@@ -3311,8 +3363,9 @@ function majorOverNotrump(ctx: Ctx, decision: Decision | null): Decision | null 
     && hb[2] === ctx.pd && ctx.auction.doubled === 'None';
   if (decision[0] !== '3NT' && !standing) return null;
   let best: [number, Suit] | null = null;
+  const opened = ntOvercallOpening(ctx);
   for (const s of MAJORS) {
-    if (agreed(ctx, s)) continue;
+    if (agreed(ctx, s) || s === opened) continue;    // their suit: it splits badly
     const nt = ntLength(ctx);
     const n = ctx.h.len[s] + (transferred(ctx, s) ? nt : (partnerLength(ctx, s) || nt));
     if (n >= 8 && ctx.ok(`4${s}`) && (best === null || n > best[0])) best = [n, s];
@@ -4170,6 +4223,19 @@ function reverseRaised(ctx: Ctx, suit?: Suit): boolean {
 /** A reopening double on a doubleton in their suit needs extra values. */
 export const REOPEN_DOUBLETON_HCP = 15;
 export const REOPEN = 'Reopening double: takeout. Partner may pass for penalty.';
+/** A pass that leaves partner's takeout double in for penalty states how many
+ *  of their suit it holds ("4+ ♥"), as a penalty double does. Declarer then
+ *  plays with that length in the passer's hand from trick 1 (the floors that
+ *  TableCount and the sampled search read). False: "length in ♥", no number,
+ *  so the count knew nothing (the user's idea, 2026-12-08: 1♦ (2♣) P (P) X
+ *  P P P, the passer held 4 clubs and partner 2). */
+export const CONVERT_LENGTH_ALERT: boolean = true;
+
+/** The alert for passing partner's takeout double with n+ of their suit. */
+function convertAlert(suit: Suit, n: number): string {
+  if (CONVERT_LENGTH_ALERT) return `Penalty: converting partner's double, ${n}+ ${SYM[suit]}.`;
+  return `Penalty: converting partner's double, length in ${SYM[suit]}.`;
+}
 
 /** Their suit, when the auction began 1x (y) P (P) -- our one-level
  *  opening, their natural overcall at the one or two level, two passes --
@@ -4213,7 +4279,7 @@ function answerReopening(ctx: Ctx): Decision | null {
   const h = ctx.h;
   const x = strainOf(ctx.seq[0]) as Suit;
   if (h.len[y] >= 4 && h.top(y, ['A', 'K', 'Q', 'J', '10']) >= 2 && h.hcp >= 6) {
-    return ['Pass', `Penalty: converting partner's double, length in ${SYM[y]}.`];
+    return ['Pass', convertAlert(y, 4)];
   }
   const answer = 'Natural, answering the reopening double.';
   for (const z of [...MAJORS].sort((a, b) => h.len[b] - h.len[a])) {
@@ -5242,7 +5308,7 @@ function answerExtrasDouble(ctx: Ctx): Decision | null {
   const y = strainOf(after[0][1]);
   const h = ctx.h;
   if (isSuit(y) && h.len[y] >= 4 && h.top(y, ['A', 'K', 'Q', 'J', '10']) >= 2) {
-    return ['Pass', `Penalty: converting partner's double, length in ${SYM[y]}.`];
+    return ['Pass', convertAlert(y, 4)];
   }
   const bid = before.map((c) => strainOf(c));
   const unbid = SUITS.filter((s) => s !== x && !bid.includes(s));
@@ -5738,6 +5804,67 @@ function nt2CSystems(ctx: Ctx): Decision | null {
   return null;
 }
 
+// Our 1NT overcall of their one-level suit, then their suit bid, (1x) 1NT
+// (2y) ?: a bid of opener's suit x is never natural, as the 1NT bidder
+// already stops it (the user, 2026-12-08). It is Stayman: 10+ HCP and four
+// cards in a major neither of them bid, game forcing. The 1NT bidder shows
+// such a major, else bids 3NT; partner raises a fit to game, else 3NT.
+// False: x is natural (5+, to play at two, game forcing at three).
+export const NT_OVERCALL_STAYMAN = true;
+export const NT_OVERCALL_STAYMAN_ALERT = "Stayman: 10+ HCP, 4 cards in a major they haven't bid. Artificial.";
+// ...and Texas stays on there (the user, 2026-12-08): game values and six
+// of a major neither of them bid, 4♦ for hearts and 4♥ for spades; the 1NT
+// bidder completes it. Never a natural game in opener's suit.
+export const NT_OVERCALL_TEXAS = true;
+
+/** Their opening suit when our first call was a 1NT overcall of it. */
+function ntOvercallOpening(ctx: Ctx): Suit | null {
+  if (!(NT_OVERCALL_STAYMAN && NT_OVERCALL_LEBENSOHL) || ctx.weOpened || !ctx.seq.length || ctx.seq[0] !== '1NT') {
+    return null;
+  }
+  const openingCall = ctx.calls.find(([, c]) => c !== 'Pass');
+  const first = openingCall ? openingCall[1] : '';
+  const s = strainOf(first);
+  if (levelOf(first) !== 1 || !isSuit(s)) return null;
+  return s as Suit;
+}
+
+/** The rounds after partner's (or my) Stayman bid of opener's suit. */
+function ntOvercallStayman(ctx: Ctx, opened: Suit, their: string | null): Decision | null {
+  const seq = ctx.seq;
+  const h = ctx.h;
+  const unbid = MAJORS.filter((m) => m !== opened && m !== their);
+  const texasMap: Record<string, Suit> = { '4D': 'H', '4H': 'S' };
+  const texas = seq.length >= 2 ? (texasMap[seq[1]] ?? null) : null;
+  if (NT_OVERCALL_TEXAS && texas !== null && unbid.includes(texas)) {
+    if (ctx.iAmOpener() && seq.length === 2) {
+      if (ctx.ok(`4${texas}`)) return [`4${texas}`, `Completing the transfer to ${SYM[texas]}.`];
+      return ['Pass', 'No room.'];
+    }
+    if (seq.length >= 3) return ['Pass', 'Partner placed the contract.'];
+    return null;
+  }
+  if (seq.length < 2 || strainOf(seq[1]) !== opened) return null;
+  if (ctx.iAmOpener() && seq.length === 2) {
+    for (const m of sortedBy(unbid, (t) => [-h.len[t]])) {
+      const call = ctx.cheapest(m, 2);
+      if (h.len[m] >= 4 && call && levelOf(call) <= 4) return [call, `4+ ${SYM[m]}, answering Stayman.`];
+    }
+    if (ctx.ok('3NT')) return ['3NT', 'No four-card major to show.'];
+    return ['Pass', 'No room.'];
+  }
+  if (!ctx.iAmOpener() && seq.length === 3) {
+    const answer = seq[2];
+    const s = strainOf(answer);
+    if (answer === '3NT' || levelOf(answer) >= 4) return ['Pass', 'Partner placed the contract.'];
+    if (isMajor(s) && h.len[s as Suit] >= 4 && ctx.ok(`4${s}`)) return [`4${s}`, TO_PLAY];
+    if (ctx.ok('3NT')) return ['3NT', TO_PLAY];
+    return ['Pass', 'No room.'];
+  }
+  if (seq.length >= 4) return ['Pass', 'Partner placed the contract.'];
+  return null;
+}
+
 function ntInterference(ctx: Ctx): Decision | null {
   const seq = ctx.seq;
   const h = ctx.h;
@@ -5771,6 +5898,12 @@ function ntInterference(ctx: Ctx): Decision | null {
     return ['Pass', 'Nothing to show.'];
   }
   const their = strainOf(lb);
+  const opened = ntOvercallOpening(ctx);
+  if (opened && seq.length >= 2) {
+    const at = ctx.calls.findIndex(([w, c]) => (w === ctx.me || w === ctx.pd) && c === '1NT');
+    const stayman = ntOvercallStayman(ctx, opened, strainOf(ctx.calls[at + 1][1]));
+    if (stayman) return stayman;
+  }
   if (seq.length === 1 && !ctx.iAmOpener()) {
     if (lb === '2C' && lastCall[1] === '2C' && ctx.ok('X') && MAJORS.some((m) => h.len[m] >= 4) && h.hcp >= 8) {
       return ['X', STAYMAN_DOUBLE];
@@ -5786,9 +5919,20 @@ function ntInterference(ctx: Ctx): Decision | null {
         return ['X', `Negative: ${NEG_X_HCP}+ HCP.`];
       }
     }
+    if (opened && h.hcp >= 10) {
+      const unbid = MAJORS.filter((m) => m !== opened && m !== their);
+      for (const m of sortedBy(unbid, (t) => [-h.len[t]])) {
+        const texas = m === 'H' ? '4D' : '4H';
+        if (NT_OVERCALL_TEXAS && h.len[m] >= 6 && ctx.ok(texas)) return [texas, `Texas: 6+ ${SYM[m]}. Artificial.`];
+      }
+      const call = ctx.cheapest(opened, 2);
+      if (unbid.some((m) => h.len[m] === 4) && !unbid.some((m) => h.len[m] >= 5) && call && levelOf(call) <= 3) {
+        return [call, NT_OVERCALL_STAYMAN_ALERT];
+      }
+    }
     if (h.hcp >= 10) {
       for (const s of sortedBy(SUITS, (t) => [h.len[t]], true)) {
-        if (s !== their && h.len[s] >= 5) {
+        if (s !== their && s !== opened && h.len[s] >= 5) {
           const call = ctx.cheapest(s, 3);
           if (call && levelOf(call) === 3) return [call, `5+ ${SYM[s]}, game forcing.`];
         }
@@ -5796,7 +5940,7 @@ function ntInterference(ctx: Ctx): Decision | null {
       if ((!isSuit(their) || h.stopper(their)) && ctx.ok('3NT')) return ['3NT', 'Game values, stopper.'];
     }
     for (const s of sortedBy(SUITS, (t) => [h.len[t]], true)) {
-      if (s !== their && h.len[s] >= 5) {
+      if (s !== their && s !== opened && h.len[s] >= 5) {
         let call = ctx.cheapest(s, 2);
         if (NT_2C_SYSTEMS && lb === '2C' && (call === '2D' || call === '2H')) call = `3${s}`;   // transfers
         if (call && levelOf(call) === 2) return [call, `5+ ${SYM[s]}, to play.`];
@@ -5823,7 +5967,7 @@ function ntInterference(ctx: Ctx): Decision | null {
   }
   if (!ctx.iAmOpener() && seq.length === 3 && seq[1] === '2NT' && seq[2] === '3C') {
     for (const s of sortedBy(SUITS, (t) => [h.len[t]], true)) {
-      if (h.len[s] >= 5) {
+      if (h.len[s] >= 5 && s !== opened) {
         if (s === 'C') return ['Pass', 'Clubs, to play.'];
         const call = ctx.cheapest(s, 3);
         if (call && levelOf(call) === 3) return [call, `5+ ${SYM[s]}, to play.`];
@@ -6104,6 +6248,27 @@ function ntXGarbage(ctx: Ctx): Decision | null {
   return null;
 }
 
+// Our 1NT overcall of a one-level opening, then they bid a suit straight
+// over it, (1x) 1NT (2y) ?: we play it as over our 1NT opening (the user's
+// call, 2026-12-08, REQUIREMENTS B2): Lebensohl's 2NT relay, a two-level suit
+// to play, a three-level suit game forcing, the negative and penalty doubles,
+// and the later rounds, all ntInterference's. 3x2,000 fresh deals:
+// +0.02/+0.11/+0.14 a board (37 auctions changed, 22 better, 8 worse).
+// False: GIB's catch-all passes ("No game.").
+export const NT_OVERCALL_LEBENSOHL = true;
+
+function ntOvercallLebensohl(ctx: Ctx): Decision | null {
+  const openingCall = ctx.calls.find(([, c]) => c !== 'Pass');
+  const first = openingCall ? openingCall[1] : '';
+  if (levelOf(first) !== 1 || first === '1NT') return null;
+  const i = ctx.calls.findIndex(([w, c]) => (w === ctx.me || w === ctx.pd) && c === '1NT');
+  if (i + 1 >= ctx.calls.length) return null;
+  const nxt = ctx.calls[i + 1][1];
+  const parsed = parseBid(nxt);
+  if (!parsed || !(SUITS as readonly string[]).includes(parsed[1])) return null;
+  return ntInterference(ctx);
+}
+
 function theyOpened(ctx: Ctx): Decision | null {
   const seq = ctx.seq;
   if (!seq.length) return defend(ctx);
@@ -6118,6 +6283,10 @@ function theyOpened(ctx: Ctx): Decision | null {
       const interfered = transferInterfered(ctx, '1NT', first);
       if (interfered) return interfered;
     }
+  }
+  if (NT_OVERCALL_LEBENSOHL && !ctx.ntOvercall && seq[0] === '1NT') {
+    const leb = ntOvercallLebensohl(ctx);
+    if (leb) return leb;
   }
   const mine = ctx.mine();
   const partners = ctx.partners();
@@ -6665,6 +6834,7 @@ function defend(ctx: Ctx): Decision | null {
   if (ctx.ok('X') && rankOf(lb) <= rankOf('4H') && isSuit(their)
     && !(GAME_PENALTY_X && gameValuesShown(ctx.theirs, lb))
     && !(LEAD_DOUBLE && theirArtificial(ctx, ctx.calls.length - 1))
+    && !(STRONG_2C_NO_TAKEOUT && theirStrong2c(ctx))
     && takeoutAfterNotrump(ctx)) {
     let shapeOk = h.len[their] <= 2 && SUITS.every((s) => s === their || h.len[s] >= 3);
     if (MAJORS_TAKEOUT && (opening === '1C' || opening === '1D') && h.len.H >= 4
@@ -6700,6 +6870,16 @@ export const MAJORS_TAKEOUT = true;
 /** ... and in the balancing seat too (gib.py MAJORS_TAKEOUT_BALANCE). */
 export const MAJORS_TAKEOUT_BALANCE = true;
 export const NT_TAKEOUT_TRANSFER_ONLY = true;
+
+/** After their strong 2♣ opening our double is never takeout: only the lead
+ *  double or the penalty double of their game (gib.py STRONG_2C_NO_TAKEOUT). */
+export const STRONG_2C_NO_TAKEOUT = true;
+
+function theirStrong2c(ctx: Ctx): boolean {
+  if (ctx.weOpened || !ctx.theirs.length || ctx.theirs[0][1] !== '2C') return false;
+  const at = ctx.calls.findIndex(([w, c]) => w === ctx.theirs[0][0] && c === ctx.theirs[0][1]);
+  return ctx.calls.slice(0, at).every(([, c]) => c === 'Pass');
+}
 
 function takeoutAfterNotrump(ctx: Ctx): boolean {
   const seq = ctx.theirs.map(([, c]) => c);
@@ -6828,7 +7008,7 @@ function advance(ctx: Ctx): Decision | null {
   if (p === 'X' && WEAK_TWO_X_PENALTY && weakTwoXTrap(ctx)) {
     const t = strainOf(opening!) as Suit;
     if (h.len[t] >= WEAK_TWO_X_PENALTY && h.top(t, ['A', 'K', 'Q', 'J', '10']) >= 2) {
-      return ['Pass', `Penalty: converting partner's double, length in ${SYM[t]}.`];
+      return ['Pass', convertAlert(t, WEAK_TWO_X_PENALTY)];
     }
   }
   if (p === 'X') {

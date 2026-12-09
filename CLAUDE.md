@@ -64,7 +64,7 @@ npm run bench      # robot decision times and retained memory, 200 boards
 ```bash
 cd server/cf       # the same tables on Cloudflare (Worker + Durable Objects): MULTIPLAYER_PLAN M7
 npm install
-npm test           # the Worker in workerd on a random port: a whole board, restart, limits, rows a board
+npm test           # the Worker in workerd on a random port (needs `npm run wasm` in frontend/ first: the table object imports solver.wasm)
 npm run check      # tsc
 npm run site       # the site for Cloudflare (visit count and shared boards on), into frontend/dist
 npm run boards     # the shared boards report from D1 (needs CLOUDFLARE_D1_TOKEN): docs/SHARED_BOARDS.md
@@ -78,7 +78,7 @@ GitHub Pages and the homelab were retired on 2026-11-22.
 ## Environment
 
 Python 3.9 or newer, standard library only. Developed on 3.9.13, and the full suite
-(236 tests as of 2026-10-22; 526 on 2026-12-07) passes unchanged on **3.12.10** — no source edits were
+(236 tests as of 2026-10-22; 540 on 2026-12-08) passes unchanged on **3.12.10** — no source edits were
 needed, because every file already starts with `from __future__ import annotations`.
 `.python-version` pins 3.12, the reference (below) and what CI and the fixtures use.
 A 3.12 virtualenv lives in `.venv/` (gitignored); `./.venv/Scripts/python.exe`
@@ -176,8 +176,7 @@ it before going against one.
 
 | doc | read it when |
 |---|---|
-| [REQUIREMENTS.md](docs/REQUIREMENTS.md) | deciding what to build, or checking a change against what the app must do |
-| [ROADMAP.md](docs/ROADMAP.md) | starting work without a specific request: the ordered list of next updates |
+| [REQUIREMENTS.md](docs/REQUIREMENTS.md) | deciding what to build (its "order to build" is the list of next updates; ROADMAP.md was retired 2026-12-08), or checking a change against what the app must do |
 | [ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md) | after measuring a robot change: add its row, kept or not |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | changing the Python modules, alerts or escaping |
 | [BIDDING.md](docs/BIDDING.md) | touching `gib.py` or any GIB constant |

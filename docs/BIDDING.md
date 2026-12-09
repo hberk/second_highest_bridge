@@ -95,7 +95,7 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   overcaller's 2nd (14%) -- where the fallback passes 63-96% of the time and
   **never doubles**. First calls are covered; the one deliberate exception is
   advancing a takeout double. Each fix below came from this survey; the
-  open candidates are listed in [ROADMAP.md](ROADMAP.md). Tools:
+  open candidates are listed under B2 in [REQUIREMENTS.md](REQUIREMENTS.md). Tools:
   `research/gib_handoffs.py` (the survey) and `research/gib_h2h.py` (head to
   head for a new branch).
 - **Passes with no meaning** (the gap analysis, 2026-11-04, on v0.1.0-alpha;
@@ -966,6 +966,22 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     **+1.17 a board, t = +4.5, 516 auctions changed** (3,000 fresh deals).
     With it, 3NT at 34 +1.27 (inside the noise of the same line), at 30
     +0.45, majors at 27 +0.89; a jack worth 2 +0.79.
+- **A strong 2♣ in competition** (2026-12-08, your boards). Over *their*
+  strong 2♣ our double is never takeout (`STRONG_2C_NO_TAKEOUT`): only the
+  lead double of an artificial bid or the penalty double of their game. Before,
+  `_defend`'s takeout double doubled a natural 4♣ in 2♣ P 2♦ P 2NT P 3♠ P 4♣.
+  *Our* 2♣ stays game forcing over their bid (`GF_2C_CONTESTED`; not after
+  2♣ 2♦ 2NT): a pass straight over it is a forcing pass, and after partner's
+  forcing pass the 2♣ side bids a suit (`continuation`'s suit, else its
+  longest five-card suit). Before, `we_opened_contested` sent 2♣ to
+  `_nt_interference`, the 1NT path, which passed below 8 HCP, so 2♣ P 2♦ P 2♠
+  3♥ was passed out. Penalty doubles with four trumps (`GF_2C_PENALTY_LEN`),
+  3NT (`GF_2C_NT`) and a last-resort double (`GF_2C_X_LAST`) all lost on fresh
+  deals with a 22+ HCP hand and are off, so the 2♣ side can still pass with no
+  suit to bid, and partner may pass its suit bid below game (`GF_NO_PASS` is
+  uncontested only). Figures in ROBOT_PROGRESS.md, 12-08. Since the 2♣ side
+  may pass, the pass is alerted "Pass over their bid: our 2♣ hand decides."
+  (`GF_2C_FORCING_PASS`), not "partner must act" (the user, 2026-12-08).
 - **Lead-directing doubles** (`gib.LEAD_DOUBLE`, `LEAD_DOUBLE_JUDGE`; the
   user's call, 2026-10-28). A double of an opponents' artificial suit bid
   (Stayman, a transfer, the 2♣ opening, the 2♦ waiting response, a splinter or
@@ -1514,6 +1530,40 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   the ones a defined rule answers, advancing a takeout double among them: on
   4,000 boards 4,547 of 5,092 handoffs remain real gaps, most of them the
   fallback's generic rebids (`_place`, `_rebid_alone`, `_response`).
+- **The negative doubler raises opener's 1NT** (2026-12-07, the gap map by
+  IMPs lost; ROBOT_PROGRESS 12-07). Ranking the gaps by IMPs lost against par
+  (3,200 library boards, `/mnt/project-files/gap-cost-dec7/`) put GIB's
+  catch-all for responder first, but the traces showed most of that cost comes
+  from earlier calls; the one gap call that was itself wrong is 1x (1y) X (P)
+  1NT (P), passed "No game." on every hand. Now 2NT invites on 14-15
+  judgement points and 3NT on 16+, the system's notrump line (28 with
+  opener's 12-14); opener accepts on 14 (`ai.NEG_X_NT_RAISE = (14, 16)`,
+  `NEG_X_NT_ACCEPT`). 0.00, +0.04, 0.00 a board over three sets of 2,000
+  (2 better, none worse); 12-14 lost.
+- **Lebensohl after our 1NT overcall** (2026-12-08, the user's call;
+  ROBOT_PROGRESS 12-08). After (1x) 1NT (2y), GIB's catch-all passed every
+  hand "No game.". Now advancer plays it as over our 1NT opening, through
+  `_nt_interference`: a two-level suit to play, the 2NT relay to 3♣, a
+  three-level suit game forcing, the negative and penalty doubles, 3NT with a
+  stopper (`gib.NT_OVERCALL_LEBENSOHL`). +0.02, +0.11, +0.14 a board over
+  three sets of 2,000 (37 auctions changed, 22 better, 8 worse); the gains
+  are partscore competition, not games. The losses: relay, 3♣, opener
+  doubles, a 3♦/3♥ sign-off goes down.
+- **Opener's suit after our 1NT overcall is Stayman** (2026-12-08, the
+  user's call: the 1NT bidder already stops it). After (1x) 1NT (2y), a bid
+  of x is never natural: it is Stayman, 10+ HCP and four cards in a major
+  neither of them bid, game forcing; the 1NT bidder shows the major, else
+  bids 3NT, and partner raises a fit to game, else 3NT
+  (`gib.NT_OVERCALL_STAYMAN`). Over 2♣ the double is already Stayman, and
+  over 2♥/2♠ the negative double shows the other major, so in practice it is
+  bid only over 2♦; most of the spot (about 14 in 1,000 deals) is their raise
+  of opener's suit. 0 auctions changed in three sets of 1,000. Nor is a
+  game in opener's suit natural: `_major_over_notrump` no longer turns 3NT
+  into 4♥ on (1♥) 1NT (2♦) with seven hearts, as their suit splits badly.
+  Texas stays on there (`gib.NT_OVERCALL_TEXAS`, the user's call): game
+  values and six of a major neither of them bid bid 4♦ for hearts or 4♥ for
+  spades, and the 1NT bidder completes it. 0 auctions changed in three sets
+  of 1,000: the spot is rare.
 - **Three rules from expert calls at the gaps** (2026-12-07, ROBOT_PROGRESS
   12-07). 39,586 championship boards (1996-2002) replayed through the robots:
   of 64,147 expert calls where GIB hands off and no defined rule answers,
@@ -1535,6 +1585,15 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   +0.14 a board (+0.05, +0.29, +0.09). The doubler's extras
   over (1x) X (P) 2y (P), a raise, 2NT or a five-card suit, lost (-0.01) and
   stays off (`EXPERT_DOUBLER_EXTRAS`).
+  At the two answer spots another rule's bid keeps its call under the one
+  answer alert, except a bid of THEIR suit (`EXPERT_ANSWER_NOT_THEIRS`,
+  2026-12-07, the PR #83 review): the fallback bid it as its own long suit
+  (`_new_suit_alert`, "Two suits: 5+ ♣" in 1♦ P 1♥ (2♣) P P X P 3♣ on seven
+  clubs), alerted natural, while partner's robot reads a bid of their suit as
+  a cuebid showing ours (`_reads_as`) and placed the contract in 3♥ on two
+  hearts. The rule now answers such a hand itself: a penalty pass with three
+  of theirs after the balancing double, a takeout after the three-level one.
+  No auction changed in 3 x 1,000 fresh deals (`/mnt/project-files/their-suit-answer/`).
 - **Every lone rebid shows six; a suit doubled and left in is passed**
   (2026-11-04, the user's board 1♦ P P 1♠ X P P 2♠ on ♠AQT82, and the user's
   rules). `REBID_ALONE_SIX_FROM = 2`: with partner silent, repeating my own
@@ -1779,6 +1838,27 @@ cards, advancer names the suit at the cheapest level, three at most. Fresh deals
 -0.00, +0.04 (noise); both **+0.53, +0.35, +0.22** (t = +5.6, +4.6, +3.0). On deal 51 itself
 hearts by North take 9 tricks double dummy, so 4♥ is down one where 2♥ made an overtrick: the rule wins on
 average, not on that board.
+
+**Eight-card minors open at four (2026-12-08, `PREEMPT_FOUR_MINOR` and `JAM_OPENINGS` 1-4, on).** The user's board: East
+dealt ♠QJ5 ♥9 ♦KQJ98543 ♣J (10 HCP) and opened 3♦: the 4-level pre-empt was for majors only, so an
+eight-card minor opened at three (nine bid 5m by `LONG_GAME`). The user's rule: seven cards open at
+three, eight at four. The switch opens 4m on 5-10 HCP like 4M. Fresh deals, seeds 7M/8M/9M, 2,000
+each (`/mnt/project-files/preempt-four-minor/`), 38 auctions changed: alone +0.02, -0.00, +0.05 points
+a board (t = +0.4, -0.0, +0.7; 20 better, 10 worse), because responder's jam to 5m over 3m
+(`JAM_OPENINGS` 1-3) was lost over 4m. With `JAM_OPENINGS` (1, 2, 3, 4) as well: **+0.10, -0.00,
++0.13** (t = +2.4, -0.0, +2.2; 19 better, 4 worse). The user switched both on.
+
+**Penalty pass at the five level (2026-12-08, `ai.ADVANCE_FIVE_PASS`, on).** Same board, with 4♦:
+4♦ X P and North ♠976 ♥54 ♦AT7 ♣T9874 (4 HCP) answered 5♣ (`_advance_double` always answers),
+doubled five down; 4♦ doubled is two down. The switch passes when the cheapest answer is at the
+five level and the best suit has fewer than `ADVANCE_FIVE_LEN` (6) cards. Fresh deals 3 x 2,000
+against the 4m defaults (`/mnt/project-files/advance-five-pass/`): **+0.52, +0.01, +0.06** points a
+board (t = +2.4, +0.2, +1.0; 8 better, 1 worse). Also needing 2+ in their suit: the same. Seven
+cards to answer: +0.48, -0.17, -0.03. The user switched it on. By strength and vulnerability (the
+user asked, `/mnt/project-files/advance-five-pass/r2/`, 3 x 2,000 with the rule on): seven cards with 8+
+points 1 better, 7 worse; seven at favourable 1 better, 2 worse; seven at unfavourable 0 better, 2
+worse; five with 8+ points 1 better, 1 worse; five at either vulnerability 1 changed in total. None
+kept: the plain six-card bar stays.
 
 - **Artificial calls are read for what they show** (`gib.ARTIFICIAL_READ`,
   the user, 2026-11-22: "I don't want to see artificial bids read as natural

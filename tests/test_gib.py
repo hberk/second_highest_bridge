@@ -184,6 +184,33 @@ def test_weak_two_suit_by_seat_and_vulnerability():
     assert opens(two, 'Both', 'Pass') == '2H'           # second seat, equal: 1
 
 
+
+def test_eight_card_minor_opens_at_four():
+    # The user's board (2026-12-08): East dealt ♠QJ5 ♥9 ♦KQJ98543 ♣J, 10 HCP,
+    # and opened 3♦. Seven cards open at three, eight at four.
+    east = 'QS JS 5S 9H KD QD JD 9D 8D 5D 4D 3D JC'
+    saved = gib.PREEMPT_FOUR_MINOR
+    try:
+        gib.PREEMPT_FOUR_MINOR = False
+        assert bid(east)[0] == '3D'
+        gib.PREEMPT_FOUR_MINOR = True
+        call, alert = bid(east)
+        assert call == '4D' and alert.startswith('8+')
+        seven = 'QS JS 5S 9H 7H KD QD JD 9D 8D 5D 4D JC'
+        assert bid(seven)[0] == '3D'
+    finally:
+        gib.PREEMPT_FOUR_MINOR = saved
+
+
+def test_penalty_pass_instead_of_a_weak_five_level_answer():
+    # The user's board (2026-12-08): 4♦ X P with ♠976 ♥54 ♦AT7 ♣T9874 bid
+    # 5♣ and went five down doubled; 4♦ doubled was two down.
+    north = '9S 7S 6S 5H 4H AD 10D 7D 10C 9C 8C 7C 4C'
+    call, alert = bid(north, '4D', 'X', 'Pass', dealer='East')
+    assert call == 'Pass' and alert.startswith('Penalty pass')
+    six = '9S 7S 6H 5H AD 10D 7D 10C 9C 8C 7C 4C 3C'
+    assert bid(six, '4D', 'X', 'Pass', dealer='East')[0] == '5C'
+
 # ── Notrump: Stayman, transfers, Texas, Gerber, quantitative ─────────────────
 
 def test_stayman():
@@ -1485,6 +1512,72 @@ def test_expert_gap_rules():
         'Pass', 'Penalty: 3+ \u2663.')
     assert bid('KS 10S 7S 4H 3H 2H AD KD 8D 5D 2D 7C 2C', *balance, 'X', 'Pass')[0] == '2H'
 
+
+def test_negative_doubler_raises_openers_1nt():
+    """1x (1y) X (P) 1NT (P): GIB's catch-all passed every hand "No game."
+    (the 2026-12-07 gap map by IMPs lost). 2NT on 14-15 judgement points,
+    3NT on 16+; opener accepts the invite on 14+ (NEG_X_NT_RAISE)."""
+    calls = ('1C', '1H', 'X', 'Pass', '1NT', 'Pass')
+    assert bid('KS 9S 3S 2S QH 5H 3H AD 10D 9D QC 10C 9C', *calls) == ('2NT', 'Invites 3NT.')
+    assert bid('KS QS 3S 2S QH 5H 3H KD 10D 9D QC 10C 9C', *calls) == ('3NT', 'Game values. To play.')
+    assert bid('AS 9S 3S 2S KH 5H 3H AD 10D 9D QC 10C 9C', *calls)[0] == 'Pass'     # 13
+    assert bid('AS QS 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', *calls, '2NT', 'Pass') == (
+        '3NT', 'Accepting the invitation.')
+    assert bid('JS 4S 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', *calls, '2NT', 'Pass')[0] == 'Pass'
+
+
+def test_lebensohl_after_our_1nt_overcall():
+    """(1x) 1NT (2y) ?: the user's call (2026-12-08): Lebensohl as over our
+    1NT opening, where GIB's catch-all passed every hand "No game."
+    (NT_OVERCALL_LEBENSOHL)."""
+    c = ('1D', '1NT', '2H')
+    assert bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', *c) == ('2S', '5+ ♠, to play.')
+    assert bid('7S 5S 6H 5H 4H 9D 8D QC JC 9C 8C 7C 2C', *c) == (
+        '2NT', 'Lebensohl: relay to 3C. Artificial.')
+    assert bid('KS 7S 5S 6H 5H AH 9D 8D 7D QC JC 9C 2C', *c) == ('3NT', 'Game values, stopper.')
+    assert bid('KS QS 5S AH QH JH KD 9D 8D AC 9C 8C 7C', *c, '2NT', 'Pass') == (
+        '3C', 'Completing the Lebensohl relay, ♣.')
+    gib.NT_OVERCALL_LEBENSOHL = False
+    try:
+        assert bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', *c)[0] == 'Pass'
+    finally:
+        gib.NT_OVERCALL_LEBENSOHL = True
+
+
+
+def test_opener_suit_after_our_nt_overcall_is_stayman():
+    """(1x) 1NT (2y): a bid of opener's suit is Stayman, never natural, as the
+    1NT bidder already stops it (the user, 2026-12-08; NT_OVERCALL_STAYMAN).
+    Over 2♣ the double is already Stayman."""
+    c = ('1S', '1NT', '2D')
+    # 11 HCP with four hearts: 2♠ asks, not 3NT.
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', *c) == ('2S', gib.NT_OVERCALL_STAYMAN_ALERT)
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', '1C', '1NT', '2D')[0] == '3C'
+    # The overcaller shows the major, else bids 3NT.
+    assert bid('AS QS 5S KH JH 9H 4H KD JD 6D AC 8C 7C', *c, '2S', 'Pass') == (
+        '3H', '4+ ♥, answering Stayman.')
+    assert bid('AS QS 5S KH JH 9H KD JD 6D 4D AC 8C 7C', *c, '2S', 'Pass') == (
+        '3NT', 'No four-card major to show.')
+    # Partner raises the fit to game, else 3NT; the overcaller passes either.
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', *c, '2S', 'Pass', '3H', 'Pass')[0] == '4H'
+    assert bid('KS 7S 5S AH QH 8H 5H 9D 8D 7D QC 9C 2C', *c, '2S', 'Pass', '3NT', 'Pass')[0] == 'Pass'
+    assert bid('AS QS 5S KH JH 9H 4H KD JD 6D AC 8C 7C', *c, '2S', 'Pass', '3H', 'Pass', '4H', 'Pass')[0] == 'Pass'
+    # Five of opener's suit is no longer bid: weak, the hand passes.
+    # No natural game in opener's suit (it splits badly): 3NT, not 4♥.
+    assert bid('AS AH QH JH 10H 8H 3H 2H AD QD 5D JC 6C', '1H', '1NT', '2D')[0] == '3NT'
+    # Texas stays on for a major neither of them bid: 4♥ for spades, completed.
+    assert bid('AS KS QS 9S 8S 7S 5H 9D 8D 4D QC 9C 2C', '1H', '1NT', '2D') == (
+        '4H', 'Texas: 6+ ♠. Artificial.')
+    assert bid('KH 5H 4H AS QS 7S AD QD 9D 6D AC 8C 7C', '1H', '1NT', '2D', '4H', 'Pass')[0] == '4S'
+    assert bid('AS KS QS 9S 8S 7S 5H 9D 8D 4D QC 9C 2C',
+               '1H', '1NT', '2D', '4H', 'Pass', '4S', 'Pass')[0] == 'Pass'
+    weak = 'QS JS 9S 8S 7S 5H 4H 3H 8D 7D 9C 8C 2C'
+    assert bid(weak, *c)[0] == 'Pass'
+    gib.NT_OVERCALL_STAYMAN = False
+    try:
+        assert bid(weak, *c) == ('2S', '5+ ♠, to play.')
+    finally:
+        gib.NT_OVERCALL_STAYMAN = True
 
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
@@ -3295,3 +3388,61 @@ def test_lebensohl_over_their_weak_two_doubled():
     # Five of the unbid major and 9+ points: game, where three is its cheapest.
     assert bid('9S 8S KH QH 8H 7H 5H AD 6D 5D 5C 4C 2C', '2S', 'X', 'Pass') == (
         '4H', '5+ ♥, 9+ points. To play.')
+
+
+def test_no_takeout_double_over_their_strong_2c():
+    """The user's board, 2026-12-08: 2♣ P 2♦ P 2NT P 3♠ P 4♣, and West
+    doubled the natural 4♣ "Takeout: 13+ HCP". Over their strong 2♣ a double
+    is only lead-directing or a penalty double of their game."""
+    west = 'QS 9S 8S KH QH JH 9H 6H AD 10D 6D 4D JC'
+    calls = ('2C', 'Pass', '2D', 'Pass', '2NT', 'Pass', '3S', 'Pass', '4C')
+    assert bid(west, *calls, dealer='South')[0] == 'Pass'
+    gib.STRONG_2C_NO_TAKEOUT = False
+    try:
+        assert bid(west, *calls, dealer='South')[0] == 'X'
+    finally:
+        gib.STRONG_2C_NO_TAKEOUT = True
+
+
+def test_our_strong_2c_stays_forcing_when_they_bid():
+    """The user's board, 2026-12-08: 2♣ P 2♦ P 2♠ 3♥ P P P, sold out with
+    3NT and 5♣ cold. North's pass is forcing; South bids a suit over 3♥
+    (the user's pick, 2026-12-08: suit bids only, as measured)."""
+    north = '6S 5S 10H KD 9D 8D 7D 2D QC 9C 6C 5C 4C'
+    south = 'AS KS JS 7S 2S AH 8H QD JD AC KC 10C 8C'
+    calls = ('2C', 'Pass', '2D', 'Pass', '2S', '3H')
+    assert bid(north, *calls, dealer='South') == ('Pass', gib.GF_2C_FORCING_PASS)
+    assert bid(south, *calls, 'Pass', 'Pass', dealer='South')[0] == '3S'
+    # Measured worse and off: a penalty double with four of their suit, 3NT.
+    four = 'AS KS JS 7S 2S AH 8H 6H 4H AC KC 10C 8C'
+    assert bid(four, *calls, 'Pass', 'Pass', dealer='South')[0] == '3S'
+    gib.GF_2C_PENALTY_LEN, gib.GF_2C_NT = 4, True
+    try:
+        assert bid(four, *calls, 'Pass', 'Pass', dealer='South')[0] == 'X'
+        assert bid(south, *calls, 'Pass', 'Pass', dealer='South')[0] == '3NT'
+    finally:
+        gib.GF_2C_PENALTY_LEN, gib.GF_2C_NT = 0, False
+    # 2♣ 2♦ 2NT is not forcing: no change there.
+    assert not gib._strong_2c_forced(gib.Ctx('South', hand(south), after(
+        '2C', 'Pass', '2D', 'Pass', '2NT', '3H', 'Pass', 'Pass', dealer='South')))
+
+
+def test_converting_pass_states_its_length_for_declarer():
+    # The user's idea (2026-12-08): a doubled declarer knows the defender who
+    # left it in holds the trumps. 1♦ (2♣) P (P) X P: West passes for penalty
+    # on ♣QT94; the alert says how many, so the count reads 4+ ♣ from trick 1.
+    auction = after('Pass', '1D', '2C', 'Pass', 'Pass', 'X', 'Pass')
+    call, alert = ai.ai_bid_explained('West', hand('7S 6S AH QH 7H 6H 3H 9D 3D QC 10C 9C 4C'),
+                                      auction)
+    assert call == 'Pass' and alert == "Penalty: converting partner's double, 4+ ♣.", alert
+    calls = [(w, c) for w, c in auction.calls] + [('West', call)]
+    shown = ai.shown_lengths(calls, {len(calls) - 1: alert})
+    assert shown['West'].get('C') == 4
+    old = gib.CONVERT_LENGTH_ALERT
+    try:
+        gib.CONVERT_LENGTH_ALERT = False
+        call, alert = ai.ai_bid_explained('West', hand('7S 6S AH QH 7H 6H 3H 9D 3D QC 10C 9C 4C'),
+                                          auction)
+        assert alert == "Penalty: converting partner's double, length in ♣."
+    finally:
+        gib.CONVERT_LENGTH_ALERT = old

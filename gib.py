@@ -550,6 +550,8 @@ def gib_bid(player: str, cards: list[Card], auction: AuctionState) -> tuple | No
     decision = _minor_game_bar(ctx, decision) or decision
     if decision is None:
         return None
+    if GF_2C_CONTESTED and decision[0] == 'Pass':
+        decision = _strong_2c_contested(ctx) or decision
     if GF_NO_PASS and decision[0] == 'Pass' and _forced_to_game(ctx):
         forced = continuation(ctx)
         if forced[0] != 'Pass' and forced[0] in ctx.legal:
@@ -657,13 +659,20 @@ def opening(ctx: Ctx) -> tuple:
         return f"1{suit}", one_level_alert(suit)
     if not fourth and WEAK[0] <= h.hcp <= WEAK[1]:
         n = h.len[best]
-        if best in MAJORS and n >= 8 and ctx.ok(f"4{best}"):
+        if (best in MAJORS or PREEMPT_FOUR_MINOR) and n >= 8 and ctx.ok(f"4{best}"):
             return f"4{best}", f"8+ {SYM[best]}, 5-10 HCP. Pre-emptive."
         if n >= 7 and ctx.ok(f"3{best}"):
             return f"3{best}", f"7+ {SYM[best]}, 5-10 HCP. Pre-emptive."
         if n == 6 and best != 'C' and _weak_two_suit(ctx, best) and ctx.ok(f"2{best}"):
             return f"2{best}", f"6 {SYM[best]}, 5-10 HCP. Weak two."
     return 'Pass', "Not an opening hand."
+
+
+#: An eight-card minor opens at the four level, as an eight-card major does
+#: (the user's rule, 2026-12-08: "Open 3♦ with 7? 4♦ with 8." East dealt
+#: ♠QJ5 ♥9 ♦KQJ98543 ♣J and opened 3♦). Same 5-10 HCP as every pre-empt;
+#: nine cards already bid game (LONG_GAME). False: a minor opens at three.
+PREEMPT_FOUR_MINOR = True
 
 
 def _weak_two_suit(ctx: Ctx, suit: str) -> bool:
@@ -2927,6 +2936,68 @@ GF_2NT_ALERT = "No fit yet. Game forcing."
 GF_MINOR_STOP = True
 
 
+#: Our strong 2♣ stays game forcing when they bid in (not after 2♣ 2♦ 2NT,
+#: which is not forcing). Straight over their bid a pass is a forcing pass;
+#: after partner's forcing pass we never pass below game: a penalty double
+#: with four of their suit, else the game-forced continuation (the user's
+#: board, 2026-12-08: 2♣ P 2♦ P 2♠ 3♥ P P P, sold out at -140 with 3NT and
+#: 5♣ cold). Before, `_nt_interference` read the 2♣ like a 1NT opening:
+#: below 8 HCP and a five-card suit it passed, and so did the 2♣ bidder.
+GF_2C_CONTESTED = True
+GF_2C_PENALTY_LEN = 0          # 4: penalty X with four trumps (measured worse)
+GF_2C_NT = False               # True: 3NT as the forced call (measured worse)
+GF_2C_X_LAST = False           # True: a "no clear bid" double as the last resort
+GF_2C_FORCING_PASS = "Pass over their bid: our 2♣ hand decides."   # softened (the user, 12-08)
+GF_2C_FORCED_X = "Game forcing, no clear bid: penalty-oriented."
+
+
+def _strong_2c_forced(ctx: Ctx) -> bool:
+    """Our uncontested strong 2♣ (the opening bid), game forcing, and their
+    undoubled bid is the contract, below the five level."""
+    seq = ctx.seq
+    if not seq or seq[0] != '2C' or not ctx.we_opened or ctx.natural:
+        return False
+    if ctx.calls[next(i for i, (w, c) in enumerate(ctx.calls) if c != 'Pass')][1] != '2C':
+        return False
+    if seq[:3] == ['2C', '2D', '2NT']:
+        return False
+    hb = ctx.auction.highest_bid
+    return (hb is not None and hb[2] not in (ctx.me, ctx.pd) and ctx.auction.doubled == 'None'
+            and rank_of(ctx.current()) < rank_of('5C'))
+
+
+def _strong_2c_contested(ctx: Ctx) -> tuple | None:
+    """A pass in our contested 2♣ game force: forcing straight over their
+    bid, never after partner's forcing pass."""
+    if not ctx.theirs or not _strong_2c_forced(ctx):
+        return None
+    lb = _last_their_bid(ctx)
+    their = strain_of(lb)
+    if ctx.calls[-1][1] == lb:
+        return 'Pass', GF_2C_FORCING_PASS
+    if not (len(ctx.calls) >= 3 and ctx.calls[-1][1] == 'Pass' and ctx.calls[-2] == (ctx.pd, 'Pass')
+            and ctx.calls[-3][1] == lb):
+        return None
+    h = ctx.h
+    if GF_2C_PENALTY_LEN and their in SUITS and h.len[their] >= GF_2C_PENALTY_LEN and ctx.ok('X'):
+        return 'X', f"Penalty: {GF_2C_PENALTY_LEN}+ cards in their suit. Game forcing."
+    forced = continuation(ctx)
+    if forced[0] != 'Pass' and forced[0] in ctx.legal and (
+            strain_of(forced[0]) != 'NT' or (GF_2C_NT and (their not in SUITS or h.stopper(their)))) \
+            and (forced[0] != 'X' or GF_2C_X_LAST):
+        return forced
+    for s in sorted(SUITS, key=lambda s: (-h.len[s], -SUITS.index(s))):
+        if s != their and h.len[s] >= 5:
+            call = ctx.cheapest(s, 1)
+            if call and level_of(call) <= 5:
+                return call, natural(s)
+    if GF_2C_NT and their in SUITS and h.stopper(their) and ctx.ok('3NT'):
+        return '3NT', TO_PLAY
+    if GF_2C_X_LAST and ctx.ok('X'):
+        return 'X', GF_2C_FORCED_X
+    return None
+
+
 def _forced_to_game(ctx: Ctx) -> bool:
     """Is our uncontested auction game forcing (a 2/1, Jacoby 2NT, a splinter,
     a strong 2♣, a jump shift, fourth suit) with our undoubled contract still
@@ -3595,7 +3666,7 @@ def _total_tricks(ctx: Ctx, decision: tuple | None) -> tuple | None:
 #: (JAM_NEVER_AGAIN off): +1.50 a board against +1.38 with it on.
 JAM_GAME = True
 JAM_FIT = 10
-JAM_OPENINGS = (1, 2, 3)
+JAM_OPENINGS = (1, 2, 3, 4)          # 4: 4m on eight (PREEMPT_FOUR_MINOR), 2026-12-08
 JAM_OVER_BIDS = True
 JAM_UNCONTESTED = True
 JAM_MINORS = True
@@ -3784,8 +3855,9 @@ def _major_over_notrump(ctx: Ctx, decision: tuple | None) -> tuple | None:
     if decision[0] != '3NT' and not standing:
         return None
     best = None
+    opened = _nt_overcall_opening(ctx)
     for s in MAJORS:
-        if _agreed(ctx, s):
+        if _agreed(ctx, s) or s == opened:    # their suit: it splits badly
             continue
         nt = _nt_length(ctx)
         n = ctx.h.len[s] + (nt if _transferred(ctx, s) else (_partner_length(ctx, s) or nt))
@@ -4795,6 +4867,20 @@ def _reverse_raised(ctx: Ctx, suit: str | None = None) -> bool:
 #: A reopening double on a doubleton in their suit needs extra values.
 REOPEN_DOUBLETON_HCP = 15
 REOPEN = "Reopening double: takeout. Partner may pass for penalty."
+#: A pass that leaves partner's takeout double in for penalty states how many
+#: of their suit it holds ("4+ ♥"), as a penalty double does. Declarer then
+#: plays with that length in the passer's hand from trick 1 (the floors that
+#: TableCount and the sampled search read). False: "length in ♥", no number,
+#: so the count knew nothing (the user's idea, 2026-12-08: 1♦ (2♣) P (P) X
+#: P P P, the passer held 4 clubs and partner 2).
+CONVERT_LENGTH_ALERT = True
+
+
+def _convert_alert(suit: str, n: int) -> str:
+    """The alert for passing partner's takeout double with n+ of their suit."""
+    if CONVERT_LENGTH_ALERT:
+        return f"Penalty: converting partner's double, {n}+ {SYM[suit]}."
+    return f"Penalty: converting partner's double, length in {SYM[suit]}."
 
 
 def _reopen_suit(ctx: Ctx, extra: int) -> str | None:
@@ -4842,7 +4928,7 @@ def _answer_reopening(ctx: Ctx) -> tuple | None:
     h = ctx.h
     x = strain_of(ctx.seq[0])
     if h.len[y] >= 4 and h.top(y, ('A', 'K', 'Q', 'J', '10')) >= 2 and h.hcp >= 6:
-        return 'Pass', f"Penalty: converting partner's double, length in {SYM[y]}."
+        return 'Pass', _convert_alert(y, 4)
     answer = "Natural, answering the reopening double."
     for z in sorted(MAJORS, key=lambda s: h.len[s], reverse=True):
         if z not in (x, y) and h.len[z] >= 4:
@@ -6097,7 +6183,7 @@ def _answer_extras_double(ctx: Ctx) -> tuple | None:
     y = strain_of(after[0][1])
     h = ctx.h
     if y in SUITS and h.len[y] >= 4 and h.top(y, ('A', 'K', 'Q', 'J', '10')) >= 2:
-        return 'Pass', f"Penalty: converting partner's double, length in {SYM[y]}."
+        return 'Pass', _convert_alert(y, 4)
     unbid = [s for s in SUITS if s != x and s not in [strain_of(c) for c in before]]
     shown = [s for s in unbid if s in MAJORS] or unbid
     mine = [s for s in shown if s != y]
@@ -6609,6 +6695,69 @@ def _nt_2c_systems(ctx: Ctx) -> tuple | None:
     return None
 
 
+#: Our 1NT overcall of their one-level suit, then their suit bid, (1x) 1NT
+#: (2y) ?: a bid of opener's suit x is never natural, as the 1NT bidder
+#: already stops it (the user, 2026-12-08). It is Stayman: 10+ HCP and four
+#: cards in a major neither of them bid, game forcing. The 1NT bidder shows
+#: such a major, else bids 3NT; partner raises a fit to game, else 3NT.
+#: False: x is natural (5+, to play at two, game forcing at three).
+NT_OVERCALL_STAYMAN = True
+NT_OVERCALL_STAYMAN_ALERT = "Stayman: 10+ HCP, 4 cards in a major they haven't bid. Artificial."
+#: ...and Texas stays on there (the user, 2026-12-08): game values and six
+#: of a major neither of them bid, 4♦ for hearts and 4♥ for spades; the 1NT
+#: bidder completes it. Never a natural game in opener's suit.
+NT_OVERCALL_TEXAS = True
+
+
+def _nt_overcall_opening(ctx: Ctx) -> str | None:
+    """Their opening suit when our first call was a 1NT overcall of it."""
+    if not (NT_OVERCALL_STAYMAN and NT_OVERCALL_LEBENSOHL) or ctx.we_opened \
+            or not ctx.seq or ctx.seq[0] != '1NT':
+        return None
+    first = next((c for _, c in ctx.calls if c != 'Pass'), '')
+    if level_of(first) != 1 or strain_of(first) not in SUITS:
+        return None
+    return strain_of(first)
+
+
+def _nt_overcall_stayman(ctx: Ctx, opened: str, their: str) -> tuple | None:
+    """The rounds after partner's (or my) Stayman bid of opener's suit."""
+    seq, h = ctx.seq, ctx.h
+    unbid = [m for m in MAJORS if m not in (opened, their)]
+    texas = {'4D': 'H', '4H': 'S'}.get(seq[1]) if len(seq) >= 2 else None
+    if NT_OVERCALL_TEXAS and texas in unbid:
+        if ctx.i_am_opener() and len(seq) == 2:
+            if ctx.ok(f"4{texas}"):
+                return f"4{texas}", f"Completing the transfer to {SYM[texas]}."
+            return 'Pass', "No room."
+        if len(seq) >= 3:
+            return 'Pass', "Partner placed the contract."
+        return None
+    if len(seq) < 2 or strain_of(seq[1]) != opened:
+        return None
+    if ctx.i_am_opener() and len(seq) == 2:
+        for m in sorted(unbid, key=lambda m: -h.len[m]):
+            call = ctx.cheapest(m, 2)
+            if h.len[m] >= 4 and call and level_of(call) <= 4:
+                return call, f"4+ {SYM[m]}, answering Stayman."
+        if ctx.ok('3NT'):
+            return '3NT', "No four-card major to show."
+        return 'Pass', "No room."
+    if not ctx.i_am_opener() and len(seq) == 3:
+        answer = seq[2]
+        s = strain_of(answer)
+        if answer == '3NT' or level_of(answer) >= 4:
+            return 'Pass', "Partner placed the contract."
+        if s in MAJORS and h.len[s] >= 4 and ctx.ok(f"4{s}"):
+            return f"4{s}", TO_PLAY
+        if ctx.ok('3NT'):
+            return '3NT', TO_PLAY
+        return 'Pass', "No room."
+    if len(seq) >= 4:
+        return 'Pass', "Partner placed the contract."
+    return None
+
+
 def _nt_interference(ctx: Ctx) -> tuple | None:
     """Our 1NT/2NT/2C was overcalled. Over 2C, a double is Stayman;
     otherwise Lebensohl: 2NT relays to 3C, a two-level suit is to play, a
@@ -6645,6 +6794,12 @@ def _nt_interference(ctx: Ctx) -> tuple | None:
                 return '3NT', TO_PLAY
         return 'Pass', "Nothing to show."
     their = strain_of(lb)
+    opened = _nt_overcall_opening(ctx)
+    if opened and len(seq) >= 2:
+        stayman = _nt_overcall_stayman(ctx, opened, strain_of(ctx.calls[
+            next(k for k, (w, c) in enumerate(ctx.calls) if w in (ctx.me, ctx.pd) and c == '1NT') + 1][1]))
+        if stayman:
+            return stayman
     if len(seq) == 1 and not ctx.i_am_opener():
         if lb == '2C' and ctx.calls[-1][1] == '2C' and ctx.ok('X') and \
                 any(h.len[m] >= 4 for m in MAJORS) and h.hcp >= 8:
@@ -6661,16 +6816,26 @@ def _nt_interference(ctx: Ctx) -> tuple | None:
             if (not five if h.hcp < 10 else
                     h.len[other] >= 4 or h.len[their] >= 4 or not (five or h.stopper(their))):
                 return 'X', f"Negative: {NEG_X_HCP}+ HCP."
+        if opened and h.hcp >= 10:
+            unbid = [m for m in MAJORS if m not in (opened, their)]
+            for m in sorted(unbid, key=lambda m: -h.len[m]):
+                texas = '4D' if m == 'H' else '4H'
+                if NT_OVERCALL_TEXAS and h.len[m] >= 6 and ctx.ok(texas):
+                    return texas, f"Texas: 6+ {SYM[m]}. Artificial."
+            call = ctx.cheapest(opened, 2)
+            if (any(h.len[m] == 4 for m in unbid) and not any(h.len[m] >= 5 for m in unbid)
+                    and call and level_of(call) <= 3):
+                return call, NT_OVERCALL_STAYMAN_ALERT
         if h.hcp >= 10:
             for s in sorted(SUITS, key=lambda s: h.len[s], reverse=True):
-                if s != their and h.len[s] >= 5:
+                if s != their and s != opened and h.len[s] >= 5:
                     call = ctx.cheapest(s, 3)
                     if call and level_of(call) == 3:
                         return call, f"5+ {SYM[s]}, game forcing."
             if (their not in SUITS or h.stopper(their)) and ctx.ok('3NT'):
                 return '3NT', "Game values, stopper."
         for s in sorted(SUITS, key=lambda s: h.len[s], reverse=True):
-            if s != their and h.len[s] >= 5:
+            if s != their and s != opened and h.len[s] >= 5:
                 call = ctx.cheapest(s, 2)
                 if NT_2C_SYSTEMS and lb == '2C' and call in ('2D', '2H'):
                     call = '3' + s                   # 2♦ and 2♥ are transfers
@@ -6696,7 +6861,7 @@ def _nt_interference(ctx: Ctx) -> tuple | None:
         return 'Pass', "Relay interrupted."
     if not ctx.i_am_opener() and len(seq) == 3 and seq[1] == '2NT' and seq[2] == '3C':
         for s in sorted(SUITS, key=lambda s: h.len[s], reverse=True):
-            if h.len[s] >= 5:
+            if h.len[s] >= 5 and s != opened:
                 if s == 'C':
                     return 'Pass', "Clubs, to play."
                 call = ctx.cheapest(s, 3)
@@ -7048,6 +7213,29 @@ def _nt_x_garbage(ctx: Ctx) -> tuple | None:
     return None
 
 
+#: Our 1NT overcall of a one-level opening, then they bid a suit straight
+#: over it, (1x) 1NT (2y) ?: we play it as over our 1NT opening (the user's
+#: call, 2026-12-08, REQUIREMENTS B2): Lebensohl's 2NT relay, a two-level suit to
+#: play, a three-level suit game forcing, the negative and penalty doubles,
+#: and the later rounds, all `_nt_interference`'s. 3x2,000 fresh deals:
+#: +0.02/+0.11/+0.14 a board (37 auctions changed, 22 better, 8 worse).
+#: False: GIB's catch-all passes ("No game.").
+NT_OVERCALL_LEBENSOHL = True
+
+
+def _nt_overcall_lebensohl(ctx: Ctx) -> tuple | None:
+    first = next((c for _, c in ctx.calls if c != 'Pass'), '')
+    if level_of(first) != 1 or first == '1NT':
+        return None
+    i = next(k for k, (w, c) in enumerate(ctx.calls) if w in (ctx.me, ctx.pd) and c == '1NT')
+    if i + 1 >= len(ctx.calls):
+        return None
+    nxt = ctx.calls[i + 1][1]
+    if not parse_bid(nxt) or strain_of(nxt) not in SUITS:
+        return None
+    return _nt_interference(ctx)
+
+
 def they_opened(ctx: Ctx) -> tuple | None:
     seq = ctx.seq
     if not seq:
@@ -7064,6 +7252,10 @@ def they_opened(ctx: Ctx) -> tuple | None:
             interfered = _transfer_interfered(ctx, '1NT', first)
             if interfered:
                 return interfered
+    if NT_OVERCALL_LEBENSOHL and not ctx.nt_overcall and seq[0] == '1NT':
+        leb = _nt_overcall_lebensohl(ctx)
+        if leb:
+            return leb
     mine = ctx.mine()
     partners = ctx.partners()
     if _was_lead_double(ctx, ctx.me) and not partners:
@@ -7698,6 +7890,7 @@ def _defend(ctx: Ctx) -> tuple | None:
     if (ctx.ok('X') and rank_of(lb) <= rank_of('4H') and their in SUITS
             and not (GAME_PENALTY_X and game_values_shown(ctx.theirs, lb))
             and not (LEAD_DOUBLE and _their_artificial(ctx, len(ctx.calls) - 1))
+            and not (STRONG_2C_NO_TAKEOUT and _their_strong_2c(ctx))
             and _takeout_after_notrump(ctx)):
         shape_ok = h.len[their] <= 2 and all(h.len[s] >= 3 for s in SUITS if s != their)
         if (MAJORS_TAKEOUT and opening in ('1C', '1D') and h.len['H'] >= 4
@@ -7737,6 +7930,20 @@ MAJORS_TAKEOUT_BALANCE = True
 #: super accept shows a fit and a maximum, and nothing else of theirs has
 #: shown a suit we can take out: too dangerous in general.
 NT_TAKEOUT_TRANSFER_ONLY = True
+
+
+#: After their strong 2♣ opening our double is never takeout: only the lead
+#: double of an artificial bid (LEAD_DOUBLE) or the penalty double of their
+#: game (GAME_PENALTY_X). They have shown game values, so there is nothing
+#: to compete for (the user's board, 2026-12-08: 2♣ P 2♦ P 2NT P 3♠ P 4♣,
+#: West ♠Q98 ♥KQJ96 ♦AT64 ♣J doubled the natural 4♣ "Takeout: 13+ HCP").
+STRONG_2C_NO_TAKEOUT = True
+
+
+def _their_strong_2c(ctx: Ctx) -> bool:
+    """Did they open a strong 2♣?"""
+    return not ctx.we_opened and bool(ctx.theirs) and ctx.theirs[0][1] == '2C' and all(
+        c == 'Pass' for w, c in ctx.calls[:ctx.calls.index(ctx.theirs[0])])
 
 
 def _takeout_after_notrump(ctx: Ctx) -> bool:
@@ -7917,7 +8124,7 @@ def _advance(ctx: Ctx) -> tuple | None:
     if p == 'X' and WEAK_TWO_X_PENALTY and _weak_two_x_trap(ctx):
         their = strain_of(opening)
         if h.len[their] >= WEAK_TWO_X_PENALTY and h.top(their, ('A', 'K', 'Q', 'J', '10')) >= 2:
-            return 'Pass', f"Penalty: converting partner's double, length in {SYM[their]}."
+            return 'Pass', _convert_alert(their, WEAK_TWO_X_PENALTY)
     if p == 'X':
         stands = _passed_advancer(ctx)
         if stands:

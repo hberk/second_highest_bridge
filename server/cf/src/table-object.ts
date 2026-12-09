@@ -9,6 +9,10 @@
 // billed duration: 13,000 GB-s a day, about 28 hours of open tables a day at
 // 128 MB. A table with nobody connected sleeps and costs nothing.
 import { DurableObject } from 'cloudflare:workers';
+import { setSampledSolver } from '../../../frontend/src/lib/engine/ai';
+import { wasmSampledSolver } from '../../../frontend/src/lib/dd/sampled';
+import { DdSolver } from '../../../frontend/src/lib/dd/solver';
+import solverModule from '../../../frontend/src/lib/dd/solver.wasm';
 import { ROBOT_DELAY_MS } from '../../../frontend/src/lib/table/core';
 import { MAX_MESSAGE_BYTES, RESTING_CLOSE } from '../../../frontend/src/lib/table/protocol';
 import { Store } from '../../src/store';
@@ -17,6 +21,11 @@ import { AlarmClock } from './alarm-clock';
 import { DoSql } from './do-sql';
 import type { Env } from './env';
 import { SIMULATED_LIMIT, isResting, logUnrecognised } from './resting';
+
+// The robots' sampled search (engine/ai.ts) on the WebAssembly solver: the
+// engine's own bit search plays the same cards, about six times slower, and
+// a robot's turn must fit the object's CPU limit.
+setSampledSolver(wasmSampledSolver(new DdSolver(new WebAssembly.Instance(solverModule, {}))));
 
 /** Sockets one address may hold open at this table. */
 export const SOCKETS_PER_ADDRESS = 8;

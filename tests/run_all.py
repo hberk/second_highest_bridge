@@ -24,6 +24,13 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 
+def _solver() -> None:
+    """The sampled search's Rust solver when built: the same values as
+    ai.py's own, many times faster in Python (research/sampled_solver.py)."""
+    from research.sampled_solver import use_rust_if_built
+    use_rust_if_built()
+
+
 def run_test(stem: str, name: str | None) -> tuple[str, int, list[str], list]:
     """Run one test, or import one file when `name` is None:
     (line to print, passed, skipped, failures)."""
@@ -53,7 +60,7 @@ def main() -> int:
         tests += [(path.stem, name) for name, fn in list(vars(module).items())
                   if name.startswith('test_') and callable(fn)]
     passed, skipped, failures = 0, [], []
-    with ProcessPoolExecutor(os.cpu_count()) as pool:
+    with ProcessPoolExecutor(os.cpu_count(), initializer=_solver) as pool:
         for line, n, skips, fails in pool.map(run_test, *zip(*tests)):
             if line:
                 print(line, flush=True)

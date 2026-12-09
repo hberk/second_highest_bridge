@@ -8,6 +8,65 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.13-alpha (2026-12-08)
+
+Declarer looks ahead from trick 6, two bidding rules from the gap map,
+passed-out boards in History, and "Training" as the trainer's one name.
+
+**The robots' card play**
+- From trick 6, the declaring side picks its card by solving a sample of
+  the layouts the play and the auction still allow (about nine a decision)
+  and playing the card that wins most tricks over them (`SAMPLED_SEARCH`).
+  In the app and at Cloudflare tables the solver is the WebAssembly one the
+  History replayer already uses; the Python engine has the same search.
+- A pass that leaves partner's takeout double in now says "4+" of their
+  suit, so declarer and the defence count that hand's trumps from trick 1
+  (on 248 converted doubles: declaring side 0.605 -> 0.528 tricks given a
+  board, defence 0.75 -> 0.69).
+- Declarer keeps a trump on a ruff-or-discard tie (`RUFF_TIE_DISCARD`) and
+  doesn't spend its last trumps drawing a defender's lone winning trump
+  (`LAST_TRUMP_CONTROL`).
+- Together, on 199 deals: declarer gives away 1.65 tricks a board (2.06
+  in v0.1.12-alpha), the defence 1.69 (1.75), the opening lead 0.40
+  (unchanged).
+
+**The robots' bidding**
+- After our 1NT overcall and their suit bid, the robots play Lebensohl as
+  over a 1NT opening (+0.02/+0.11/+0.14 a board).
+  A bid of opener's suit there is Stayman, never natural, as the 1NT bidder
+  already stops it; a game in opener's suit is never natural either, and
+  Texas stays on (4♦ for hearts, 4♥ for spades).
+- An eight-card minor opens at the four level (seven at three), and
+  partner's jam to five of the minor works over it too
+  (+0.10/-0.00/+0.13 a board).
+- Strong 2♣ in competition: no takeout double over their strong 2♣, and
+  our 2♣ stays forcing when they bid in (a forcing pass, then suit bids
+  only; +0.09/+0.14/+0.27 a board on 22+ HCP deals). The pass over their
+  bid is alerted "our 2♣ hand decides", as the 2♣ side may still pass.
+- When the only answer to partner's takeout double is at the five level
+  and there is no six-card suit, the advancer passes for penalty
+  (+0.52/+0.01/+0.06).
+- The negative doubler raises opener's 1NT rebid: 2NT invites, 3NT on
+  more; opener accepts on 14 (`NEG_X_NT_RAISE`, 14-16).
+- An answer to a reopening or balancing double never bids their suit
+  (`EXPERT_ANSWER_NOT_THEIRS`; the alert said natural, partner read a cue).
+
+**History**
+- A passed-out board is kept in History with its par, solo and at tables;
+  the session score still counts it once (Fixes #85).
+
+**Training**
+- The trainer is called "Training" everywhere: the home screen, the
+  desktop tab and the trainer's title (Fixes #84).
+
+**Settings**
+- The app's version is shown at the bottom of Settings, so a stale
+  home-screen app can be told apart from the current one.
+
+**Docs**
+- REQUIREMENTS brought up to date with v0.1.12-alpha; ROADMAP.md retired
+  to docs/archive, REQUIREMENTS' order to build is the list.
+
 ## v0.1.12-alpha (2026-12-07)
 
 Suit play training, a claim button, a running score and rematch at

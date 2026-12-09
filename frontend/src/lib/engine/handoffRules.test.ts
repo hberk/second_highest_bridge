@@ -82,3 +82,21 @@ test('rules from expert calls at the handoff gaps', () => {
   expect(bid('KS 10S 7S 4H AD KD 8D 5D 2D KC 10C 7C 2C', [...balance, 'X', 'Pass'])).toEqual(['Pass', 'Penalty: 3+ ♣.']);
   expect(bid('KS 10S 7S 4H 3H 2H AD KD 8D 5D 2D 7C 2C', [...balance, 'X', 'Pass'])[0]).toBe('2H');
 });
+
+// tests/test_gib.py: test_negative_doubler_raises_openers_1nt.
+test('the negative doubler raises opener\'s 1NT', () => {
+  const calls = ['1C', '1H', 'X', 'Pass', '1NT', 'Pass'];
+  expect(bid('KS 9S 3S 2S QH 5H 3H AD 10D 9D QC 10C 9C', calls)).toEqual(['2NT', 'Invites 3NT.']);
+  expect(bid('KS QS 3S 2S QH 5H 3H KD 10D 9D QC 10C 9C', calls)).toEqual(['3NT', 'Game values. To play.']);
+  expect(bid('AS 9S 3S 2S KH 5H 3H AD 10D 9D QC 10C 9C', calls)[0]).toBe('Pass');
+  expect(bid('AS QS 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', [...calls, '2NT', 'Pass'])).toEqual(['3NT', 'Accepting the invitation.']);
+  expect(bid('JS 4S 3S KH 5H AD 10D 9D QC 10C 9C 8C 2C', [...calls, '2NT', 'Pass'])[0]).toBe('Pass');
+});
+
+test('Lebensohl after our 1NT overcall and their suit bid', () => {
+  const c = ['1D', '1NT', '2H'];
+  expect(bid('QS JS 9S 8S 7S 3S 5H 4H 9D 8D 7C 5C 2C', c)).toEqual(['2S', '5+ ♠, to play.']);
+  expect(bid('7S 5S 6H 5H 4H 9D 8D QC JC 9C 8C 7C 2C', c)).toEqual(['2NT', 'Lebensohl: relay to 3C. Artificial.']);
+  expect(bid('KS 7S 5S 6H 5H AH 9D 8D 7D QC JC 9C 2C', c)).toEqual(['3NT', 'Game values, stopper.']);
+  expect(bid('KS QS 5S AH QH JH KD 9D 8D AC 9C 8C 7C', [...c, '2NT', 'Pass'])).toEqual(['3C', 'Completing the Lebensohl relay, ♣.']);
+});

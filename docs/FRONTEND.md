@@ -59,9 +59,9 @@ remains the reference.
   but compact): the spade goes home, `?` opens How to play (which keeps a
   back button, `TopBar`), and Challenge and History use the row as their whole
   top bar, so only the table pays for it (about 40px; the bidding box and
-  your hand still fit a 390x844 screen). On the phone row Bidding training
-  is "Training" (2026-10-27: the full name pushed `?` off a 360px screen),
-  and if the counts still outgrow the row, the tabs scroll inside it, so the
+  your hand still fit a 390x844 screen). The tab is "Training" everywhere
+  (home page, phone row, desktop header; 2026-12-08, the user's call: it holds
+  Bidding and Suit play), and if the counts still outgrow the row, the tabs scroll inside it, so the
   page never scrolls sideways. The screen follows the URL hash
   (`#table`, `#history`), so the browser's back button and the phone's back
   swipe work. Settings live in a

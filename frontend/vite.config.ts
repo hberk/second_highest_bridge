@@ -39,6 +39,6 @@ export default defineConfig(({ mode }) => {
       // (`npm run dev` in server/).
       proxy: { '/tables': { target: 'http://localhost:8787', ws: true } },
     },
-    test: { include: ['src/**/*.test.ts'], testTimeout: 60000 },
+    test: { include: ['src/**/*.test.ts'], testTimeout: 60000, setupFiles: ['src/test-setup.ts'] },
   };
 });

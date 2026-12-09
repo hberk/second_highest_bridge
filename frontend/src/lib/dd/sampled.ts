@@ -1,0 +1,33 @@
+// The WebAssembly double dummy solver as the robots' sampled-search solver
+// (engine/ai.ts `setSampledSolver`). Every exact solver gives the same values,
+// so this changes how fast the declaring side thinks, never which card it plays.
+import type { Card, Seat } from '../engine/card';
+import { setSampledSolver, type SampledSolver } from '../engine/ai';
+import { DdSolver } from './solver';
+
+/** Table slots for one sampled layout: eight cards a hand needs few, and a
+ *  full table costs time, never a value. 65,536 slots is about 1.5 MB. */
+export const SAMPLED_TABLE_LIMIT = 65_536;
+
+const key = (c: Card): string => `${c.rank}${c.suit}`;
+
+export function wasmSampledSolver(dd: DdSolver): SampledSolver {
+  return (hands, trick, leader, trump, legal) => {
+    const plays = [...trick.map(([, c]) => c), legal[0]];
+    dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays },
+      SAMPLED_TABLE_LIMIT);
+    const values = dd.analyse(trick.length);
+    const out = new Map<string, number>();
+    for (const c of legal) out.set(key(c), values.get(key(c))!);
+    return out;
+  };
+}
+
+/** The page's own copy of the solver for the robots' sampled search, fetched
+ *  once at start-up. Until it arrives (or if it can't), the engine's bit
+ *  search plays the same cards, only slower. */
+export async function installWasmSampledSolver(url: string): Promise<void> {
+  const r = await fetch(url);
+  if (!r.ok) return;
+  setSampledSolver(wasmSampledSolver(await DdSolver.fromBytes(await r.arrayBuffer())));
+}
