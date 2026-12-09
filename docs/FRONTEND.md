@@ -112,7 +112,14 @@ remains the reference.
   its own (`TrainerView`, state in `trainer.svelte.ts`, apart from `Game`; its deals and scoring in plain `trainingDeals.ts`, which the Worker shares to check shared boards):
   you bid South with a robot North, robots bid East and West, and the board
   ends with the auction. While you bid, your hand shows its judgement points
-  (`Fan`'s `jp` tags, and the total with HCP and shape). When the auction
+  (`Fan`'s `jp` tags, and the total with HCP and shape). **Hint**
+  (2026-12-09, the user's ask; the board still counts, nothing marks it):
+  `Trainer.hint()` is the robot's call in your seat (`aiBidExplained`, the
+  same robot reading as the recap's check), and `BidPad.showHint` opens the
+  meaning box on it, headed "Hint: robot bids 1♥" (a pass shows the robot's
+  reason). On a phone the button ends the Pass / Double / Redouble row (the
+  user's call: close to the bids); on a wide screen it is in the "Your call"
+  panel head. When the auction
   ends the bidding box gives way to the recap, on the same screen: the
   contract's double dummy score against par (duplicate par, both sides bidding, since 2026-11-06; saved boards are
   repriced on load; no IMPs,

@@ -16,8 +16,10 @@
 
   /** `docked`: the pad sits in a desktop side panel, and the box opens to its
    *  left, pointing at the button, instead of above it. */
-  let { auction, oncall, docked = false }:
-    { auction: AuctionState; oncall: (call: string, alert: string) => void; docked?: boolean } = $props();
+  let { auction, oncall, docked = false, onhint }:
+    { auction: AuctionState; oncall: (call: string, alert: string) => void; docked?: boolean;
+      /** Bidding training: a Hint button at the end of the Pass row. */
+      onhint?: () => void } = $props();
   const verb = $derived(docked ? 'Click' : 'Tap');
 
   const legal = $derived(auction.legalCalls());
@@ -32,16 +34,36 @@
   let arrowY = $state(0);
   let alertOpen = $state(false);
   let alert = $state('');
+  /** The call the hint opened, with the robot's own alert for it. */
+  let hinted = $state<{ call: string; why: string } | null>(null);
+  let pad = $state<HTMLElement | null>(null);
+
+  /** Bidding training's hint: open the box on the robot's call, as a tap would. */
+  export function showHint(h: { call: string; why: string }): void {
+    meanings ??= callMeanings(auction);
+    const btn = pad?.querySelector<HTMLElement>(`[data-call="${h.call}"]`);
+    if (btn) {
+      arrowX = btn.offsetLeft + btn.offsetWidth / 2;
+      arrowY = btn.offsetTop + btn.offsetHeight / 2;
+      btn.scrollIntoView?.({ block: 'nearest' });
+    }
+    selected = h.call;
+    hinted = h;
+    alert = '';
+    alertOpen = false;
+  }
 
   $effect(() => {
     const here = auction;
     meanings = null;
     selected = null;
+    hinted = null;
     const timer = setTimeout(() => { meanings = callMeanings(here); }, 60);
     return () => clearTimeout(timer);
   });
 
   const meaning = $derived(selected && meanings ? describeCall(selected, meanings.get(selected)) : null);
+  const isHint = $derived(hinted !== null && hinted.call === selected);
 
   let passBtn = $state<HTMLButtonElement | null>(null);
 
@@ -63,6 +85,7 @@
     arrowX = btn.offsetLeft + btn.offsetWidth / 2;
     arrowY = btn.offsetTop + btn.offsetHeight / 2;
     selected = call;
+    hinted = null;
     alert = '';
     alertOpen = false;
   }
@@ -81,13 +104,13 @@
 
 <svelte:window onkeydown={(e) => { if (selected && e.key === 'Escape') selected = null; }} />
 
-<div class="bidpad" class:docked>
+<div class="bidpad" class:docked bind:this={pad}>
   {#if selected && meaning}
     <div class="meaning" role="dialog" aria-label="What {name(selected)} means here"
       style:top={docked ? `${Math.max(0, arrowY - 64)}px` : null}>
       <div class="meaning-head">
         <div>
-          <div class="meaning-eyebrow">{@render callLabel(selected)}, here, {meaning.known ? 'means' : 'has'}</div>
+          <div class="meaning-eyebrow">{#if isHint}Hint: robot {#if selected === 'Pass'}passes{:else}bids {@render callLabel(selected)}{/if}{:else}{@render callLabel(selected)}, here, {meaning.known ? 'means' : 'has'}{/if}</div>
           <div class="meaning-title">{meaning.title}</div>
         </div>
         <button class="icon-btn light" aria-label="Cancel" onclick={() => (selected = null)}>
@@ -97,7 +120,8 @@
       {#if meaning.tags.length}
         <div class="meaning-tags">{#each meaning.tags as t}<span class="meaning-tag">{t}</span>{/each}</div>
       {/if}
-      {#if meaning.shows}<p class="meaning-shows">{meaning.shows}</p>{/if}
+      {#if meaning.shows}<p class="meaning-shows">{meaning.shows}</p>
+      {:else if isHint && selected === 'Pass' && hinted?.why}<p class="meaning-shows">{hinted.why}</p>{/if}
       <p class="meaning-plain">{meaning.plain}</p>
       <div class="meaning-foot">
         <span>{verb} <strong>{@render callLabel(selected)}</strong> again to {selected === 'Pass' ? 'pass' : 'make the call'}.</span>
@@ -117,21 +141,22 @@
     </div>
   {/if}
 
-  <div class="bidpad-actions">
+  <div class="bidpad-actions" class:with-hint={!!onhint}>
     {#each ACTIONS as [code, label] (code)}
       <button class="bid-act bid-{code.toLowerCase()}" class:selected={selected === code}
-        disabled={!legal.includes(code)} aria-pressed={selected === code} onclick={(e) => tap(code, e)}
+        disabled={!legal.includes(code)} aria-pressed={selected === code} onclick={(e) => tap(code, e)} data-call={code}
         bind:this={() => (code === 'Pass' ? passBtn : null), (el) => { if (code === 'Pass') passBtn = el; }}>
         <span>{label}</span>{#if selected === code}<small>{verb} again</small>{/if}
       </button>
     {/each}
+    {#if onhint}<button class="bid-act bid-hint" onclick={onhint}><span>Hint</span></button>{/if}
   </div>
   <div class="bidpad-grid">
     {#each LEVELS as level (level)}
       {#each STRAINS as strain (strain)}
         {@const code = `${level}${strain}`}
         <button class="bid-cell" class:selected={selected === code} disabled={!legal.includes(code)}
-          aria-pressed={selected === code} aria-label="{level} {STRAIN_NAMES[strain]}" onclick={(e) => tap(code, e)}>
+          aria-pressed={selected === code} aria-label="{level} {STRAIN_NAMES[strain]}" onclick={(e) => tap(code, e)} data-call={code}>
           {level}<span class="bid-cell-sym s-{strain.toLowerCase()}" aria-hidden="true">{STRAIN_SYMBOLS[strain]}</span>
         </button>
       {/each}

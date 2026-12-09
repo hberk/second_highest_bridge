@@ -378,6 +378,8 @@ button { touch-action: manipulation; }
     gap: 10px;
 }
 .bidpad-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bidpad-actions.with-hint { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.7fr); }
+.bid-act.bid-hint { color: var(--accent); }
 .bid-act {
     min-height: 48px;
     border-radius: 24px;
