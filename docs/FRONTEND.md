@@ -108,6 +108,21 @@ remains the reference.
   manifest and `.ico` sizes from it with Pillow, so edit the SVG and rerun it;
   `felt.css` keeps content clear of the notch and home bar with the
   safe-area insets.
+- **UI review changes (2026-12-12, the user's picks from the review's phone
+  mockups; wording unchanged, the user's call).** The board in play is kept
+  in `shb-live-board-v1` after every call and card (`Game.saveLive`), so a
+  reload, or a phone closing the home-screen app, comes back to it; it is
+  checked call by call and card by card against the rules on the way in
+  (`adoptLive`) and dropped, for a new deal, if anything is off, and it goes
+  once the board is over (`saves.test.ts`). On a phone the call's meaning box
+  opens over the felt, not over your hand; the bidding box hides whole levels
+  below the last bid. When the card to play is dummy's, the dummy is framed
+  in gold and your own hand dims, and the felt no longer repeats the dummy's
+  label; the trick cards are a little larger. Once the auction is over, the
+  felt shows it as the four-column grid with the contract right under it.
+  History puts the deal higher: the tricks-and-par button waits in the result
+  card, the auction folds to one line (its bids) that opens to the grid, and
+  the double dummy status and legend sit under the step buttons.
 - **Bidding training (2026-10-27, the user's idea and design).** A tab of
   its own (`TrainerView`, state in `trainer.svelte.ts`, apart from `Game`; its deals and scoring in plain `trainingDeals.ts`, which the Worker shares to check shared boards):
   you bid South with a robot North, robots bid East and West, and the board
