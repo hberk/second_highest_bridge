@@ -3338,6 +3338,40 @@ export function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader:
   return out;
 }
 
+/** The sampler deals the cards the count already places first (ai.py). */
+export let SAMPLED_PLACE_KNOWN = true;
+export function setSampledPlaceKnown(on: boolean): void { SAMPLED_PLACE_KNOWN = on; }
+
+/** The indexes of `unseen` dealt to `first` (it holds `room` cards), the known
+ *  cards placed first and the rest in `order`; null if they can't be. */
+function placeKnown(order: number[], unseen: Card[], first: Seat, second: Seat, room: number,
+  out: Record<string, Set<string>>, tc: TableCount): number[] | null {
+  const toFirst = new Set<number>();
+  const toSecond = new Set<number>();
+  const need: Record<string, Record<string, number>> = {};
+  for (const seat of [first, second]) {
+    need[seat] = {};
+    for (const s of SUITS) need[seat][s] = Math.max(0, tc.floor(seat, s));
+  }
+  for (const i of order) {
+    const suit = unseen[i].suit;
+    if (out[first].has(suit)) { toSecond.add(i); need[second][suit] -= 1; }
+    else if (out[second].has(suit)) { toFirst.add(i); need[first][suit] -= 1; }
+  }
+  const other = unseen.length - room;
+  for (const i of order) {
+    if (toFirst.has(i) || toSecond.has(i)) continue;
+    const suit = unseen[i].suit;
+    if (need[first][suit] > 0 && toFirst.size < room) { toFirst.add(i); need[first][suit] -= 1; }
+    else if (need[second][suit] > 0 && toSecond.size < other) { toSecond.add(i); need[second][suit] -= 1; }
+  }
+  for (const i of order) {
+    if (toFirst.has(i) || toSecond.has(i)) continue;
+    if (toFirst.size < room) toFirst.add(i); else toSecond.add(i);
+  }
+  return toFirst.size === room ? [...toFirst] : null;
+}
+
 function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>>, history: AnyPlay[][],
   legal: Card[], shown: Shown | null = null, count: TableCount | null = null): Map<string, number> | null {
@@ -3368,7 +3402,10 @@ function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
       const j = state % (i + 1);
       [order[i], order[j]] = [order[j], order[i]];
     }
-    const chosenList = order.slice(0, size[first]).sort((x, y) => x - y);
+    const placed = SAMPLED_PLACE_KNOWN
+      ? placeKnown(order, unseen, first, second, size[first], out, tc) : order.slice(0, size[first]);
+    if (placed === null) continue;
+    const chosenList = [...placed].sort((x, y) => x - y);
     const id = chosenList.join(',');
     if (seenLayouts.has(id)) continue;
     seenLayouts.add(id);

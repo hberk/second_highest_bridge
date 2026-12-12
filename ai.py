@@ -4398,6 +4398,54 @@ def _position_seed(player: str, hand: list[Card], unseen: list[Card]) -> int:
     return seed or 1
 
 
+#: The sampler deals the cards the count already places first: a suit one
+#: hidden seat has shown out of goes to the other, and each seat gets the
+#: fewest cards of a suit its bidding promised, then the rest fill the room in
+#: the shuffled order. Dealing at random and throwing away the misfits kept one
+#: layout in 640 tries on a user's board (4♠X, West's 3♥ and double fixed six
+#: of its cards), and 1 or 2 layouts in 22% of the sampled decisions on 100
+#: library boards (measurement switch).
+SAMPLED_PLACE_KNOWN = True
+
+
+def _place_known(order: list[int], unseen: list[Card], first: str, second: str,
+                 room: int, out: dict[str, set[str]], count: TableCount) -> frozenset | None:
+    """The indexes of `unseen` dealt to `first` (it holds `room` cards), the
+    known cards placed first and the rest in `order`; None if they can't be."""
+    to_first: set[int] = set()
+    to_second: set[int] = set()
+    need = {seat: {s: max(0, count.floor(seat, s)) for s in SUITS} for seat in (first, second)}
+    for i in order:                       # shown out: the other seat has them
+        suit = unseen[i].suit
+        if suit in out[first]:
+            to_second.add(i)
+            need[second][suit] -= 1
+        elif suit in out[second]:
+            to_first.add(i)
+            need[first][suit] -= 1
+    other = len(unseen) - room
+    for i in order:                       # the bidding's floors
+        if i in to_first or i in to_second:
+            continue
+        suit = unseen[i].suit
+        if need[first][suit] > 0 and len(to_first) < room:
+            to_first.add(i)
+            need[first][suit] -= 1
+        elif need[second][suit] > 0 and len(to_second) < other:
+            to_second.add(i)
+            need[second][suit] -= 1
+    for i in order:                       # the rest, in the shuffled order
+        if i in to_first or i in to_second:
+            continue
+        if len(to_first) < room:
+            to_first.add(i)
+        else:
+            to_second.add(i)
+    if len(to_first) != room:
+        return None
+    return frozenset(to_first)
+
+
 def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]],
                     trump: str | None, played: list[Card],
                     visible: dict[str, list[Card]], history: list,
@@ -4433,8 +4481,9 @@ def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
             state ^= (state << 5) & 0xFFFFFFFF
             j = state % (i + 1)
             order[i], order[j] = order[j], order[i]
-        chosen = frozenset(order[:size[first]])
-        if chosen in seen_layouts:
+        chosen = (_place_known(order, unseen, first, second, size[first], out, count)
+                  if SAMPLED_PLACE_KNOWN else frozenset(order[:size[first]]))
+        if chosen is None or chosen in seen_layouts:
             continue
         seen_layouts.add(chosen)
         a = [unseen[i] for i in range(len(unseen)) if i in chosen]
