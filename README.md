@@ -120,6 +120,11 @@ the card play behind their notrump defence and trump play (see
 [ContractBridge/pbn-files](https://github.com/ContractBridge/pbn-files),
 a collection of PBN hand records from world and national championships.
 
+The USBC deals in `research/data/usbc_deals.jsonl.gz` (US Bridge Championships
+and a few other US events, 2021-2025, as shown on BBO Vugraph), against which
+the robots' bidding is compared call by call (`research/usbc_robots.py`), come
+from [ureshvahalia/bridge_deals_db](https://github.com/ureshvahalia/bridge_deals_db).
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) to report a problem privately.

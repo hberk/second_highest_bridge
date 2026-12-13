@@ -316,6 +316,15 @@ export class Trainer {
     if (!this.recap) this.save();
   }
 
+  /** The hint: the call a robot would make in your seat now, and its alert.
+   *  It marks nothing; the board counts as any other. */
+  hint(): { call: string; why: string } | null {
+    const auction = this.auction;
+    if (auction.isComplete || auction.currentPlayer() !== HUMAN) return null;
+    const [call, why] = aiBidExplained(HUMAN, this.hands.South, auction, this.robotAlerts());
+    return { call, why: cleanAlert(why) };
+  }
+
   /** What a robot bidder reads, by call, before call `upTo`: the robots'
    *  alerts, and your calls as the robots would mean them (as Game.robotAlerts). */
   private robotAlerts(upTo = this.calls.length): Record<number, string> {

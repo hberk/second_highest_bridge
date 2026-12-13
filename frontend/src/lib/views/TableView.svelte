@@ -131,8 +131,26 @@
       {#snippet right()}{@render gear()}{/snippet}
     </TopBar>
     <div class="table-body">
-      <AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
-        turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} />
+      {#if game.phase === 'auction_done' && c}
+        <!-- The auction is over: the whole of it as a grid on the felt, every
+             call readable at once, with the contract right under it. -->
+        <section class="auction-done">
+          <AuctionGrid dealer={game.dealer} calls={game.calls} alerts={game.liveAlerts} />
+        </section>
+        <section class="ready-card">
+          <div class="eyebrow">The contract</div>
+          <div class="ready-contract">{@render contractText()} <span class="dim">by {by(c.declarer)}</span></div>
+          <p class="ready-detail">
+            {c.dummy === me ? 'You are dummy' : `${m.name(c.dummy)} is dummy`} ·
+            {c.leader === me ? 'you lead' : `${m.name(c.leader)} leads`} ·
+            {c.side === mySide ? 'your side needs' : 'they need'} {c.tricks_needed} tricks
+          </p>
+          <button class="btn primary full big" onclick={() => game.startPlay()}>Start play</button>
+        </section>
+      {:else}
+        <AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
+          turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} />
+      {/if}
 
       <section class="hand-zone">
         <div class="hand-head">
@@ -146,18 +164,7 @@
         <Fan cards={game.hands[me]} size="md" label="Your hand" />
       </section>
 
-      {#if game.phase === 'auction_done' && c}
-        <section class="ready-card">
-          <div class="eyebrow">The contract</div>
-          <div class="ready-contract">{@render contractText()} <span class="dim">by {by(c.declarer)}</span></div>
-          <p class="ready-detail">
-            {c.dummy === me ? 'You are dummy' : `${m.name(c.dummy)} is dummy`} ·
-            {c.leader === me ? 'you lead' : `${m.name(c.leader)} leads`} ·
-            {c.side === mySide ? 'your side needs' : 'they need'} {c.tricks_needed} tricks
-          </p>
-          <button class="btn primary full big" onclick={() => game.startPlay()}>Start play</button>
-        </section>
-      {:else if !auction.isComplete && auction.currentPlayer() === me}
+      {#if !auction.isComplete && auction.currentPlayer() === me}
         <BidPad {auction} oncall={(call, alert) => game.humanBids(call, alert)} />
       {/if}
     </div>
@@ -179,7 +186,9 @@
     <div class="table-body">
       {#if topSeat}
         {@const mine = m.canPlay(topSeat)}
-        <section class="dummy-zone">
+        <!-- When the card to play is up here, the dummy says so and your own
+             hand below dims, so the prompt is where your thumb goes. -->
+        <section class="dummy-zone" class:dz-turn={mine}>
           <div class="eyebrow" class:accent={mine}>{labels[topSeat]}{who === topSeat ? ' · your turn' : m.leadNext === topSeat ? ' · your lead' : ''}</div>
           <Fan cards={game.hands[topSeat]} trump={m.dummyTrump} size={mine ? 'md' : 'sm'}
             playable={mine} legal={m.legalFor(topSeat)}
@@ -220,7 +229,7 @@
         {/if}
       {/if}
 
-      <section class="hand-zone">
+      <section class="hand-zone" class:hz-idle={topSeat !== null && m.canPlay(topSeat)}>
         {#if m.showNext}
           <button class="btn primary full big" onclick={() => game.nextTrick()}>
             {game.gameOver ? 'See the result' : 'Next trick'}{settings.fastPlay ? ' (automatic)' : ''}

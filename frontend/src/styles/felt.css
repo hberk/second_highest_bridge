@@ -202,6 +202,13 @@ button { touch-action: manipulation; }
 .hand-strength { font-size: 14px; color: var(--dim-2); }
 .hand-tools { display: flex; align-items: center; gap: 6px; }
 .dummy-zone { padding-top: 4px; text-align: center; }
+/* Dummy's turn: the dummy is framed in gold and your own hand dims. */
+.dummy-zone.dz-turn .fan { border-radius: 12px; box-shadow: 0 0 0 2px var(--accent); }
+.hand-tools .chip-btn { white-space: nowrap; }
+.hand-zone.hz-idle .fan { opacity: 0.4; filter: saturate(0.4); transition: opacity 0.15s; }
+.hand-zone.hz-idle .hand-head .eyebrow { color: var(--dim); }
+/* The dummy above names its own seat: the felt's label under it would say it twice. */
+.dummy-zone + .trick-felt .tf-north .tf-label { display: none; }
 
 .tally {
     display: flex;
@@ -378,6 +385,8 @@ button { touch-action: manipulation; }
     gap: 10px;
 }
 .bidpad-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bidpad-actions.with-hint { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.7fr); }
+.bid-act.bid-hint { color: var(--accent); }
 .bid-act {
     min-height: 48px;
     border-radius: 24px;
@@ -436,6 +445,19 @@ button { touch-action: manipulation; }
     color: #1b1f24;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
 }
+/* On a phone the box opens over the felt, just under the top bars, so your
+   hand and the pad stay in view while you read; no arrow, since it no longer
+   sits beside the button. (The desktop's docked pad keeps its own place.) */
+.bidpad:not(.docked) .meaning {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 48px);
+    bottom: auto;
+    left: max(12px, calc(50% - 248px));
+    right: max(12px, calc(50% - 248px));
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+}
+.bidpad:not(.docked) .meaning-arrow { display: none; }
 .meaning-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .meaning-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #6a5a33; }
 .meaning-title { font-size: 21px; font-weight: 700; line-height: 1.2; margin-top: 2px; }
@@ -489,7 +511,7 @@ button { touch-action: manipulation; }
 
 .trick-felt {
     position: relative;
-    height: clamp(210px, 32dvh, 270px);
+    height: clamp(210px, 35dvh, 300px);
     margin-top: 10px;
     border-radius: 135px;
     background: var(--felt);
@@ -509,7 +531,7 @@ button { touch-action: manipulation; }
     text-align: center;
     white-space: nowrap;
 }
-.tf-card, .tf-slot { width: 54px; height: 76px; box-sizing: border-box; border-radius: 8px; }
+.tf-card, .tf-slot { width: 58px; height: 82px; box-sizing: border-box; border-radius: 8px; }
 .tf-card {
     position: relative;
     background: var(--card);
@@ -520,8 +542,8 @@ button { touch-action: manipulation; }
     font-weight: 700;
     line-height: 1;
 }
-.tf-rank { font-size: 20px; }
-.tf-suit { font-size: 20px; margin-top: 2px; }
+.tf-rank { font-size: 22px; }
+.tf-suit { font-size: 22px; margin-top: 2px; }
 .tf-winner { outline: 3px solid var(--accent); outline-offset: 2px; }
 .tf-badge {
     position: absolute;
@@ -577,6 +599,15 @@ button { touch-action: manipulation; }
     text-align: center;
 }
 .ready-card { margin: auto 0 0; }
+/* The finished auction, as a grid on the felt, with the contract under it. */
+.auction-done {
+    margin-top: 6px;
+    padding: 14px 16px;
+    border-radius: 28px;
+    background: var(--felt);
+    border: 1px solid var(--felt-line);
+}
+.auction-done + .ready-card { margin-top: 10px; }
 .ready-card .btn { margin-top: 8px; }
 .ready-contract, .res-contract { font-size: 26px; font-weight: 700; }
 .ready-detail, .res-detail { margin: 0; font-size: 14px; line-height: 1.45; color: var(--dim-2); }
@@ -992,6 +1023,16 @@ button { touch-action: manipulation; }
 .hv-points { text-align: right; }
 .hv .res-points { font-size: 36px; }
 
+/* The auction folded to one line under the result; the grid a tap away. */
+.hv-auction > summary { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; cursor: pointer; color: var(--dim-2); list-style: none; }
+.hv-auction > summary::-webkit-details-marker { display: none; }
+.hv-auction > summary::before { content: "›"; flex: none; width: 10px; color: var(--dim); font-size: 18px; line-height: 1; transition: transform 0.15s; }
+.hv-auction[open] > summary::before { transform: rotate(90deg); }
+.hv-auction > summary .eyebrow { flex: none; }
+.hv-auction-line { min-width: 0; font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-auction[open] > summary { margin-bottom: 6px; }
+.hv-auction[open] .hv-auction-line { display: none; }
+.hv-par-btn { justify-self: center; margin-top: 6px; }
 .hv-dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 14px; color: var(--dim-2); }
 .hv-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--dim); }
 

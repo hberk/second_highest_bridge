@@ -1,7 +1,7 @@
 // Saved games: what survives a reload, and that a broken or full storage never
 // gets in the way of play.
 import { describe, expect, it } from 'vitest';
-import { Game, type HistoryRecord } from './game.svelte';
+import { ALERT_MAX, Game, LIVE_KEY, cleanAlert, type HistoryRecord } from './game.svelte';
 import { prng } from './meanings';
 import { legalPlays } from './engine/auction';
 import { BACKUP_KEY, MAX_SAVED_BOARDS, SAVE_KEY, boardKey, loadGames, saveGames, trimHistory } from './saves';
@@ -268,5 +268,118 @@ describe('saved games', () => {
     } finally {
       delete g.window;
     }
+  });
+});
+
+describe('the board in play', () => {
+  /** One step of playOut: a call, Start play, a card or Next trick. */
+  function step(game: Game): void {
+    if (game.phase === 'bidding') game.humanBids(game.auction.legalCalls().includes('1NT') && !game.calls.some(([p]) => p === 'South') ? '1NT' : 'Pass');
+    else if (game.phase === 'auction_done') game.startPlay();
+    else if (game.phase === 'playing') {
+      const who = game.whoseTurn()!;
+      const led = game.trick.length ? game.trick[0][1].suit : null;
+      game.humanPlays(who, legalPlays(game.hands[who], led)[0]);
+    } else if (game.phase === 'trick_done') game.nextTrick();
+  }
+  const same = (a: Game, b: Game) => {
+    expect(b.boardNum).toBe(a.boardNum);
+    expect(b.challengeId).toBe(a.challengeId);
+    expect(b.phase).toBe(a.phase);
+    expect(b.initialHands).toEqual(a.initialHands);
+    expect(b.hands).toEqual(a.hands);
+    expect(b.calls).toEqual(a.calls);
+    expect(b.alerts).toEqual(a.alerts);
+    expect(b.contract).toEqual(a.contract);
+    expect(b.trick).toEqual(a.trick);
+    expect(b.tricksLog).toEqual(a.tricksLog);
+    expect(b.tricksTaken).toEqual(a.tricksTaken);
+    expect(b.played).toEqual(a.played);
+  };
+
+  it('comes back after a reload at every step, and plays on to the same end', () => {
+    const storage = new MemoryStorage();
+    const game = new Game(storage, prng(21));
+    let checked = 0;
+    for (let k = 0; k < 300 && !game.boardOver; k++) {
+      const reloaded = new Game(storage, prng(99));
+      same(game, reloaded);
+      checked++;
+      step(game);
+    }
+    expect(checked).toBeGreaterThan(20);
+    // Over: nothing is kept, and the next visit deals the next board.
+    expect(storage.getItem(LIVE_KEY)).toBeNull();
+    expect(new Game(storage, prng(5)).boardNum).toBe(game.boardNum + 1);
+  });
+
+  it('a reloaded board finishes exactly as the one left behind', () => {
+    for (const seed of [31, 32, 33]) {
+      const storage = new MemoryStorage();
+      const game = new Game(storage, prng(seed));
+      for (let k = 0; k < 40 && !game.boardOver; k++) step(game);
+      if (game.boardOver) continue;
+      const reloaded = new Game(storage, prng(7));
+      playOut(game);
+      playOut(reloaded);
+      expect(reloaded.history.at(-1)).toEqual(game.history.at(-1));
+    }
+  });
+
+  it('a challenge board stays the same deal, still graded', () => {
+    const storage = new MemoryStorage();
+    const game = new Game(storage, prng(41));
+    expect(game.dealChallenge()).toBe(true);
+    game.humanBids('Pass');
+    const reloaded = new Game(storage, prng(42));
+    same(game, reloaded);
+    expect(reloaded.canUndo).toBe(false);
+    playOut(reloaded);
+    expect(reloaded.challengeLog.map((e) => e.deal_id)).toEqual([game.challengeId]);
+  });
+
+  it('a damaged or doctored board is dropped for a new deal', () => {
+    const storage = new MemoryStorage();
+    const game = new Game(storage, prng(51));
+    for (let k = 0; k < 12; k++) step(game);
+    const good = JSON.parse(storage.getItem(LIVE_KEY)!);
+    const swap = structuredClone(good);
+    if (good.tricks.length) swap.tricks[0][1][1] = swap.tricks[0][0][1];
+    const doctored = [
+      '{not json', 'null', JSON.stringify({ ...good, version: 2 }),
+      JSON.stringify({ ...good, calls: [...good.calls, ['North', '7NT']] }),
+      JSON.stringify({ ...good, hands: { ...good.hands, North: good.hands.East } }),
+      JSON.stringify({ ...good, alerts: { 999: 'x' } }),
+      JSON.stringify({ ...good, phase: 'done' }),
+      JSON.stringify({ ...good, challengeId: 1 }),
+      JSON.stringify({ ...good, boardNum: 0 }),
+    ];
+    if (good.tricks.length) doctored.push(JSON.stringify(swap));
+    for (const raw of doctored) {
+      storage.setItem(LIVE_KEY, raw);
+      const fresh = new Game(storage, prng(52));
+      expect(fresh.calls.some(([p]) => p === 'South')).toBe(false);
+      expect(fresh.phase).toBe('bidding');
+    }
+  });
+
+  it('a restored alert is cleaned like a typed one', () => {
+    const storage = new MemoryStorage();
+    const game = new Game(storage, prng(51));
+    for (let k = 0; k < 12; k++) step(game);
+    const saved = JSON.parse(storage.getItem(LIVE_KEY)!);
+    saved.alerts = { ...saved.alerts, 0: '  two\nlines\u0007 ' + 'x'.repeat(200) };
+    storage.setItem(LIVE_KEY, JSON.stringify(saved));
+    const back = new Game(storage, prng(52));
+    expect(back.calls).toEqual(game.calls);
+    expect(back.alerts[0]).toBe(cleanAlert(saved.alerts[0]));
+    expect(back.alerts[0].length).toBeLessThanOrEqual(ALERT_MAX);
+    expect(back.alerts[0]).not.toMatch(/[\u0000-\u001f]/);
+  });
+
+  it('a full or blocked storage still plays', () => {
+    const game = new Game(new MemoryStorage(true), prng(61));
+    playOut(game);
+    expect(game.boardOver).toBe(true);
   });
 });

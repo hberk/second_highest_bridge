@@ -8,6 +8,48 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.14-alpha (2026-12-13)
+
+The board in play survives a reload, a Hint in Bidding training, a
+clearer table on phones, defenders who look at dummy before they lead,
+and lighter pre-empts at favourable vulnerability.
+
+**The robots' card play**
+- The sampled search deals the cards the play and the auction already
+  place first (a suit a hand has shown out of, the length its calls
+  promised), so a pre-empter's hand no longer leaves it one layout in
+  hundreds of tries (`SAMPLED_PLACE_KNOWN`).
+- A defender's lead after the opening lead in a suit contract is picked
+  by the sampled search from 8 cards on, which sees dummy; the old rule
+  could lead into a ruff-and-discard (`SAMPLED_DEFENCE_LEAD`).
+- Together, on 199 deals: declarer gives away 1.64 tricks a board (1.65
+  in v0.1.13-alpha), the defence 1.61 (1.69), the opening lead 0.40
+  (unchanged).
+
+**The robots' bidding**
+- At favourable vulnerability a robot pre-empts from 3 HCP, not 5
+  (`PREEMPT_FAV_MIN`), as the USBC vugraph experts do: +0.23, +0.21 and
+  +0.07 points a board on fresh deals.
+- No crash when the 1NT opener redoubles or passes over a doubled
+  transfer and the auction goes on.
+
+**Playing**
+- The board in play is saved after every call and card, so a reload or
+  a phone closing the app picks it up where it was.
+- On a phone the bidding box's meaning box opens over the felt, not over
+  your hand, and levels wholly below the last bid are hidden.
+- On dummy's turn dummy is framed and your own hand dimmed.
+- The finished auction shows as a grid with the contract under it.
+
+**History**
+- The deal comes first: the tricks-and-par button sits in the result
+  card, the auction folds to one line, and the double dummy status sits
+  under the step buttons.
+
+**Training**
+- A Hint button shows the call the robot would make in your seat, with
+  its meaning; the board counts as usual.
+
 ## v0.1.13-alpha (2026-12-08)
 
 Declarer looks ahead from trick 6, two bidding rules from the gap map,

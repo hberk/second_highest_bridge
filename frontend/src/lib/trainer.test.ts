@@ -43,6 +43,29 @@ describe('Bidding training', () => {
     }
   });
 
+  it("hints the robot's call, and a board bid on hints counts like any other", () => {
+    const t = new Trainer(null, prng(3));
+    for (let n = 0; n < 6; n++) {
+      for (let guard = 0; guard < 60 && !t.recap; guard++) {
+        const html = render(TrainerView, { props: { trainer: t } }).body;
+        expect(html).toContain('bid-hint');
+        const h = t.hint()!;
+        expect(t.auction.legalCalls()).toContain(h.call);
+        t.humanBids(h.call);
+      }
+      const r = t.recap!;
+      // Every call the robot's: the same auction as the robots' own table.
+      expect(r.parting).toBeNull();
+      expect(r.score).toBe(r.robotScore);
+      expect(r.checks.every((c) => c.call === c.robot)).toBe(true);
+      expect(t.hint()).toBeNull();
+      expect(t.log.at(-1)).toEqual({ deal_id: r.dealId, board_num: t.boardNum, score: r.score, par: r.par.score, diff: r.diff });
+      expect(render(TrainerView, { props: { trainer: t } }).body).not.toContain('bid-hint');
+      t.newBoard();
+    }
+    expect(t.tally()!.boards).toBe(6);
+  });
+
   it('bids boards to the end and recaps each one against par', () => {
     const t = new Trainer(null, prng(7));
     const seen = new Set<number>();

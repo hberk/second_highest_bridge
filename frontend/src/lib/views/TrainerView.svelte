@@ -36,6 +36,12 @@
   let resetAsk = $state(false);
   /** The whole auction, call by call: the felt shows only each seat's last few. */
   let auctionOpen = $state(false);
+  /** The bidding box, so the hint can open its box on the robot's call. */
+  let pad = $state<ReturnType<typeof BidPad> | null>(null);
+  function hint(): void {
+    const h = trainer.hint();
+    if (h) pad?.showHint(h);
+  }
 
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
   const pct = (n: number) => `${(n / 40) * 100}%`;
@@ -141,8 +147,8 @@
           </section>
           {#if yourCall}
             <section class="dk-panel">
-              <div class="dk-panel-head"><h2>Your call</h2><span class="dk-soft">Click a call to see what it means</span></div>
-              <BidPad {auction} docked oncall={(call, alert) => trainer.humanBids(call, alert)} />
+              <div class="dk-panel-head"><h2>Your call</h2><span class="dk-soft">Click a call to see what it means · <button class="link-btn" onclick={hint}>Hint</button></span></div>
+              <BidPad bind:this={pad} {auction} docked oncall={(call, alert) => trainer.humanBids(call, alert)} />
             </section>
           {/if}
         </aside>
@@ -161,7 +167,7 @@
       <div class="table-body">
         {@render felt()}
         {#if yourCall}
-          <BidPad {auction} oncall={(call, alert) => trainer.humanBids(call, alert)} />
+          <BidPad bind:this={pad} {auction} onhint={hint} oncall={(call, alert) => trainer.humanBids(call, alert)} />
         {/if}
       </div>
     {/if}

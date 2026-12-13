@@ -90,6 +90,11 @@
 
   /** 'X' or 'XX' after the contract, as in 3♦X; nothing when undoubled. */
   const dbl = (d: string) => (d === 'None' ? '' : d);
+  /** The auction in one line, passes left out: the folded auction's title. */
+  const auctionLine = (calls: [Seat, string][]) => calls.map(([, call]) => call)
+    .filter((call) => call !== 'Pass')
+    .map((call) => (/^[1-7]/.test(call) ? `${call[0]}${STRAIN_SYMBOLS[call.slice(1) as keyof typeof STRAIN_SYMBOLS]}` : call))
+    .join(' ');
 
   /** Points to N/S, the human's side, as the table shows them. */
   const nsPoints = (h: HistoryRecord) =>
@@ -286,13 +291,22 @@
         </div>
       </div>
       <p class="res-detail">{r.detail}. Tricks: N/S {hb.tricks_taken['N/S']}, E/W {hb.tricks_taken['E/W']}; {c.declarer} needed {c.tricks_needed}.</p>
+      <!-- Not yet asked for: the tricks-and-par button waits in the result
+           card, so the deal starts higher up; once asked, it has its card. -->
+      {#if table && !table.done && !table.running && !table.error}
+        <button class="chip-btn hv-par-btn" onclick={solveTable}>Show tricks and par · 1–3 min</button>
+      {/if}
     </section>
-    {@render ddTable()}
+    {#if table && (table.done || table.running || table.error)}{@render ddTable()}{/if}
 
-    <div class="eyebrow hv-h">Auction</div>
-    <AuctionGrid dealer={hb.dealer} calls={hb.auction_calls} alerts={hb.bid_alerts} />
+    <!-- The auction folds to one line, so the deal is near the top; a tap opens the grid. -->
+    <details class="hv-auction">
+      <summary><span class="eyebrow">Auction</span> <span class="hv-auction-line">{auctionLine(hb.auction_calls)}</span></summary>
+      <AuctionGrid dealer={hb.dealer} calls={hb.auction_calls} alerts={hb.bid_alerts} />
+    </details>
 
     <div class="eyebrow hv-h">Play</div>
+    {#snippet ddStatus()}
     {#if dd}
       <div class="hv-dd" aria-live="polite">
         {#if dd.error}
@@ -314,6 +328,7 @@
         <span><span class="hd-played">Underlined</span> played</span>
       </div>
     {/if}
+    {/snippet}
 
     <div class="hv-seat"><SeatBox seat="North" role={role(c, 'North')} hand={view.remaining.North} {...boxProps('North')} /></div>
     <div class="hv-compass" class:west-wide={sideToPlay && toPlay?.seat === 'West'} class:east-wide={sideToPlay && toPlay?.seat === 'East'}>
@@ -335,6 +350,9 @@
       <button class="icon-btn" aria-label="Next card" disabled={step >= total} onclick={() => (step = Math.min(total, step + 1))}>▶</button>
       <button class="icon-btn" aria-label="Next trick" disabled={step >= total} onclick={() => (step = Math.min(total, (Math.floor(step / 4) + 1) * 4))}>⏭</button>
     </div>
+
+    <!-- The double dummy status and the key to its marks, under the deal. -->
+    {@render ddStatus()}
 
     {#if dd && !dd.error && dd.doneFrom <= firstTrick}
       <div class="dd-losses">

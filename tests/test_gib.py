@@ -3446,3 +3446,37 @@ def test_converting_pass_states_its_length_for_declarer():
         assert alert == "Penalty: converting partner's double, length in ♣."
     finally:
         gib.CONVERT_LENGTH_ALERT = old
+
+
+def test_doubled_transfer_not_completed_does_not_crash():
+    # USBC vugraph deals 08280 and 08110 (2026-12-13): after 1NT P 2♦ X the
+    # opener redoubled or passed, so opener's second call is not the major;
+    # _nt_opener_third read strain_of(seq[2]) as a suit and raised KeyError.
+    west = 'KS JS 10S 9S 3S QH 6H 2H QD 5D AC KC 8C'
+    calls = ('1NT', 'Pass', '2D', 'X', 'XX', 'Pass', '3NT', 'Pass')
+    call, _ = bid(west, *calls, dealer='West')
+    assert call in after(*calls, dealer='West').legal_calls()
+    east = 'QS JS 2S AH 7H 6H 5H 4H 8D 6D AC 10C 6C'
+    calls = ('Pass', '1NT', 'Pass', '2D', 'X', 'Pass', 'Pass', '2NT', 'Pass', '3NT', 'Pass')
+    call, _ = bid(east, *calls, dealer='South')
+    assert call in after(*calls, dealer='South').legal_calls()
+
+
+def test_preempt_floor_at_favourable_vulnerability():
+    # USBC vugraph study (2026-12-13): experts pre-empt with 0-5 HCP at
+    # favourable vulnerability. With PREEMPT_FAV_MIN the floor drops there only.
+    weak = '9S 4S QH JH 10H 8H 7H 6H 3D 2D 8C 5C 3C'      # 3 HCP, six hearts
+    saved = gib.PREEMPT_FAV_MIN
+    try:
+        gib.PREEMPT_FAV_MIN = 3
+        for vul, expect in (('E/W', '2H'), ('None', 'Pass'), ('Both', 'Pass'), ('N/S', 'Pass')):
+            a = AuctionState(dealer='North', vulnerability=vul)
+            call, alert = ai.ai_bid_explained('North', hand(weak), a)
+            assert call == expect, (vul, call)
+            if call == '2H':
+                assert alert == '6 ♥, 3-10 HCP. Weak two.'
+        gib.PREEMPT_FAV_MIN = None
+        a = AuctionState(dealer='North', vulnerability='E/W')
+        assert ai.ai_bid_explained('North', hand(weak), a)[0] == 'Pass'
+    finally:
+        gib.PREEMPT_FAV_MIN = saved
