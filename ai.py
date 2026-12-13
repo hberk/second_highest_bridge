@@ -3053,8 +3053,10 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
                                     history, choice, count=count)
 
     if (not searched and SAMPLED_SEARCH
-            and history is not None and visible and PARTNERS[player] in visible
-            and len(legal) > 1 and len(hand) <= SAMPLED_SEARCH_CARDS):
+            and history is not None and visible and len(legal) > 1
+            and (len(hand) <= SAMPLED_SEARCH_CARDS if PARTNERS[player] in visible
+                 else (SAMPLED_DEFENCE_LEAD and not trick and trump in SUITS
+                       and len(hand) <= SAMPLED_DEFENCE_CARDS))):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
         if totals:
@@ -4338,6 +4340,14 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
 #: The declaring side picks its card from sampled layouts solved double dummy
 #: before the endgame search (measurement switch; needs SAMPLED_SOLVER).
 SAMPLED_SEARCH = True
+#: A defender's lead in a suit contract, after the opening lead, is chosen the
+#: same way, the two hidden hands being partner's and declarer's (measurement
+#: switch). The fallback `_lead` picks its suit by the gap between its own top
+#: two cards and never looks at dummy: it led into a void dummy and declarer,
+#: and was most of what the defence lost to the sampler's new declarer lines.
+SAMPLED_DEFENCE_LEAD = True
+#: ...from this many cards in hand.
+SAMPLED_DEFENCE_CARDS = 9
 #: The most cards a hand at which the sampled search starts.
 SAMPLED_SEARCH_CARDS = 8
 #: Layouts dealt for each decision.

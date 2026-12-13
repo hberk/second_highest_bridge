@@ -2304,7 +2304,10 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   }
 
   if (!searched && SAMPLED_SEARCH && history !== null && Object.keys(visible).length > 0
-      && PARTNERS[player] in visible && legal.length > 1 && hand.length <= SAMPLED_SEARCH_CARDS) {
+      && legal.length > 1
+      && (PARTNERS[player] in visible ? hand.length <= SAMPLED_SEARCH_CARDS
+        : SAMPLED_DEFENCE_LEAD && !trick.length && trump !== null && (SUITS as readonly string[]).includes(trump)
+          && hand.length <= SAMPLED_DEFENCE_CARDS)) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, history, legal, shown, count);
     if (totals) {
       const best = Math.max(...totals.values());
@@ -3285,6 +3288,10 @@ function endgameTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
 export const SAMPLED_SEARCH = true;
 /** The most cards a hand at which the sampled search starts. */
 export const SAMPLED_SEARCH_CARDS = 8;
+/** A defender's lead in a suit contract after the opening lead is chosen the
+ *  same way (ai.py SAMPLED_DEFENCE_LEAD), from SAMPLED_DEFENCE_CARDS in hand. */
+export const SAMPLED_DEFENCE_LEAD = true;
+export const SAMPLED_DEFENCE_CARDS = 9;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;
 /** How many candidate deals the generator tries for each layout it keeps. */
