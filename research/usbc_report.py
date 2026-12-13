@@ -61,8 +61,9 @@ def kind(robot: str, expert: str) -> str:
         return 'robot passes, expert ' + ('doubles' if expert == 'X' else 'redoubles' if expert == 'XX' else 'bids')
     if expert == 'Pass':
         return 'expert passes, robot ' + ('doubles' if robot == 'X' else 'redoubles' if robot == 'XX' else 'bids')
-    if robot == 'X' or expert == 'X' or robot == 'XX' or expert == 'XX':
-        return 'robot ' + ('doubles' if robot == 'X' else robot) + ', expert ' + ('doubles' if expert == 'X' else 'bids')
+    if robot in ('X', 'XX') or expert in ('X', 'XX'):
+        name = {'X': 'doubles', 'XX': 'redoubles'}
+        return f"robot {name.get(robot, 'bids')}, expert {name.get(expert, 'bids')}"
     lr, le = int(robot[0]), int(expert[0])
     sr, se = robot[1:], expert[1:]
     if sr == se:
@@ -106,15 +107,21 @@ def main(args: list[str]) -> None:
         tot['abs'] += w * abs(st[-1]['ns'] - st[0]['ns'])
     print(f"robots' own auction vs the experts': mean |difference| {tot['abs'] / max(tot['n'], 1):.0f} points a deal")
     total = sum(g['cost'] for g in groups.values())
-    print(f"sum of step costs (expert call minus robot call, IMPs for the caller's side): {total:+.1f} "
+    print(f"sum of step costs (robot call minus expert call, IMPs for the caller's side; negative = robots lose): {total:+.1f} "
           f"over {len(deals)} deals = {total / max(len(deals), 1):+.3f} a deal\n")
     rows = sorted(groups.items(), key=lambda kv: kv[1]['cost'])
-    print(f"{'role':30} {'difference':38} {'deals':>7} {'IMPs':>8} {'/deal':>6} {'worse':>6} {'better':>6}")
+    print(f"{'role':30} {'difference':38} {'deals':>7} {'IMPs':>8} {'/deal':>6} {'robot worse':>11} {'better':>6}")
     for (ro, ki), g in rows[:top]:
-        print(f"{ro:30} {ki:38} {g['w']:7.1f} {g['cost']:+8.1f} {g['cost'] / g['w']:+6.2f} {g['worse']:6.1f} {g['better']:6.1f}")
-        for e in sorted(g['ex'])[:nex]:
+        print(f"{ro:30} {ki:38} {g['w']:7.1f} {g['cost']:+8.1f} {g['cost'] / g['w']:+6.2f} {g['worse']:11.1f} {g['better']:6.1f}")
+        seen = set()
+        for e in sorted(g['ex']):
+            if (e[1], e[2], e[4]) in seen:
+                continue
+            seen.add((e[1], e[2], e[4]))
+            if len(seen) > nex:
+                break
             print(f"      {e[0]:+3} {e[1]} robot {e[3]} expert {e[4]}: {e[5]}")
-    print('\nbest for the robots:')
+    print('\nwhere the robots gain most:')
     for (ro, ki), g in rows[::-1][:8]:
         print(f"{ro:30} {ki:38} {g['w']:7.1f} {g['cost']:+8.1f} {g['cost'] / g['w']:+6.2f}")
 

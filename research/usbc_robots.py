@@ -12,8 +12,8 @@ call closer to the experts', so
 
 and each step is charged to the seat whose call changed. Scores are
 Second Highest double dummy (the Rust solver), never the tricks the experts
-took at regular bridge. A step's cost is in IMPs from the side whose call
-changed: negative means the expert's call was better for that side.
+took at regular bridge. A step's cost is in IMPs for the side whose call
+changed, robot call minus expert call: negative means the robot's call lost.
 
 The robots read an expert's call as if a person had made it at their table:
 natural, with no alert. A step whose expert call was alerted, or that comes
@@ -125,16 +125,23 @@ def chain(d: dict, table: dict, memo: dict) -> list[dict]:
 
 def bid_deal(d: dict) -> dict:
     memo: dict = {}                       # the robots are deterministic: one run per prefix
-    return dict(id=d['id'], dealer=d['dealer'], vul=d['vul'], hands=d['hands'],
-                tables=[dict(room=t['room'], alerts=t['alerts'], steps=chain(d, t, memo)) for t in d['tables']])
+    tables, errors = [], []
+    for t in d['tables']:
+        try:
+            tables.append(dict(room=t['room'], alerts=t['alerts'], steps=chain(d, t, memo)))
+        except Exception as e:            # a robot crash is a finding: keep the auction
+            errors.append(dict(calls=t['calls'], error=f'{type(e).__name__}: {e}'))
+    return dict(id=d['id'], dealer=d['dealer'], vul=d['vul'], hands=d['hands'], tables=tables, errors=errors)
 
 
 def bid(src: str, out: str, limit: int | None = None) -> None:
     deals = {d['id']: d for d in map(json.loads, opener(src))}
-    deals = [deals[i] for i in _order(list(deals))[:limit]]
-    with Pool() as pool, open(out, 'w') as f:
+    done = {json.loads(line)['id'] for line in open(out)} if Path(out).exists() else set()
+    deals = [deals[i] for i in _order(list(deals))[:limit] if i not in done]
+    with Pool() as pool, open(out, 'a') as f:
         for k, r in enumerate(pool.imap(bid_deal, deals, chunksize=4)):
             f.write(json.dumps(r) + '\n')
+            f.flush()
             if k % 1000 == 0:
                 print(k, flush=True)
     print(len(deals), 'deals bid')
@@ -146,10 +153,13 @@ def _order(ids: list[str]) -> list[str]:
     return ids
 
 
-def _needed(r: dict) -> dict:
+def _needed(r: dict, every: bool = False) -> dict:
+    """Contracts to solve: the robots' own auction, each table's first
+    difference and the experts' auction (all steps with every=True)."""
     need = defaultdict(set)
     for t in r['tables']:
-        for s in t['steps']:
+        st = t['steps']
+        for s in (st if every else st[:2] + st[-1:]):
             c = s['contract']
             if c:
                 need[c['strain']].add(c['declarer'])
@@ -197,17 +207,20 @@ def solve(bid_file: str, out: str, limit: int | None) -> None:
                 print(k, flush=True)
 
 
-def points_ns(r_id: str, c: dict | None, tricks: dict) -> int:
+def points_ns(r_id: str, c: dict | None, tricks: dict) -> int | None:
     if c is None:
         return 0
-    t = tricks[(r_id, c['strain'], c['declarer'])]
+    t = tricks.get((r_id, c['strain'], c['declarer']))
+    if t is None:
+        return None
     return challenge.score_for('N/S', c, t if c['side'] == 'N/S' else 13 - t)
 
 
 def steps_scored(bid_file: str, solved_file: str):
-    """Yield (deal row, table, step, cost) for every step of every fully
-    solved deal; cost = IMPs for the step's side, expert call minus robot
-    call. Also yields the whole-auction difference as step None."""
+    """Yield (deal row, table, step, cost) for every step of every deal whose
+    needed contracts are solved; cost = IMPs for the step's side, robot call
+    minus expert call (negative: the robot's call lost). Steps whose contracts are not solved are left out. Each
+    table ends with (row, table, None, None), its steps' `ns` filled in."""
     tricks = _solved(solved_file)
     for r in map(json.loads, open(bid_file)):
         need = _needed(r)
@@ -216,11 +229,11 @@ def steps_scored(bid_file: str, solved_file: str):
         for t in r['tables']:
             prev = None
             for s in t['steps']:
-                ns = points_ns(r['id'], s['contract'], tricks)
-                s['ns'] = ns
-                if prev is not None:
+                ns = s['ns'] = points_ns(r['id'], s['contract'], tricks)
+                if prev is not None and ns is not None:
                     side = SIDE[s['seat']]
-                    gain = ns - prev if side == 'N/S' else prev - ns
+                    # robot call (the auction before this step) minus expert call
+                    gain = prev - ns if side == 'N/S' else ns - prev
                     yield r, t, s, imps(gain)
                 prev = ns
             yield r, t, None, None
