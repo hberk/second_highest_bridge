@@ -2,7 +2,9 @@
      opens a box saying what the call would mean here, in the robots' system
      (which is how partner, a robot, will read it); a second tap on the same
      button makes the call. Calls that are no longer legal stay visible,
-     greyed, so the player can see how much room is left.
+     greyed, so the player can see how much room is left, except whole levels
+     below the last bid, which are gone for good and only push the pad down.
+     On a phone the box opens over the felt, so your hand stays in view.
 
      The box also takes a self-alert, as on BBO: the player's own explanation,
      which goes with the call. -->
@@ -23,6 +25,12 @@
   const verb = $derived(docked ? 'Click' : 'Tap');
 
   const legal = $derived(auction.legalCalls());
+  /** Levels with a legal bid, and every level above: a level below the last
+   *  bid can never come back. With no bid left (after 7NT), all seven stay. */
+  const levels = $derived.by(() => {
+    const low = LEVELS.find((l) => STRAINS.some((st) => legal.includes(`${l}${st}`)));
+    return low === undefined ? LEVELS : LEVELS.filter((l) => l >= low);
+  });
   const ACTIONS = [['Pass', 'Pass'], ['X', 'Double'], ['XX', 'Redouble']] as const;
 
   /** The robots' reading of every call they would make here. Worked out just
@@ -152,7 +160,7 @@
     {#if onhint}<button class="bid-act bid-hint" onclick={onhint}><span>Hint</span></button>{/if}
   </div>
   <div class="bidpad-grid">
-    {#each LEVELS as level (level)}
+    {#each levels as level (level)}
       {#each STRAINS as strain (strain)}
         {@const code = `${level}${strain}`}
         <button class="bid-cell" class:selected={selected === code} disabled={!legal.includes(code)}

@@ -3,9 +3,9 @@
 // State is plain reactive data. The auction is not stored as an object: it is
 // rebuilt from `calls` whenever it is read, so there is only one source of
 // truth and nothing to keep in sync.
-import { deal, removeCard, sameCard, type Card, type Seat, type Side, type Vulnerability } from './engine/card';
+import { RANKS, SUITS, cardKey, deal, removeCard, sameCard, type Card, type Seat, type Side, type Vulnerability } from './engine/card';
 import {
-  ALERT_MAX, AuctionState, DEALER_ROTATION, PARTNERSHIP, VUL_ROTATION, cleanAlert, clockwiseFrom, legalPlays, resolveTrick,
+  ALERT_MAX, AuctionState, DEALER_ROTATION, PARTNERSHIP, PLAYERS, VUL_ROTATION, cleanAlert, clockwiseFrom, legalPlays, resolveTrick,
   type CallRecord, type Contract, type Play,
 } from './engine/auction';
 import { aiBidExplained, aiPlay, visibleHands } from './engine/ai';
@@ -53,6 +53,39 @@ function loadRepriced(storage: Storage | null): SavedGames | null {
   const saved = loadGames(storage);
   return saved && { ...saved, challengeLog: saved.challengeLog.map(repriced) };
 }
+
+/** The board being played, kept in the browser after every step, so a
+ *  reload, or a phone closing the home-screen app, comes back to it instead
+ *  of a new deal. Finished boards live in the saved games (saves.ts); this
+ *  holds only the one in play, and goes once it is over. */
+export const LIVE_KEY = 'shb-live-board-v1';
+
+interface LiveBoard {
+  version: 1;
+  boardNum: number;
+  challengeId: number | null;
+  hands: Record<Seat, Card[]>;
+  calls: CallRecord[];
+  alerts: Record<number, string>;
+  phase: Phase;
+  /** The finished tricks' plays, in order. */
+  tricks: Play[][];
+  /** The trick on the table, while it is being played. */
+  trick: Play[];
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const asCard = (v: unknown): Card => {
+  if (!isObj(v) || !SUITS.includes(v.suit as never) || !RANKS.includes(v.rank as string)) throw new Error('card');
+  return { suit: v.suit, rank: v.rank } as Card;
+};
+const asPlays = (v: unknown): Play[] => {
+  if (!Array.isArray(v)) throw new Error('plays');
+  return v.map((p) => {
+    if (!Array.isArray(p) || p.length !== 2 || !PLAYERS.includes(p[0])) throw new Error('play');
+    return [p[0] as Seat, asCard(p[1])] as Play;
+  });
+};
 
 const copyHands = (h: Record<Seat, Card[]>) =>
   Object.fromEntries(Object.entries(h).map(([s, cs]) => [s, [...cs]])) as Record<Seat, Card[]>;
@@ -163,7 +196,172 @@ export class Game {
         this.adopt(now ?? { history: [], challengeLog: [], passedOut: 0 });
       });
     }
-    this.newBoard();
+    if (!this.restoreLive()) this.newBoard();
+  }
+
+  // ── The board in play, kept between visits ─────────────────────────────────
+
+  /** Keep the board in play, or drop it once it's over. A failed write (storage
+   *  full or blocked) is ignored: play never stops for it. */
+  private saveLive(): void {
+    if (!this.storage) return;
+    try {
+      if (this.boardOver) {
+        this.storage.removeItem(LIVE_KEY);
+        return;
+      }
+      const tricks = this.tricksLog.map((t) => t.plays);
+      const live: LiveBoard = {
+        version: 1,
+        boardNum: this.boardNum,
+        challengeId: this.challengeId,
+        hands: this.initialHands,
+        calls: this.calls,
+        alerts: this.alerts,
+        phase: this.phase,
+        tricks,
+        trick: this.phase === 'playing' ? this.trick : [],
+      };
+      this.storage.setItem(LIVE_KEY, JSON.stringify($state.snapshot(live)));
+    } catch {
+      // Nothing kept: a reload deals a new board, as before.
+    }
+  }
+
+  /** Take back the board in play from the last visit. Every call and card is
+   *  checked against the rules and the deal on the way in, so a damaged or
+   *  stale save is dropped (a new board is dealt), never trusted. */
+  private restoreLive(): boolean {
+    if (!this.storage) return false;
+    try {
+      const raw = this.storage.getItem(LIVE_KEY);
+      if (!raw) return false;
+      if (this.adoptLive(JSON.parse(raw))) return true;
+    } catch {
+      // Damaged: fall through and forget it.
+    }
+    try { this.storage.removeItem(LIVE_KEY); } catch { /* storage blocked */ }
+    return false;
+  }
+
+  private adoptLive(v: unknown): boolean {
+    if (!isObj(v) || v.version !== 1) return false;
+    const boardNum = v.boardNum;
+    // A board numbered at or below the last finished one was finished since
+    // (in another tab, say): it's history now.
+    if (!Number.isInteger(boardNum) || (boardNum as number) <= this.boardNum) return false;
+    const n = boardNum as number;
+    const dealer = DEALER_ROTATION[(n - 1) % 4];
+    const vul = VUL_ROTATION[(n - 1) % 16];
+
+    // The deal: 52 different cards, 13 a hand.
+    if (!isObj(v.hands)) return false;
+    const hands = Object.fromEntries(PLAYERS.map((p) => {
+      const h = (v.hands as Record<string, unknown>)[p];
+      if (!Array.isArray(h) || h.length !== 13) throw new Error('hand');
+      return [p, h.map(asCard)];
+    })) as Record<Seat, Card[]>;
+    if (new Set(PLAYERS.flatMap((p) => hands[p].map(cardKey))).size !== 52) return false;
+
+    // A challenge board: still unplayed, and the library's own cards.
+    const dealId = v.challengeId ?? null;
+    if (dealId !== null) {
+      if (!Number.isInteger(dealId) || !challenge.dealIds().includes(dealId as number)) return false;
+      if (this.challengeLog.some((e) => e.deal_id === dealId)) return false;
+      const lib = challenge.handsFor(dealId as number);
+      if (PLAYERS.some((p) => lib[p].map(cardKey).sort().join() !== hands[p].map(cardKey).sort().join())) return false;
+    }
+
+    // The auction, call by call by the rules (applyCall throws on a wrong one).
+    if (!Array.isArray(v.calls)) return false;
+    const auction = new AuctionState(dealer, vul);
+    const calls: CallRecord[] = v.calls.map((c) => {
+      if (!Array.isArray(c) || c.length !== 2 || typeof c[1] !== 'string') throw new Error('call');
+      auction.applyCall(c[0], c[1]);
+      return [c[0] as Seat, c[1]] as CallRecord;
+    });
+    if (auction.passedOut) return false;
+    if (!isObj(v.alerts)) return false;
+    const alerts: Record<number, string> = {};
+    for (const [k, a] of Object.entries(v.alerts)) {
+      const i = Number(k);
+      if (!Number.isInteger(i) || i < 0 || i >= calls.length || typeof a !== 'string') return false;
+      alerts[i] = a;
+    }
+
+    const phase = v.phase as Phase;
+    const tricks = Array.isArray(v.tricks) ? v.tricks.map(asPlays) : null;
+    const trick = asPlays(v.trick ?? []);
+    if (!tricks) return false;
+    const contract = auction.isComplete ? auction.getContract() : null;
+    if (!contract) {
+      if (phase !== 'bidding' || tricks.length || trick.length) return false;
+    } else if (phase === 'auction_done') {
+      if (tricks.length || trick.length) return false;
+    } else if (phase === 'trick_done') {
+      if (!tricks.length || trick.length) return false;
+    } else if (phase !== 'playing') {
+      return false;
+    }
+    if (tricks.length > 12 || trick.length > 3) return false;
+
+    // The play, card by card: each card in its hand, following suit, in turn.
+    const left = copyHands(hands);
+    const log: TrickLog[] = [];
+    let leader = contract?.leader ?? null;
+    const playOut = (plays: Play[], whole: boolean) => {
+      const turn = clockwiseFrom(leader!);
+      if (whole && plays.length !== 4) throw new Error('trick');
+      plays.forEach(([p, c], k) => {
+        if (p !== turn[k]) throw new Error('turn');
+        const led = k ? plays[0][1].suit : null;
+        if (!legalPlays(left[p], led).some((l) => sameCard(l, c))) throw new Error('card');
+        removeCard(left[p], c);
+      });
+    };
+    for (const plays of tricks) {
+      playOut(plays, true);
+      const winner = resolveTrick(plays, contract!.trump);
+      log.push({ trick_num: log.length + 1, leader: leader!, plays, winner,
+        winning_card: plays.find(([p]) => p === winner)![1] });
+      leader = winner;
+    }
+    if (trick.length) playOut(trick, false);
+
+    // All checked: this is the board.
+    this.boardNum = n;
+    this.dealer = dealer;
+    this.vulnerability = vul;
+    this.initialHands = copyHands(hands);
+    this.hands = left;
+    this.calls = calls;
+    this.alerts = alerts;
+    this.challengeId = dealId as number | null;
+    this.challenge = null;
+    this.result = null;
+    this.contract = contract;
+    this.tricksLog = log;
+    this.tricksTaken = { 'N/S': 0, 'E/W': 0 };
+    for (const t of log) this.tricksTaken[PARTNERSHIP[t.winner]] += 1;
+    this.trickNum = log.length + 1;
+    const last = log[log.length - 1];
+    if (phase === 'trick_done') {
+      // The last trick is still on the table: it joins `played` on Next trick.
+      this.played = log.slice(0, -1).flatMap((t) => t.plays.map(([, c]) => c));
+      this.trick = [...last.plays];
+      this.trickWinner = last.winner;
+      this.order = clockwiseFrom(last.leader);
+    } else {
+      this.played = log.flatMap((t) => t.plays.map(([, c]) => c));
+      this.trick = trick;
+      this.trickWinner = last?.winner ?? null;
+      this.order = leader ? clockwiseFrom(leader) : [];
+    }
+    this.phase = phase;
+    // Robots whose turn it was carry on (they are deterministic).
+    if (phase === 'bidding') this.advanceAuction();
+    else if (phase === 'playing') this.advancePlay();
+    return true;
   }
 
   /** Take saved games as this tab's own. The board in play is untouched. */
@@ -243,6 +441,7 @@ export class Game {
     this.challengeId = dealId;
     this.challenge = null;
     this.advanceAuction();
+    this.saveLive();
   }
 
   dealChallenge(): boolean {
@@ -326,6 +525,7 @@ export class Game {
     if (why) this.alerts[this.calls.length] = why;
     this.calls.push([this.mySeat, call]);
     this.advanceAuction();
+    this.saveLive();
   }
 
   /** You can take back your last call: solo play while the auction is open
@@ -350,6 +550,7 @@ export class Game {
     this.order = [];
     this.phase = 'bidding';
     this.advanceAuction();
+    this.saveLive();
   }
 
   // ── Play ───────────────────────────────────────────────────────────────────
@@ -375,6 +576,7 @@ export class Game {
   startPlay(): void {
     this.phase = 'playing';
     this.advancePlay();
+    this.saveLive();
   }
 
   humanPlays(player: Seat, c: Card): void {
@@ -384,6 +586,7 @@ export class Game {
     removeCard(this.hands[player], c);
     this.trick.push([player, c]);
     this.advancePlay();
+    this.saveLive();
   }
 
   /** The human's only legal card, when auto-play is on; otherwise null. */
@@ -396,7 +599,10 @@ export class Game {
 
   /** Pick up auto-play after the setting is switched on mid-trick. */
   resumeAutoPlay(): void {
-    if (this.phase === 'playing' && this.whoseTurn() !== null) this.advancePlay();
+    if (this.phase === 'playing' && this.whoseTurn() !== null) {
+      this.advancePlay();
+      this.saveLive();
+    }
   }
 
   private advancePlay(): void {
@@ -437,6 +643,7 @@ export class Game {
     this.trickNum = 14;
     this.finishBoard();
     this.phase = 'done';
+    this.saveLive();
   }
 
   private endTrick(): void {
@@ -466,6 +673,7 @@ export class Game {
     this.order = clockwiseFrom(this.trickWinner!);
     this.phase = 'playing';
     this.advancePlay();
+    this.saveLive();
   }
 
   private finishBoard(): void {
