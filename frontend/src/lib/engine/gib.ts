@@ -551,17 +551,35 @@ function opening(ctx: Ctx): Decision {
     const suit = openingSuit(h);
     return [`1${suit}`, oneLevelAlert(suit)];
   }
-  if (!fourth && WEAK[0] <= h.hcp && h.hcp <= WEAK[1]) {
+  const lo = weakFloor(ctx);
+  if (!fourth && lo <= h.hcp && h.hcp <= WEAK[1]) {
     const n = h.len[best];
+    const span = `${lo}-${WEAK[1]} HCP`;
     if ((isMajor(best) || PREEMPT_FOUR_MINOR) && n >= 8 && ctx.ok(`4${best}`)) {
-      return [`4${best}`, `8+ ${SYM[best]}, 5-10 HCP. Pre-emptive.`];
+      return [`4${best}`, `8+ ${SYM[best]}, ${span}. Pre-emptive.`];
     }
-    if (n >= 7 && ctx.ok(`3${best}`)) return [`3${best}`, `7+ ${SYM[best]}, 5-10 HCP. Pre-emptive.`];
+    if (n >= 7 && ctx.ok(`3${best}`)) return [`3${best}`, `7+ ${SYM[best]}, ${span}. Pre-emptive.`];
     if (n === 6 && best !== 'C' && weakTwoSuit(ctx, best) && ctx.ok(`2${best}`)) {
-      return [`2${best}`, `6 ${SYM[best]}, 5-10 HCP. Weak two.`];
+      return [`2${best}`, `6 ${SYM[best]}, ${span}. Weak two.`];
     }
   }
   return ['Pass', 'Not an opening hand.'];
+}
+
+// The pre-empt floor at favourable vulnerability (USBC vugraph study,
+// 2026-12-13). null: WEAK[0] at every vulnerability.
+export const PREEMPT_FAV_MIN: number | null = 3;
+
+function vulClass(ctx: Ctx): 'fav' | 'equal' | 'unfav' {
+  const v = ctx.auction.vulnerability;
+  const ns = ctx.me === 'North' || ctx.me === 'South';
+  const we = v === 'Both' || v === (ns ? 'N/S' : 'E/W');
+  const they = v === 'Both' || v === (ns ? 'E/W' : 'N/S');
+  return we && !they ? 'unfav' : they && !we ? 'fav' : 'equal';
+}
+
+function weakFloor(ctx: Ctx): number {
+  return PREEMPT_FAV_MIN !== null && vulClass(ctx) === 'fav' ? PREEMPT_FAV_MIN : WEAK[0];
 }
 
 /** Enough judgement points in the suit for a weak two, by vulnerability and seat. */
@@ -2068,18 +2086,18 @@ function ntOpenerThird(ctx: Ctx, base: number, seq: string[], lo: number, hi: nu
     if (h.judge >= hi - 1) {
       if (last === '3H' || last === '3S') return [`4${strainOf(last)}`, TO_PLAY];
       const target = strainOf(seq[2]) as Suit;
-      if ((r === code.to_h || r === code.to_s) && h.len[target] >= 3) return [`4${target}`, TO_PLAY];
+      if ((r === code.to_h || r === code.to_s) && isMajor(target) && h.len[target] >= 3) return [`4${target}`, TO_PLAY];
       return ['3NT', TO_PLAY];
     }
     if (r === code.to_h || r === code.to_s) {
       const target = strainOf(seq[2]) as Suit;
-      if (h.len[target] >= 3 && ctx.ok(`3${target}`)) return [`3${target}`, 'Minimum, 3-card support.'];
+      if (isMajor(target) && h.len[target] >= 3 && ctx.ok(`3${target}`)) return [`3${target}`, 'Minimum, 3-card support.'];
     }
     return ['Pass', 'Minimum, declining.'];
   }
   if (last === '3NT' && (r === code.to_h || r === code.to_s)) {
     const target = strainOf(seq[2]) as Suit;
-    if (h.len[target] >= 3) return [`4${target}`, TO_PLAY];
+    if (isMajor(target) && h.len[target] >= 3) return [`4${target}`, TO_PLAY];
     return ['Pass', 'Partner placed the contract.'];
   }
   if (STAYMAN_3NT_OTHER_MAJOR && last === '3NT' && r === code.stayman && isMajor(strainOf(seq[2]))) {
