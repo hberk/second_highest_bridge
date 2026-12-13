@@ -1,7 +1,7 @@
 // Saved games: what survives a reload, and that a broken or full storage never
 // gets in the way of play.
 import { describe, expect, it } from 'vitest';
-import { Game, LIVE_KEY, type HistoryRecord } from './game.svelte';
+import { ALERT_MAX, Game, LIVE_KEY, cleanAlert, type HistoryRecord } from './game.svelte';
 import { prng } from './meanings';
 import { legalPlays } from './engine/auction';
 import { BACKUP_KEY, MAX_SAVED_BOARDS, SAVE_KEY, boardKey, loadGames, saveGames, trimHistory } from './saves';
@@ -361,6 +361,20 @@ describe('the board in play', () => {
       expect(fresh.calls.some(([p]) => p === 'South')).toBe(false);
       expect(fresh.phase).toBe('bidding');
     }
+  });
+
+  it('a restored alert is cleaned like a typed one', () => {
+    const storage = new MemoryStorage();
+    const game = new Game(storage, prng(51));
+    for (let k = 0; k < 12; k++) step(game);
+    const saved = JSON.parse(storage.getItem(LIVE_KEY)!);
+    saved.alerts = { ...saved.alerts, 0: '  two\nlines\u0007 ' + 'x'.repeat(200) };
+    storage.setItem(LIVE_KEY, JSON.stringify(saved));
+    const back = new Game(storage, prng(52));
+    expect(back.calls).toEqual(game.calls);
+    expect(back.alerts[0]).toBe(cleanAlert(saved.alerts[0]));
+    expect(back.alerts[0].length).toBeLessThanOrEqual(ALERT_MAX);
+    expect(back.alerts[0]).not.toMatch(/[\u0000-\u001f]/);
   });
 
   it('a full or blocked storage still plays', () => {

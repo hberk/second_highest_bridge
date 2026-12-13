@@ -4347,7 +4347,7 @@ SAMPLED_SEARCH = True
 #: and was most of what the defence lost to the sampler's new declarer lines.
 SAMPLED_DEFENCE_LEAD = True
 #: ...from this many cards in hand.
-SAMPLED_DEFENCE_CARDS = 9
+SAMPLED_DEFENCE_CARDS = 8
 #: The most cards a hand at which the sampled search starts.
 SAMPLED_SEARCH_CARDS = 8
 #: Layouts dealt for each decision.

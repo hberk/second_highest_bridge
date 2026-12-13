@@ -19,9 +19,9 @@ clearer table on phones, and defenders who look at dummy before they lead.
   promised), so a pre-empter's hand no longer leaves it one layout in
   hundreds of tries (`SAMPLED_PLACE_KNOWN`).
 - A defender's lead after the opening lead in a suit contract is picked
-  by the sampled search from 9 cards on, which sees dummy; the old rule
+  by the sampled search from 8 cards on, which sees dummy; the old rule
   could lead into a ruff-and-discard (`SAMPLED_DEFENCE_LEAD`).
-- Together, on 199 deals: declarer gives away 1.61 tricks a board (1.65
+- Together, on 199 deals: declarer gives away 1.64 tricks a board (1.65
   in v0.1.13-alpha), the defence 1.61 (1.69), the opening lead 0.40
   (unchanged).
 

@@ -1055,3 +1055,18 @@ more, so trick 6 is where it starts.
 defence 1.74 -> 1.69 (fewer chances handed to it), the opening lead 0.40.**
 Measured by re-solving only each line's suffix after it leaves the cached
 lines (`/mnt/project-files/k7-declarer/sampled/`).
+
+### Placed cards first, and the defence's leads (2026-12-13)
+
+- `SAMPLED_PLACE_KNOWN`: the layouts deal the cards the table count already
+  places first (a suit a hand has shown out of goes to the other hidden hand,
+  the auction's length floors are filled), then shuffle the rest. Rejection
+  alone kept one layout in 640 tries on a 4♠ doubled board where West's 3♥
+  and double fixed six cards. Alone it measured 1.65/0.40/1.69 -> 1.66/0.40/1.75.
+- `SAMPLED_DEFENCE_LEAD`: a defender's lead after the opening lead in a suit
+  contract is picked the same way, the two hidden hands being partner's and
+  declarer's, from `SAMPLED_DEFENCE_CARDS = 8` cards. The fallback `_lead`
+  judged its suit by the gap between its own top cards and never looked at
+  dummy, so it gave ruff-and-discards. From 9 cards it measured 1.61/0.40/1.61
+  but its slowest card took 11.2 s on the table server (8 cards: 4.2 s, the
+  same as before), so it starts at 8: 1.64/0.40/1.61 on 199 deals.

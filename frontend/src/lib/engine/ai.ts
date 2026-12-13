@@ -3291,7 +3291,7 @@ export const SAMPLED_SEARCH_CARDS = 8;
 /** A defender's lead in a suit contract after the opening lead is chosen the
  *  same way (ai.py SAMPLED_DEFENCE_LEAD), from SAMPLED_DEFENCE_CARDS in hand. */
 export const SAMPLED_DEFENCE_LEAD = true;
-export const SAMPLED_DEFENCE_CARDS = 9;
+export const SAMPLED_DEFENCE_CARDS = 8;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;
 /** How many candidate deals the generator tries for each layout it keeps. */
@@ -3346,8 +3346,7 @@ export function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader:
 }
 
 /** The sampler deals the cards the count already places first (ai.py). */
-export let SAMPLED_PLACE_KNOWN = true;
-export function setSampledPlaceKnown(on: boolean): void { SAMPLED_PLACE_KNOWN = on; }
+export const SAMPLED_PLACE_KNOWN = true;
 
 /** The indexes of `unseen` dealt to `first` (it holds `room` cards), the known
  *  cards placed first and the rest in `order`; null if they can't be. */

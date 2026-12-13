@@ -286,7 +286,7 @@ export class Game {
     for (const [k, a] of Object.entries(v.alerts)) {
       const i = Number(k);
       if (!Number.isInteger(i) || i < 0 || i >= calls.length || typeof a !== 'string') return false;
-      alerts[i] = a;
+      alerts[i] = cleanAlert(a);
     }
 
     const phase = v.phase as Phase;
