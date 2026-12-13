@@ -11,7 +11,8 @@ what it was measured to be worth is in
 ## v0.1.14-alpha (2026-12-13)
 
 The board in play survives a reload, a Hint in Bidding training, a
-clearer table on phones, and defenders who look at dummy before they lead.
+clearer table on phones, defenders who look at dummy before they lead,
+and lighter pre-empts at favourable vulnerability.
 
 **The robots' card play**
 - The sampled search deals the cards the play and the auction already
@@ -24,6 +25,13 @@ clearer table on phones, and defenders who look at dummy before they lead.
 - Together, on 199 deals: declarer gives away 1.64 tricks a board (1.65
   in v0.1.13-alpha), the defence 1.61 (1.69), the opening lead 0.40
   (unchanged).
+
+**The robots' bidding**
+- At favourable vulnerability a robot pre-empts from 3 HCP, not 5
+  (`PREEMPT_FAV_MIN`), as the USBC vugraph experts do: +0.23, +0.21 and
+  +0.07 points a board on fresh deals.
+- No crash when the 1NT opener redoubles or passes over a doubled
+  transfer and the auction goes on.
 
 **Playing**
 - The board in play is saved after every call and card, so a reload or
