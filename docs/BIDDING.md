@@ -1848,6 +1848,15 @@ a board (t = +0.4, -0.0, +0.7; 20 better, 10 worse), because responder's jam to 
 (`JAM_OPENINGS` 1-3) was lost over 4m. With `JAM_OPENINGS` (1, 2, 3, 4) as well: **+0.10, -0.00,
 +0.13** (t = +2.4, -0.0, +2.2; 19 better, 4 worse). The user switched both on.
 
+**Pre-empts at favourable vulnerability from 3 HCP (2026-12-13, `PREEMPT_FAV_MIN` = 3, on).** From the
+USBC vugraph study (`research/usbc_robots.py`, 8,926 expert deals from ureshvahalia/bridge_deals_db):
+at the first call where robot and expert differ, the experts pre-empted with 0-5 HCP where the
+robots passed (`WEAK` = 5-10), 12 of 15 times at favourable vulnerability, and the robots lost
+45.5 IMPs over those 15 of 768 deals (t -2.6). The floor drops to 3 HCP only when we are not
+vulnerable and they are; the alert says "3-10 HCP" there. Fresh deals, seeds 7M/8M/9M, 2,000 each
+(`/mnt/project-files/preempt-fav-floor/`): **+0.23, +0.21, +0.07** points a board (t = +1.8, +1.5,
++0.9; 48 better, 23 worse). A 2 HCP floor measured +0.23, +0.15, +0.11, no better, so 3 was kept.
+
 **Penalty pass at the five level (2026-12-08, `ai.ADVANCE_FIVE_PASS`, on).** Same board, with 4♦:
 4♦ X P and North ♠976 ♥54 ♦AT7 ♣T9874 (4 HCP) answered 5♣ (`_advance_double` always answers),
 doubled five down; 4♦ doubled is two down. The switch passes when the cheapest answer is at the

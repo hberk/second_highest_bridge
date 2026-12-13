@@ -657,15 +657,41 @@ def opening(ctx: Ctx) -> tuple:
     if _opens(h):
         suit = opening_suit(h)
         return f"1{suit}", one_level_alert(suit)
-    if not fourth and WEAK[0] <= h.hcp <= WEAK[1]:
+    lo = _weak_floor(ctx)
+    if not fourth and lo <= h.hcp <= WEAK[1]:
         n = h.len[best]
+        span = f"{lo}-{WEAK[1]} HCP"
         if (best in MAJORS or PREEMPT_FOUR_MINOR) and n >= 8 and ctx.ok(f"4{best}"):
-            return f"4{best}", f"8+ {SYM[best]}, 5-10 HCP. Pre-emptive."
+            return f"4{best}", f"8+ {SYM[best]}, {span}. Pre-emptive."
         if n >= 7 and ctx.ok(f"3{best}"):
-            return f"3{best}", f"7+ {SYM[best]}, 5-10 HCP. Pre-emptive."
+            return f"3{best}", f"7+ {SYM[best]}, {span}. Pre-emptive."
         if n == 6 and best != 'C' and _weak_two_suit(ctx, best) and ctx.ok(f"2{best}"):
-            return f"2{best}", f"6 {SYM[best]}, 5-10 HCP. Weak two."
+            return f"2{best}", f"6 {SYM[best]}, {span}. Weak two."
     return 'Pass', "Not an opening hand."
+
+
+#: The pre-empt floor at favourable vulnerability (we not vulnerable, they
+#: are): USBC vugraph experts pre-empt there with 0-5 HCP where the robots
+#: passed, and the robots lost 45.5 IMPs over 15 of 768 deals (t -2.6,
+#: 2026-12-13, research/usbc_robots.py). Fresh deals, 3 x 2,000 (8,000
+#: boards a seed): 3 HCP +0.23 / +0.21 / +0.07 a board (t +1.8 / +1.5 / +0.9),
+#: 2 HCP +0.23 / +0.15 / +0.11; 3 kept, the user's pick. None: WEAK[0] at
+#: every vulnerability.
+PREEMPT_FAV_MIN: int | None = 3
+
+
+def _vul_class(ctx: Ctx) -> str:
+    v = ctx.auction.vulnerability
+    ns = ctx.me in ('North', 'South')
+    we = v == 'Both' or v == ('N/S' if ns else 'E/W')
+    they = v == 'Both' or v == ('E/W' if ns else 'N/S')
+    return 'unfav' if we and not they else 'fav' if they and not we else 'equal'
+
+
+def _weak_floor(ctx: Ctx) -> int:
+    if PREEMPT_FAV_MIN is not None and _vul_class(ctx) == 'fav':
+        return PREEMPT_FAV_MIN
+    return WEAK[0]
 
 
 #: An eight-card minor opens at the four level, as an eight-card major does
@@ -2390,6 +2416,9 @@ def _nt_opener_third(ctx: Ctx, base: int, seq: list[str], lo: int, hi: int) -> t
     h = ctx.h
     code = _nt_codes(base)
     r, last = seq[1], seq[3]
+    # `target` (strain_of(seq[2])) is a major only when opener completed the
+    # transfer; after 1NT P 2♦ X opener may pass or redouble, and a person
+    # may then bid on (USBC deal 08280: 1NT P 2♦ X XX P 3NT P crashed here).
     five = _smolen(seq, 0)
     if five:
         # Responder has five of the other major: game there with three of
@@ -2403,17 +2432,17 @@ def _nt_opener_third(ctx: Ctx, base: int, seq: list[str], lo: int, hi: int) -> t
             if last in ('3H', '3S'):
                 return f"4{strain_of(last)}", TO_PLAY
             target = strain_of(seq[2])
-            if r in (code['to_h'], code['to_s']) and h.len[target] >= 3:
+            if r in (code['to_h'], code['to_s']) and target in MAJORS and h.len[target] >= 3:
                 return f"4{target}", TO_PLAY
             return '3NT', TO_PLAY
         if r in (code['to_h'], code['to_s']):
             target = strain_of(seq[2])
-            if h.len[target] >= 3 and ctx.ok(f"3{target}"):
+            if target in MAJORS and h.len[target] >= 3 and ctx.ok(f"3{target}"):
                 return f"3{target}", "Minimum, 3-card support."
         return 'Pass', "Minimum, declining."
     if last == '3NT' and r in (code['to_h'], code['to_s']):
         target = strain_of(seq[2])
-        if h.len[target] >= 3:
+        if target in MAJORS and h.len[target] >= 3:
             return f"4{target}", TO_PLAY
         return 'Pass', "Partner placed the contract."
     if (STAYMAN_3NT_OTHER_MAJOR and last == '3NT' and r == code['stayman']
