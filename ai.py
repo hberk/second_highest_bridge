@@ -2003,7 +2003,8 @@ def _ai_bid_explained(player: str, hand: list[Card], auction: AuctionState) -> t
     if USE_GIB:
         decision = gib.jam_alert(player, hand, auction, _base_bid_explained(player, hand, auction))
         decision = gib.doubler_guard(player, hand, auction, decision)
-        return gib.advance_raise_guard(player, hand, auction, decision)
+        decision = gib.advance_raise_guard(player, hand, auction, decision)
+        return _usbc_xx_run(player, hand, auction, decision) or decision
     return _base_bid_explained(player, hand, auction)
 
 
@@ -2029,7 +2030,8 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
                 or _preempt_doubled_raise(player, hand, auction, legal, decision)
                 or _reopening_rules(player, hand, auction, legal, decision)
                 or _overcall_rebid_rules(player, hand, auction, legal, decision)
-                or _expert_gap_rules(player, hand, auction, legal, decision) or decision)
+                or _expert_gap_rules(player, hand, auction, legal, decision)
+                or _usbc_gap_rules(player, hand, auction, legal, decision) or decision)
     if gib.ARTIFICIAL_READ:
         placed = _not_partners_artificial(player, auction, legal)
         if placed and decision[0] in ('Pass', placed[0]):
@@ -2477,6 +2479,94 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
                 if call and parse_bid(call)[0] <= 3 and (parse_bid(call)[0] == 2
                                                          or gib.rank_of(f"1{s}") < gib.rank_of(f"1{y}")):
                     return call, f"5+ {sym[s]}, extra values."
+        return None
+    return None
+
+
+#: Three spots from the expert calls at the robots' gaps on the USBC vugraph
+#: deals (2026-12-15, /mnt/project-files/usbc-gaps/; the user's pick).
+#: USBC_XX_RUN: the takeout doubler after (1x) X (XX) P (P) passed and left
+#: their contract redoubled (57 of 58; every expert bid): it names its longest
+#: suit outside theirs, the cheapest to bid of equals, unless it holds 5+ of theirs.
+#: USBC_OPENER_NEW_SUIT: opener after 1x (P) 1y (1z), with 4+ cards in a
+#: lower fourth suit and at most two of partner's, bids it at the two level
+#: where the robot passed. USBC_OVERCALL_NT: the overcaller after
+#: (1x) 1y (P) 1z (P), with a stopper in theirs, at most two of advancer's
+#: suit, no singleton and USBC_OVERCALL_NT judgement points or more, bids 1NT.
+USBC_XX_RUN = False
+USBC_OPENER_NEW_SUIT = False
+USBC_OVERCALL_NT: int | None = None
+
+
+def _usbc_xx_run(player: str, hand: list[Card], auction: AuctionState,
+                 decision: tuple) -> tuple | None:
+    """(1x) X (XX) P (P) ?: the takeout doubler never leaves it redoubled."""
+    if not USBC_XX_RUN:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if not (len(v) == 5 and not v[0][0] and v[1][0] and auction.calls[-4][0] == player
+            and calls[1:] == ['X', 'XX', 'Pass', 'Pass']):
+        return None
+    first = parse_bid(calls[0])
+    if not (first and first[0] == 1 and first[1] in SUITS):
+        return None
+    x = first[1]
+    answer = "Natural, not playing their redouble."
+    legal = auction.legal_calls()
+    if decision[0] != 'Pass':
+        b = parse_bid(decision[0])
+        return (decision[0], answer) if b and b[1] in SUITS else None
+    h = gib.Hand(hand)
+    if h.len[x] >= 5:
+        return None
+    # The longest, and of equal lengths the cheapest to bid: 1♠ before 2♦ over 1♥.
+    opts = [(s, _cheapest(s, 1, legal)) for s in SUITS if s != x]
+    s, call = max((o for o in opts if o[1]), key=lambda o: (h.len[o[0]], -gib.rank_of(o[1])))
+    return (call, answer) if parse_bid(call)[0] <= 2 else None
+
+
+def _usbc_gap_rules(player: str, hand: list[Card], auction: AuctionState,
+                    legal: list[str], base: tuple) -> tuple | None:
+    if not (USBC_OPENER_NEW_SUIT or USBC_OVERCALL_NT is not None):
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    bids = [parse_bid(c) for c in calls]
+    h = gib.Hand(hand)
+    sym = SUIT_SYM
+
+    def suit(i: int) -> str | None:
+        return bids[i][1] if i < len(bids) and bids[i] and bids[i][1] in SUITS else None
+
+    # Opener: 1x (P) 1y (1z) ?
+    if (USBC_OPENER_NEW_SUIT and len(v) == 4 and v[0][0] and auction.calls[-4][0] == player
+            and bids[0] and bids[0][0] == 1 and calls[1] == 'Pass'
+            and bids[2] and bids[2][0] == 1 and bids[3] and bids[3][0] == 1
+            and suit(0) and suit(2) and suit(3) and len({suit(0), suit(2), suit(3)}) == 3):
+        x, y, z = suit(0), suit(2), suit(3)
+        w = next(s for s in SUITS if s not in (x, y, z))
+        answer = f"4+ {sym[w]}, natural."
+        if base[0] == f"2{w}":
+            return base[0], answer       # one alert for the call here
+        if (base[0] == 'Pass' and SUITS.index(w) < SUITS.index(x) and h.len[w] >= 4
+                and h.len[y] <= 2 and f"2{w}" in legal):
+            return f"2{w}", answer
+        return None
+
+    # Overcaller: (1x) 1y (P) 1z (P) ?
+    if (USBC_OVERCALL_NT is not None and len(v) == 5 and not v[0][0] and v[1][0]
+            and auction.calls[-4][0] == player and bids[0] and bids[0][0] == 1
+            and bids[1] and bids[1][0] == 1 and calls[2] == 'Pass' and bids[3]
+            and bids[3][0] == 1 and calls[4] == 'Pass' and suit(0) and suit(1) and suit(3)
+            and len({suit(0), suit(1), suit(3)}) == 3):
+        x, z = suit(0), suit(3)
+        answer = f"Natural: a stopper in {sym[x]}, no fit."
+        if base[0] == '1NT':
+            return base[0], answer
+        if (base[0] == 'Pass' and '1NT' in legal and h.stopper(x) and h.len[z] <= 2
+                and min(h.len.values()) >= 2 and h.judge >= USBC_OVERCALL_NT):
+            return '1NT', answer
         return None
     return None
 
