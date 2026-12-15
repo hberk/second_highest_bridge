@@ -3527,3 +3527,37 @@ def test_slam_bid_out_of_nowhere_is_doubled():
         assert len(ai.SLAM_SHOT_ALERT) < 70
     finally:
         ai.SLAM_SHOT_X = saved
+
+
+def test_their_3nt_doubled_when_our_side_showed_the_values():
+    """The user's board, 2026-12-15: 1NT (2♣) X (3NT), passed out; 3NT took
+    six tricks double dummy. With NT_PENALTY_X East, who heard 15-17 from
+    partner, doubles in the pass-out seat. A Blackwood 4NT is never doubled
+    for penalty."""
+    east = 'AS 5S 2S JH 9H 5H 4H AD 9D 3D 2D 9C 4C'
+    saved = ai.NT_PENALTY_X
+    try:
+        for bar, want in ((None, 'Pass'), (20, 'X'), (24, 'Pass')):
+            ai.NT_PENALTY_X = bar
+            auction = AuctionState(dealer='West', vulnerability='None')
+            alerts = {}
+            for call in ('1NT', '2C', 'X', '3NT', 'Pass', 'Pass'):
+                p = auction.current_player()
+                if p != 'South':
+                    alerts[len(auction.calls)] = ai.ai_bid_explained(
+                        p, hand({'West': 'QS 10S 8S 3S AH 10H 8H QD 10D 4D AC KC 8C',
+                                 'North': 'KS 7S 6S KH 3H 2H JD QC JC 7C 6C 5C 2C',
+                                 'East': east}[p]), auction)[1]
+                auction.apply_call(p, call)
+            call, why = ai.ai_bid_explained('East', hand(east), auction, alerts)
+            assert call == want, (bar, call, why)
+            if call == 'X':
+                assert why == ai.NT_PENALTY_ALERT
+        ai.NT_PENALTY_X = 20
+        auction = after('1NT', 'Pass', 'Pass', '2S', 'Pass', '4NT', dealer='West')
+        alerts = {0: '15-17 HCP, balanced.', 5: 'Keycard Blackwood for ♠. Artificial.'}
+        assert ai.ai_bid_explained('East', hand(east), auction, alerts)[1] != ai.NT_PENALTY_ALERT
+        alerts[5] = 'To play.'
+        assert ai.ai_bid_explained('East', hand(east), auction, alerts) == ('X', ai.NT_PENALTY_ALERT)
+    finally:
+        ai.NT_PENALTY_X = saved

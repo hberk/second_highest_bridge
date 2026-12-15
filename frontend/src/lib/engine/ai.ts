@@ -942,6 +942,13 @@ export const PENALTY_JUDGE_GAME: number | null = 16;
  *  PENALTY_JUDGE_GAME bar. See ai.py. */
 export const SLAM_SHOT_X = true;
 export const SLAM_SHOT_ALERT = 'Penalty: their slam came with no auction.';
+/** Their 3NT or higher doubled on points: my judgement points plus the middle
+ *  of the range partner's alerts showed reach this bar; a partner who showed
+ *  no range doesn't count. null turns it off. See ai.py. */
+export let NT_PENALTY_X: number | null = 22;
+export const NT_PENALTY_ALERT = 'Penalty: our side has shown the values.';
+/** For tests: set NT_PENALTY_X. */
+export function setNtPenaltyX(v: number | null): void { NT_PENALTY_X = v; }
 
 /** The opponents' bid is at the 6 or 7 level and is the only call their side
  *  has made that isn't a pass (SLAM_SHOT_X). */
@@ -997,6 +1004,7 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   const hb = auction.highestBid;
   if (!hb || hb[2] === player || hb[2] === PARTNERS[player] || auction.doubled !== 'None') return null;
   const [level, suit] = hb;
+  if (suit === 'NT' && NT_PENALTY_X !== null && level >= 3) return ntPenaltyDouble(player, hand, auction, alerts);
   if (!(SUITS as readonly string[]).includes(suit) || !auction.legalCalls().includes('X')) return null;
   let at = -1;
   auction.calls.forEach(([, c], i) => {
@@ -1019,6 +1027,28 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   if (!doubleIsFree(auction)) return null;
   if (shot) return ['X', SLAM_SHOT_ALERT];
   return ['X', `Penalty: ${need}+ ${SUIT_SYM[suit]}.`];
+}
+
+/** NT_PENALTY_X: their 3NT+ doubled when partner's alerts showed a range
+ *  and our judgement points reach the bar. See `_nt_penalty_double` in ai.py. */
+function ntPenaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
+  alerts: Record<number, string>): Decision | null {
+  if (!auction.legalCalls().includes('X')) return null;
+  const hb = auction.highestBid!;
+  let at = -1;
+  auction.calls.forEach(([, c], i) => {
+    const p = parseBid(c);
+    if (p && p[0] === hb[0] && p[1] === hb[1]) at = i;
+  });
+  if ((alerts[at] ?? '').toLowerCase().includes('artificial')) return null;
+  const partner = PARTNERS[player];
+  const shown = auction.calls.some(([w], i) => w === partner
+    && (new RegExp(RANGE_RE.source).test(alerts[i] ?? '') || new RegExp(MIN_RE.source).test(alerts[i] ?? '')));
+  if (!shown) return null;
+  const mine = new Hand(hand).judge;
+  if (mine + partnerMiddle(partner, auction, alerts, mine) < NT_PENALTY_X!) return null;
+  if (!doubleIsFree(auction)) return null;
+  return ['X', NT_PENALTY_ALERT];
 }
 
 const FREE = new Map<string, boolean>();

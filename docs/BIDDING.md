@@ -697,6 +697,17 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     `PENALTY_JUDGE_GAME` bar. Robots never bid slam this way, so robot games
     can't measure it: it only plays against people. Alert "Penalty: their slam
     came with no auction."
+  - **Their 3NT is doubled when our side showed the values** (`ai.NT_PENALTY_X =
+    22`, the user's pick 2026-12-15). The user's board: West 1NT, North 2♣ (one
+    long suit), East X (Stayman), South 3NT passed out, down three double dummy.
+    No robot doubled notrump: `_penalty_double` was suits only and
+    `gib._nt_interference` fell through to "Nothing to add." Over their 3NT or
+    higher, double when my judgement points plus the middle of the range
+    partner's alerts showed reach the bar; a partner who showed no range
+    doesn't count, and an artificial notrump (Blackwood) is never doubled.
+    Fresh deals, 3 x 2,000: bar 18 +0.54/+1.29/+1.14 a board, 20 +0.45/+1.07/
+    +0.88, 22 +0.42/+0.93/+0.32 (50 of 55 changed boards better), 24 +0.17 mean
+    (`/mnt/project-files/nt-penalty-x/RESULTS.md`).
   - **The penalty double of 1NT is for balanced hands** (`NT_X_SHAPE = 'two'`;
     the user's deal, 2026-11-13): 1NT P P X with ♠AT865 ♥J ♦AK5 ♣QJT4, partner
     transferred to hearts on 0-5-4-4 (systems on) and 2♥ played on a 5-1 fit.
