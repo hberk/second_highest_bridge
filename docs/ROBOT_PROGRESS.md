@@ -531,6 +531,8 @@ from the variant's side; t as above.
 | 12-08 | ...after the forcing pass a suit bid only (no penalty X, no 3NT; it may still pass with no suit) | +0.05, +0.14, +0.17 | +0.33, +1.16, +1.46 | 70 (45, 22), 54 (28, 24), 40 (28, 12) | on (your pick) |
 | 12-08 | ...with 3NT as well | -0.16, +0.01, +0.01 | -0.98, +0.03, +0.11 | 72 (39, 33), 39 (21, 17), 40 (17, 23) | off |
 | 12-08 | ...both kept together (no takeout X, suit bids only) | +0.09, +0.14, +0.27 | +0.67, +1.16, +1.88 | 80 (46, 22), 57 (28, 24), 49 (30, 15) | on (your pick) |
+| 12-15 | Penalty double of their 3NT or higher when partner's alerts showed a range: my JP plus partner's middle reach `NT_PENALTY_X` (your board 1NT (2♣) X (3NT), down three; artificial notrump never doubled). Fresh deals, 3 x 2,000 | +0.42, +0.93, +0.32 | +2.90, +4.20, +2.69 | 11 (11, 0), 25 (25, 0), 19 (14, 5) | on at 22 (your pick; 18 +0.99 mean, 20 +0.80, 24 +0.17) |
+| 12-15 | Their slam bid out of nowhere (6/7 level, their side's only call) doubled on points, any trump length (`SLAM_SHOT_X`; your 6♠ opening, down six) | | | | on (robots never bid slam this way; plays against people) |
 
 ### The previous system (`ai_bid`)
 

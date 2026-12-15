@@ -1430,8 +1430,10 @@ SLAM_SHOT_ALERT = "Penalty: their slam came with no auction."
 #: notrump. Where their 3NT or higher is the contract, double when my
 #: judgement points plus the middle of the range partner's alerts showed
 #: reach this bar. A partner who showed no range doesn't count: there is no
-#: trump length to lean on. None turns it off.
-NT_PENALTY_X: float | None = None
+#: trump length to lean on. None turns it off. 22, the user's pick 2026-12-15
+#: (3 x 2,000 fresh deals: 18 +0.99 a board, 20 +0.80, 22 +0.56 with 50 of 55
+#: changed boards better, 24 +0.17; BIDDING.md).
+NT_PENALTY_X: float | None = 22
 NT_PENALTY_ALERT = "Penalty: our side has shown the values."
 
 

@@ -945,7 +945,7 @@ export const SLAM_SHOT_ALERT = 'Penalty: their slam came with no auction.';
 /** Their 3NT or higher doubled on points: my judgement points plus the middle
  *  of the range partner's alerts showed reach this bar; a partner who showed
  *  no range doesn't count. null turns it off. See ai.py. */
-export let NT_PENALTY_X: number | null = null;
+export let NT_PENALTY_X: number | null = 22;
 export const NT_PENALTY_ALERT = 'Penalty: our side has shown the values.';
 /** For tests: set NT_PENALTY_X. */
 export function setNtPenaltyX(v: number | null): void { NT_PENALTY_X = v; }
