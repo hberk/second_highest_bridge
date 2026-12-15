@@ -937,6 +937,19 @@ export const PENALTY_FIT_JP: number | null = 4;
  *  higher; null uses PENALTY_JUDGE for both. See ai.py. */
 export const PENALTY_JUDGE_PART: number | null = null;
 export const PENALTY_JUDGE_GAME: number | null = 16;
+/** A slam bid out of nowhere: their 6- or 7-level suit bid is their side's
+ *  only call that isn't a pass, so double with any trump length on the
+ *  PENALTY_JUDGE_GAME bar. See ai.py. */
+export const SLAM_SHOT_X = true;
+export const SLAM_SHOT_ALERT = 'Penalty: their slam came with no auction.';
+
+/** The opponents' bid is at the 6 or 7 level and is the only call their side
+ *  has made that isn't a pass (SLAM_SHOT_X). */
+function slamFromNowhere(player: Seat, auction: AuctionState): boolean {
+  const hb = auction.highestBid;
+  const theirs = auction.calls.filter(([w, c]) => w !== player && w !== PARTNERS[player] && c !== 'Pass');
+  return hb !== null && hb[0] >= 6 && theirs.length === 1;
+}
 
 /** Both opponents bid the suit of `last`, their game, reached
  *  constructively. See `_their_game_fit` in ai.py. */
@@ -993,16 +1006,18 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   if ((alerts[at] ?? '').toLowerCase().includes('artificial')) return null;
   const n = hand.filter((c) => c.suit === suit).length;
   const need = level <= 2 ? 5 : 4;
-  if (n < need) return null;
+  const shot = SLAM_SHOT_X && slamFromNowhere(player, auction);
+  if (n < need && !shot) return null;
   if (PENALTY_STRONG_STOP && level < (suit === 'H' || suit === 'S' ? 4 : 5)
     && oppShownStrong(player, auction, alerts)) return null;
   const mine = new Hand(hand).judge;
-  let extra = PENALTY_TRUMP_JP ? PENALTY_TRUMP_JP * (n - need) : 0;
+  let extra = PENALTY_TRUMP_JP ? PENALTY_TRUMP_JP * Math.max(0, n - need) : 0;
   if (PENALTY_FIT_JP && theirGameFit(player, auction, `${level}${suit}`)) extra += PENALTY_FIT_JP;
   const game = level >= (suit === 'H' || suit === 'S' ? 4 : 5);
   const bar = game ? PENALTY_JUDGE_GAME : PENALTY_JUDGE_PART;
   if (mine + extra + partnerMiddle(PARTNERS[player], auction, alerts, mine) < (bar ?? PENALTY_JUDGE)) return null;
   if (!doubleIsFree(auction)) return null;
+  if (shot) return ['X', SLAM_SHOT_ALERT];
   return ['X', `Penalty: ${need}+ ${SUIT_SYM[suit]}.`];
 }
 
