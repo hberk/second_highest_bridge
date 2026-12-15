@@ -1432,9 +1432,13 @@ function doubledOrBase(player: Seat, hand: Card[], auction: AuctionState,
 function baseBidExplained(player: Seat, hand: Card[], auction: AuctionState): Decision {
   const decision = systemBidExplained(player, hand, auction);
   return settingsAi.useGib
-    ? advanceRaiseGuard(player, hand, auction,
-      doublerGuard(player, hand, auction, jamAlert(player, hand, auction, decision)))
+    ? usbcXxRunOr(player, hand, auction, advanceRaiseGuard(player, hand, auction,
+      doublerGuard(player, hand, auction, jamAlert(player, hand, auction, decision))))
     : decision;
+}
+
+function usbcXxRunOr(player: Seat, hand: Card[], auction: AuctionState, d: Decision): Decision {
+  return usbcXxRun(player, hand, auction, d) ?? d;
 }
 
 function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): Decision {
@@ -1462,7 +1466,8 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
     ?? preemptDoubledRaise(player, hand, auction, legal, decision)
     ?? reopeningRules(player, hand, auction, legal, decision)
     ?? overcallRebidRules(player, hand, auction, legal, decision)
-    ?? expertGapRules(player, hand, auction, legal, decision) ?? decision;
+    ?? expertGapRules(player, hand, auction, legal, decision)
+    ?? usbcGapRules(player, hand, auction, legal, decision) ?? decision;
   if (ARTIFICIAL_READ) {
     const placed = notPartnersArtificial(player, auction, legal);
     if (placed && (decision[0] === 'Pass' || decision[0] === placed[0])) decision = placed;
@@ -1858,6 +1863,91 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
           return [call, `5+ ${SUIT_SYM[s]}, extra values.`];
         }
       }
+    }
+    return null;
+  }
+  return null;
+}
+
+/** Three spots from the expert calls at the robots' gaps on the USBC vugraph
+ *  deals (2026-12-15): the takeout doubler runs from their redouble, opener
+ *  names a lower fourth suit over their overcall, the overcaller's 1NT (off).
+ *  See ai.py. */
+export const USBC_XX_RUN = true;
+export const USBC_OPENER_NEW_SUIT = true;
+export const USBC_OVERCALL_NT: number | null = null;
+
+function usbcXxRun(player: Seat, hand: Card[], auction: AuctionState, decision: Decision): Decision | null {
+  if (!USBC_XX_RUN) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  const n = auction.calls.length;
+  if (!(v.length === 5 && !v[0][0] && v[1][0] && auction.calls[n - 4][0] === player
+        && calls[1] === 'X' && calls[2] === 'XX' && calls[3] === 'Pass' && calls[4] === 'Pass')) return null;
+  const first = parseBid(calls[0]);
+  if (!(first && first[0] === 1 && (SUITS as readonly string[]).includes(first[1]))) return null;
+  const x = first[1] as Suit;
+  const answer = 'Natural, not playing their redouble.';
+  const legal = auction.legalCalls();
+  if (decision[0] !== 'Pass') {
+    const b = parseBid(decision[0]);
+    return b && (SUITS as readonly string[]).includes(b[1]) ? [decision[0], answer] : null;
+  }
+  const h = new Hand(hand);
+  if (h.len[x] >= 5) return null;
+  // The longest, and of equal lengths the cheapest to bid: 1♠ before 2♦ over 1♥.
+  let best: [Suit, string] | null = null;
+  for (const s of SUITS) {
+    if (s === x) continue;
+    const call = cheapest(s, 1, legal);
+    if (!call) continue;
+    if (!best || h.len[s] > h.len[best[0]]
+        || (h.len[s] === h.len[best[0]] && rankOf(call) < rankOf(best[1]))) best = [s, call];
+  }
+  return best && parseBid(best[1])![0] <= 2 ? [best[1], answer] : null;
+}
+
+function usbcGapRules(player: Seat, hand: Card[], auction: AuctionState,
+                      legal: string[], base: Decision): Decision | null {
+  if (!(USBC_OPENER_NEW_SUIT || USBC_OVERCALL_NT !== null)) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  const bids = calls.map((c) => parseBid(c));
+  const h = new Hand(hand);
+  const n = auction.calls.length;
+  const isSuit = (s: string) => (SUITS as readonly string[]).includes(s);
+  const suit = (i: number): Suit | null => {
+    const b = i < bids.length ? bids[i] : null;
+    return b && isSuit(b[1]) ? b[1] as Suit : null;
+  };
+  const lvl = (i: number) => bids[i]?.[0] ?? 0;
+
+  // Opener: 1x (P) 1y (1z) ?
+  if (USBC_OPENER_NEW_SUIT && v.length === 4 && v[0][0] && auction.calls[n - 4][0] === player
+      && lvl(0) === 1 && calls[1] === 'Pass' && lvl(2) === 1 && lvl(3) === 1
+      && suit(0) && suit(2) && suit(3) && new Set([suit(0), suit(2), suit(3)]).size === 3) {
+    const x = suit(0)!, y = suit(2)!, z = suit(3)!;
+    const w = SUITS.find((s) => s !== x && s !== y && s !== z)!;
+    const answer = `4+ ${SUIT_SYM[w]}, natural.`;
+    if (base[0] === `2${w}`) return [base[0], answer];   // one alert for the call here
+    if (base[0] === 'Pass' && SUITS.indexOf(w) < SUITS.indexOf(x) && h.len[w] >= 4
+        && h.len[y] <= 2 && legal.includes(`2${w}`)) {
+      return [`2${w}`, answer];
+    }
+    return null;
+  }
+
+  // Overcaller: (1x) 1y (P) 1z (P) ?
+  if (USBC_OVERCALL_NT !== null && v.length === 5 && !v[0][0] && v[1][0]
+      && auction.calls[n - 4][0] === player && lvl(0) === 1 && lvl(1) === 1 && calls[2] === 'Pass'
+      && lvl(3) === 1 && calls[4] === 'Pass' && suit(0) && suit(1) && suit(3)
+      && new Set([suit(0), suit(1), suit(3)]).size === 3) {
+    const x = suit(0)!, z = suit(3)!;
+    const answer = `Natural: a stopper in ${SUIT_SYM[x]}, no fit.`;
+    if (base[0] === '1NT') return [base[0], answer];
+    if (base[0] === 'Pass' && legal.includes('1NT') && h.stopper(x) && h.len[z] <= 2
+        && Math.min(...Object.values(h.len)) >= 2 && h.judge >= USBC_OVERCALL_NT) {
+      return ['1NT', answer];
     }
     return null;
   }

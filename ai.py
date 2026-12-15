@@ -2493,8 +2493,12 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
 #: where the robot passed. USBC_OVERCALL_NT: the overcaller after
 #: (1x) 1y (P) 1z (P), with a stopper in theirs, at most two of advancer's
 #: suit, no singleton and USBC_OVERCALL_NT judgement points or more, bids 1NT.
-USBC_XX_RUN = False
-USBC_OPENER_NEW_SUIT = False
+#: Measured (/mnt/project-files/usbc-gap-rules/): on fresh deals the robots
+#: never reach the redouble and the others rarely (opener +0.03/0/0 a board);
+#: replayed on the USBC deals, the run gains +8.0 IMPs a time (39 auctions,
+#: t +6.1), opener's suit -0.7 (15), the overcaller's 1NT -5.0 (5, off).
+USBC_XX_RUN = True
+USBC_OPENER_NEW_SUIT = True
 USBC_OVERCALL_NT: int | None = None
 
 

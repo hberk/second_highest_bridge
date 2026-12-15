@@ -1549,6 +1549,20 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   three sets of 2,000 (37 auctions changed, 22 better, 8 worse); the gains
   are partscore competition, not games. The losses: relay, 3♣, opener
   doubles, a 3♦/3♥ sign-off goes down.
+- **Three rules from expert calls at the gaps on the USBC vugraph deals**
+  (2026-12-15, the user's pick; ROBOT_PROGRESS 12-15). The 8,926 USBC deals
+  (2022-2025) replayed through the robots: 40,483 gap calls, 27% differ from
+  the experts (`/mnt/project-files/usbc-gaps/`). Kept: the takeout doubler
+  after (1x) X (XX) P (P) names its longest suit outside theirs, the cheapest
+  to bid of equals, unless it holds five of theirs (`ai.USBC_XX_RUN`; it
+  passed 57 of 58 times and left them redoubled, `doubler_guard` turning any
+  suit into "a new suit would show 18+"); opener after 1x (P) 1y (1z), with 4+
+  in a lower fourth suit and at most two of partner's, bids it at the two
+  level (`USBC_OPENER_NEW_SUIT`). Off: the overcaller's 1NT after (1x) 1y (P)
+  1z (P) (`USBC_OVERCALL_NT`). On fresh deals the robots never redouble there
+  and reach the others rarely (opener +0.03, 0, 0 a board); replayed on the
+  USBC deals with the robots finishing each auction, the run gains +8.0 IMPs a
+  time (39 auctions, t +6.1), opener's suit -0.7 (15), the 1NT -5.0 (5).
 - **Opener's suit after our 1NT overcall is Stayman** (2026-12-08, the
   user's call: the 1NT bidder already stops it). After (1x) 1NT (2y), a bid
   of x is never natural: it is Stayman, 10+ HCP and four cards in a major

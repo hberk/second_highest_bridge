@@ -1579,6 +1579,28 @@ def test_opener_suit_after_our_nt_overcall_is_stayman():
     finally:
         gib.NT_OVERCALL_STAYMAN = True
 
+def test_usbc_gap_rules():
+    """The USBC vugraph gap replay (2026-12-15): the takeout doubler never
+    leaves their contract redoubled (USBC_XX_RUN), and opener names a lower
+    fourth suit over their overcall (USBC_OPENER_NEW_SUIT)."""
+    xx = ('1H', 'X', 'XX', 'Pass', 'Pass')
+    run = 'Natural, not playing their redouble.'
+    # 4-4 in spades and diamonds: 1♠ is cheaper than 2♦.
+    assert bid('KS JS 4S 2S QH 5H KD JD 4D 3D KC 9C 6C', *xx) == ('1S', run)
+    # The 18+ doubler's own suit takes the same words here.
+    assert bid('AS KS JS 7S 6S 9H 6H AD 3D AC 8C 5C 4C', *xx) == ('1S', run)
+    # Five of theirs: it may stay.
+    assert bid('KS 6S 3S QH JH 10H 9H 7H KD 3D QC 5C 2C', *xx)[0] == 'Pass'
+    assert bid('8S 6S 5S KH 7H AD KD 10D 3D KC 10C 7C 6C', '1D', 'Pass', '1H', '1S') == (
+        '2C', '4+ ♣, natural.')
+    ai.USBC_XX_RUN = ai.USBC_OPENER_NEW_SUIT = False
+    try:
+        assert bid('KS JS 4S 2S QH 5H KD JD 4D 3D KC 9C 6C', *xx)[0] == 'Pass'
+        assert bid('8S 6S 5S KH 7H AD KD 10D 3D KC 10C 7C 6C', '1D', 'Pass', '1H', '1S')[0] == 'Pass'
+    finally:
+        ai.USBC_XX_RUN = ai.USBC_OPENER_NEW_SUIT = True
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_') and callable(fn):
