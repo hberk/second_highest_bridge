@@ -1415,6 +1415,15 @@ PENALTY_FIT_JP: float | None = 4
 #: bar lost on every setting (BIDDING.md).
 PENALTY_JUDGE_PART: float | None = None
 PENALTY_JUDGE_GAME: float | None = 16
+#: A slam bid out of nowhere (the user's board, 2026-12-15: South opened 6S
+#: on AJ8753 Q76 54 86, West K42 K85 AJ876 94 and East T96 AJT KQ93 JT5 both
+#: passed with three trumps, and 6S took six tricks double dummy). When their
+#: 6- or 7-level suit bid is their side's only call that isn't a pass, nothing
+#: told us they hold the values, so our points are the evidence: double with
+#: any trump length on the PENALTY_JUDGE_GAME bar. Robots never bid slam this
+#: way, so robot-vs-robot games can't measure it; it plays against people.
+SLAM_SHOT_X = True
+SLAM_SHOT_ALERT = "Penalty: their slam came with no auction."
 
 
 def _partner_middle(partner: str, auction: AuctionState, alerts: dict, mine: int) -> float:
@@ -1474,13 +1483,14 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
         return None
     n = sum(1 for c in hand if c.suit == suit)
     need = 5 if level <= 2 else 4
-    if n < need:
+    shot = SLAM_SHOT_X and _slam_from_nowhere(player, auction)
+    if n < need and not shot:
         return None
     if (PENALTY_STRONG_STOP and level < (4 if suit in ('H', 'S') else 5)
             and _opp_shown_strong(player, auction, alerts)):
         return None
     mine = gib.Hand(hand).judge
-    extra = PENALTY_TRUMP_JP * (n - need) if PENALTY_TRUMP_JP else 0
+    extra = PENALTY_TRUMP_JP * max(0, n - need) if PENALTY_TRUMP_JP else 0
     if PENALTY_FIT_JP and _their_game_fit(player, auction, f"{level}{suit}"):
         extra += PENALTY_FIT_JP
     game = level >= (4 if suit in ('H', 'S') else 5)
@@ -1490,7 +1500,18 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
         return None
     if not _double_is_free(auction):
         return None
+    if shot:
+        return 'X', SLAM_SHOT_ALERT
     return 'X', PENALTY_ALERT.format(n=need, sym=SUIT_SYM[suit])
+
+
+def _slam_from_nowhere(player: str, auction: AuctionState) -> bool:
+    """The opponents' bid is at the 6 or 7 level and is the only call their
+    side has made that isn't a pass (SLAM_SHOT_X)."""
+    hb = auction.highest_bid
+    theirs = [c for w, c in auction.calls
+              if w not in (player, PARTNERS[player]) and c != 'Pass']
+    return hb is not None and hb[0] >= 6 and len(theirs) == 1
 
 
 _FREE: dict[tuple, bool] = {}

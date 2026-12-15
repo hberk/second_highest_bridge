@@ -3502,3 +3502,28 @@ def test_preempt_floor_at_favourable_vulnerability():
         assert ai.ai_bid_explained('North', hand(weak), a)[0] == 'Pass'
     finally:
         gib.PREEMPT_FAV_MIN = saved
+
+
+def test_slam_bid_out_of_nowhere_is_doubled():
+    """The user's board, 2026-12-15: South opened 6♠ and West (♠K42) and East
+    (♠T96) passed it out, the penalty double needing four trumps. 6♠ takes six
+    tricks double dummy. With SLAM_SHOT_X West doubles on points alone and East
+    leaves it in; with it off, both pass. A slam reached through an auction is
+    left to the trump rule."""
+    west = 'KS 4S 2S KH 8H 5H AD JD 8D 7D 6D 9C 4C'
+    east = '10S 9S 6S AH JH 10H KD QD 9D 3D JC 10C 5C'
+    saved = ai.SLAM_SHOT_X
+    try:
+        for on in (True, False):
+            ai.SLAM_SHOT_X = on
+            assert bid(west, '6S', dealer='South') == (
+                ('X', ai.SLAM_SHOT_ALERT) if on else ('Pass', 'No action.'))
+            assert bid(east, '6S', 'Pass', 'Pass', dealer='South')[0] == ('X' if on else 'Pass')
+        ai.SLAM_SHOT_X = True
+        assert bid(east, '6S', 'X', 'Pass', dealer='South')[0] == 'Pass'
+        # Their slam came after an auction: three trumps don't double it.
+        assert bid(west, '1S', 'Pass', '4NT', 'Pass', '5H', 'Pass', '6S',
+                   dealer='South')[0] == 'Pass'
+        assert len(ai.SLAM_SHOT_ALERT) < 70
+    finally:
+        ai.SLAM_SHOT_X = saved

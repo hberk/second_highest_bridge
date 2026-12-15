@@ -688,6 +688,15 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     of it 4♥/4♠ doubled on exactly four trumps. Raising the part-score bar
     loses: 22 -0.08 mean, 24 -0.46, no part-score double -1.45. Every slice of
     the part-score doubles pays (`/mnt/project-files/penalty-part-vs-game/REPORT.md`).
+  - **A slam bid out of nowhere is doubled on points** (`ai.SLAM_SHOT_X`, on: the
+    user's pick 2026-12-15). The user's board: South opened 6♠ on ♠AJ8753 ♥Q76
+    ♦54 ♣86, and West (♠K42, 9 JP) and East (♠T96, 14 JP) passed it out, the
+    double needing four trumps; 6♠ takes six tricks double dummy. When their 6-
+    or 7-level suit bid is their side's only call that isn't a pass, nothing
+    showed their values, so the double drops the trump length and keeps the
+    `PENALTY_JUDGE_GAME` bar. Robots never bid slam this way, so robot games
+    can't measure it: it only plays against people. Alert "Penalty: their slam
+    came with no auction."
   - **The penalty double of 1NT is for balanced hands** (`NT_X_SHAPE = 'two'`;
     the user's deal, 2026-11-13): 1NT P P X with ♠AT865 ♥J ♦AK5 ♣QJT4, partner
     transferred to hearts on 0-5-4-4 (systems on) and 2♥ played on a 5-1 fit.
