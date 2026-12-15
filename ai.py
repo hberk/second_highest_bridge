@@ -1424,6 +1424,15 @@ PENALTY_JUDGE_GAME: float | None = 16
 #: way, so robot-vs-robot games can't measure it; it plays against people.
 SLAM_SHOT_X = True
 SLAM_SHOT_ALERT = "Penalty: their slam came with no auction."
+#: Their notrump game doubled on points (the user's board, 2026-12-15: West
+#: 1NT, North 2C (one long suit), East X (Stayman), South 3NT, passed out;
+#: 3NT took six tricks double dummy). The suit penalty double never looked at
+#: notrump. Where their 3NT or higher is the contract, double when my
+#: judgement points plus the middle of the range partner's alerts showed
+#: reach this bar. A partner who showed no range doesn't count: there is no
+#: trump length to lean on. None turns it off.
+NT_PENALTY_X: float | None = None
+NT_PENALTY_ALERT = "Penalty: our side has shown the values."
 
 
 def _partner_middle(partner: str, auction: AuctionState, alerts: dict, mine: int) -> float:
@@ -1476,6 +1485,8 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
     if hb is None or hb[2] in (player, PARTNERS[player]) or auction.doubled != 'None':
         return None
     level, suit = hb[0], hb[1]
+    if suit == 'NT' and NT_PENALTY_X is not None and level >= 3:
+        return _nt_penalty_double(player, hand, auction, alerts)
     if suit not in SUITS or 'X' not in auction.legal_calls():
         return None
     at = max(i for i, (w, c) in enumerate(auction.calls) if parse_bid(c) == (level, suit))
@@ -1503,6 +1514,29 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
     if shot:
         return 'X', SLAM_SHOT_ALERT
     return 'X', PENALTY_ALERT.format(n=need, sym=SUIT_SYM[suit])
+
+
+def _nt_penalty_double(player: str, hand: list[Card], auction: AuctionState,
+                       alerts: dict) -> tuple | None:
+    """NT_PENALTY_X: their 3NT+ doubled when partner's alerts showed a range
+    and our judgement points reach the bar."""
+    if 'X' not in auction.legal_calls():
+        return None
+    hb = auction.highest_bid
+    at = max(i for i, (w, c) in enumerate(auction.calls) if parse_bid(c) == (hb[0], hb[1]))
+    if 'artificial' in alerts.get(at, '').lower():
+        return None                      # Blackwood and other conventional notrump bids
+    partner = PARTNERS[player]
+    shown = any(_RANGE_RE.search(alerts.get(i, '')) or _MIN_RE.search(alerts.get(i, ''))
+                for i, (w, _) in enumerate(auction.calls) if w == partner)
+    if not shown:
+        return None
+    mine = gib.Hand(hand).judge
+    if mine + _partner_middle(partner, auction, alerts, mine) < NT_PENALTY_X:
+        return None
+    if not _double_is_free(auction):
+        return None
+    return 'X', NT_PENALTY_ALERT
 
 
 def _slam_from_nowhere(player: str, auction: AuctionState) -> bool:
