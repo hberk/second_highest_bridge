@@ -3525,6 +3525,10 @@ def test_slam_bid_out_of_nowhere_is_doubled():
         assert bid(west, '1S', 'Pass', '4NT', 'Pass', '5H', 'Pass', '6S',
                    dealer='South')[0] == 'Pass'
         assert len(ai.SLAM_SHOT_ALERT) < 70
+        # The doubler needs SLAM_SHOT_OWN_JP (8) of its own: a 6 JP hand,
+        # which partner's unshown middle would have carried, passes.
+        weak = 'KS 4S 2S 9H 8H 5H JD 8D 7D 6D 9C 4C 3C'
+        assert bid(weak, '6S', dealer='South') == ('Pass', 'No action.')
     finally:
         ai.SLAM_SHOT_X = saved
 

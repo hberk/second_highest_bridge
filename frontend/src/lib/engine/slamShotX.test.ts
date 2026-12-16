@@ -16,6 +16,9 @@ test('a slam bid out of nowhere is doubled with three trumps', () => {
   expect(bid(east, ['6S', 'Pass', 'Pass'])[0]).toBe('X');
   expect(bid(east, ['6S', 'X', 'Pass'])[0]).toBe('Pass');
 });
+test('the doubler needs 8 judgement points of its own', () => {
+  expect(bid('KS 4S 2S 9H 8H 5H JD 8D 7D 6D 9C 4C 3C', ['6S'])).toEqual(['Pass', 'No action.']);
+});
 test('a slam reached through an auction is left to the trump rule', () => {
   expect(bid(west, ['1S', 'Pass', '4NT', 'Pass', '5H', 'Pass', '6S'])[0]).toBe('Pass');
 });

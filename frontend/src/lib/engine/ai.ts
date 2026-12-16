@@ -941,6 +941,8 @@ export const PENALTY_JUDGE_GAME: number | null = 16;
  *  only call that isn't a pass, so double with any trump length on the
  *  PENALTY_JUDGE_GAME bar. See ai.py. */
 export const SLAM_SHOT_X = true;
+/** ...and needs this many judgement points in the doubler's own hand. */
+export const SLAM_SHOT_OWN_JP = 8;
 export const SLAM_SHOT_ALERT = 'Penalty: their slam came with no auction.';
 /** Their 3NT or higher doubled on points: my judgement points plus the middle
  *  of the range partner's alerts showed reach this bar; a partner who showed
@@ -1019,6 +1021,7 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   if (PENALTY_STRONG_STOP && level < (suit === 'H' || suit === 'S' ? 4 : 5)
     && oppShownStrong(player, auction, alerts)) return null;
   const mine = new Hand(hand).judge;
+  if (shot && mine < SLAM_SHOT_OWN_JP) return null;
   let extra = PENALTY_TRUMP_JP ? PENALTY_TRUMP_JP * Math.max(0, n - need) : 0;
   if (PENALTY_FIT_JP && theirGameFit(player, auction, `${level}${suit}`)) extra += PENALTY_FIT_JP;
   const game = level >= (suit === 'H' || suit === 'S' ? 4 : 5);

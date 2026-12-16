@@ -1423,6 +1423,11 @@ PENALTY_JUDGE_GAME: float | None = 16
 #: any trump length on the PENALTY_JUDGE_GAME bar. Robots never bid slam this
 #: way, so robot-vs-robot games can't measure it; it plays against people.
 SLAM_SHOT_X = True
+#: ...and needs this many judgement points in the doubler's own hand (the
+#: user's pick in the PR #89 review, 2026-12-16): with no range shown,
+#: partner's middle is (40 - mine) / 3, so about 4 JP reached the bar and West
+#: doubled 592 of 600 random hands facing a 6S opening.
+SLAM_SHOT_OWN_JP = 8
 SLAM_SHOT_ALERT = "Penalty: their slam came with no auction."
 #: Their notrump game doubled on points (the user's board, 2026-12-15: West
 #: 1NT, North 2C (one long suit), East X (Stayman), South 3NT, passed out;
@@ -1503,6 +1508,8 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
             and _opp_shown_strong(player, auction, alerts)):
         return None
     mine = gib.Hand(hand).judge
+    if shot and mine < SLAM_SHOT_OWN_JP:
+        return None
     extra = PENALTY_TRUMP_JP * max(0, n - need) if PENALTY_TRUMP_JP else 0
     if PENALTY_FIT_JP and _their_game_fit(player, auction, f"{level}{suit}"):
         extra += PENALTY_FIT_JP

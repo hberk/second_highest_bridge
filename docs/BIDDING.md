@@ -694,7 +694,10 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     double needing four trumps; 6♠ takes six tricks double dummy. When their 6-
     or 7-level suit bid is their side's only call that isn't a pass, nothing
     showed their values, so the double drops the trump length and keeps the
-    `PENALTY_JUDGE_GAME` bar. Robots never bid slam this way, so robot games
+    `PENALTY_JUDGE_GAME` bar, with 8+ judgement points in the doubler's own
+    hand (`SLAM_SHOT_OWN_JP`, the user's pick in the PR #89 review: without
+    it partner's unshown middle carried a 4 JP hand, and West doubled 592 of
+    600 random hands facing a 6♠ opening). Robots never bid slam this way, so robot games
     can't measure it: it only plays against people. Alert "Penalty: their slam
     came with no auction."
   - **Their 3NT is doubled when our side showed the values** (`ai.NT_PENALTY_X =

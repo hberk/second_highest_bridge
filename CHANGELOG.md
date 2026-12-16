@@ -15,8 +15,8 @@ rules from the USBC experts' calls.
 
 **The robots' bidding**
 - A slam bid out of nowhere (their side's only call is a 6- or 7-level
-  suit) is doubled on points, whatever the trump length
-  (`SLAM_SHOT_X`). Robots never bid slam that way, so it only plays
+  suit) is doubled on points, whatever the trump length, by a hand
+  with 8+ judgement points of its own (`SLAM_SHOT_X`). Robots never bid slam that way, so it only plays
   against people.
 - Their 3NT or higher is doubled when my values plus the range
   partner's calls showed reach 22 (`NT_PENALTY_X`): +0.42, +0.93 and

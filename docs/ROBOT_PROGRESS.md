@@ -534,7 +534,7 @@ from the variant's side; t as above.
 | 12-08 | ...with 3NT as well | -0.16, +0.01, +0.01 | -0.98, +0.03, +0.11 | 72 (39, 33), 39 (21, 17), 40 (17, 23) | off |
 | 12-08 | ...both kept together (no takeout X, suit bids only) | +0.09, +0.14, +0.27 | +0.67, +1.16, +1.88 | 80 (46, 22), 57 (28, 24), 49 (30, 15) | on (your pick) |
 | 12-15 | Penalty double of their 3NT or higher when partner's alerts showed a range: my JP plus partner's middle reach `NT_PENALTY_X` (your board 1NT (2♣) X (3NT), down three; artificial notrump never doubled). Fresh deals, 3 x 2,000 | +0.42, +0.93, +0.32 | +2.90, +4.20, +2.69 | 11 (11, 0), 25 (25, 0), 19 (14, 5) | on at 22 (your pick; 18 +0.99 mean, 20 +0.80, 24 +0.17) |
-| 12-15 | Their slam bid out of nowhere (6/7 level, their side's only call) doubled on points, any trump length (`SLAM_SHOT_X`; your 6♠ opening, down six) | | | | on (robots never bid slam this way; plays against people) |
+| 12-15 | Their slam bid out of nowhere (6/7 level, their side's only call) doubled on points, any trump length, with 8+ JP of my own (`SLAM_SHOT_X`, `SLAM_SHOT_OWN_JP` 8 from the PR #89 review; your 6♠ opening, down six) | | | | on (robots never bid slam this way; plays against people) |
 | 12-15 | **The v0.1.15-alpha bidding rules together**: `SLAM_SHOT_X`, `NT_PENALTY_X` 22, `USBC_XX_RUN` and `USBC_OPENER_NEW_SUIT` against all four off; seeds 7M, 8M, 9M, 1,000 fresh deals each (`/mnt/project-files/dec15-combined/h2h/`). Every change is the 3NT double but one deal's opener's 2♣ (5 boards, same score) | **+0.23, +0.36, +0.20** | +1.72, +2.04, +1.37 | 3 (3, 0), 6 (6, 0), 9 (4, 1) | on |
 
 ### The previous system (`ai_bid`)
