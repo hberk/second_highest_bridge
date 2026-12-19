@@ -8,6 +8,25 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.15-alpha (2026-12-15)
+
+Penalty doubles of a slam bid out of nowhere and of their 3NT, and two
+rules from the USBC experts' calls.
+
+**The robots' bidding**
+- A slam bid out of nowhere (their side's only call is a 6- or 7-level
+  suit) is doubled on points, whatever the trump length, by a hand
+  with 8+ judgement points of its own (`SLAM_SHOT_X`). Robots never bid slam that way, so it only plays
+  against people.
+- Their 3NT or higher is doubled when my values plus the range
+  partner's calls showed reach 22 (`NT_PENALTY_X`): +0.42, +0.93 and
+  +0.32 points a board on fresh deals. A Blackwood notrump is never
+  doubled.
+- From expert calls on the USBC vugraph deals: a takeout doubler no
+  longer leaves their contract redoubled, and opener names a lower
+  fourth suit over their overcall (`USBC_XX_RUN`,
+  `USBC_OPENER_NEW_SUIT`).
+
 ## v0.1.14-alpha (2026-12-13)
 
 The board in play survives a reload, a Hint in Bidding training, a

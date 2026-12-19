@@ -9,7 +9,11 @@ brought up to date again 2026-12-07 with PRs #77-#80 (v0.1.10 and
 v0.1.11-alpha): shared boards, the Worker's limits, the MP10 test, the handoff
 survey rerun, and rows for the suit play trainer and the user's bidding rules;
 and once more after PR #83 (v0.1.12-alpha): the suit play trainer, the claim
-button, the running score and rematch, and the handoff rules all on main.
+button, the running score and rematch, and the handoff rules all on main;
+and on 2026-12-19 with PRs #86 and #88 (v0.1.13 and v0.1.14-alpha): the
+sampled search for declarer and the defence, passed-out boards in History,
+the board in play kept across a reload (**P11**) and the Hint in Bidding
+training (**T8**).
 **The priorities are a proposal until the user confirms them.**
 
 How this file relates to the others:
@@ -37,11 +41,11 @@ asked about, not planned. **Declined**: settled, don't re-propose.
 The open requirements, highest first (a proposal, 2026-11-24). Since
 2026-11-04 most robot work has come from boards the user played and flagged,
 fixed and measured head to head, then shipped in one combined PR per batch
-(v0.1.1 to v0.1.9-alpha). This list is what stays open around that loop.
+(v0.1.1 to v0.1.14-alpha). This list is what stays open around that loop.
 
-1. **K7** Card play gives away tricks on both sides: 2.06 a board for the
-   declaring side, 0.40 on the opening lead and 1.75 for the defence after it
-   (v0.1.12-alpha, 199 library deals). The middle of the hand is where it goes.
+1. **K7** Card play gives away tricks on both sides: 1.64 a board for the
+   declaring side, 0.40 on the opening lead and 1.62 for the defence after it
+   (v0.1.14-alpha, 199 library deals). The middle of the hand is where it goes.
 2. **B2** GIB's handoff gaps: the survey lists only real gaps since
    2026-12-07 and nine rules shipped from the surveys, each changing few auctions;
    next is ranking the gaps by points lost rather than by count. 1.4 (the
@@ -63,6 +67,11 @@ partly), shared boards (**S5**) with the Worker's limits (**E7**), and the
 test that solo play sends nothing during a board (**MP10**). In v0.1.12-alpha
 (PR #83): the suit play trainer (**T5-T7**), the claim button (**P10**), the
 running score and rematch (**MP12**) and the handoff rules (**B2**, partly).
+In v0.1.13-alpha (PR #86): declarer's sampled search from trick 6 (**K7**,
+partly), Lebensohl after our 1NT overcall (**B2**, partly) and passed-out
+boards in History (**P8**). In v0.1.14-alpha (PR #88): the defence's sampled
+leads (**K7**, partly), the board in play kept across a reload (**P11**), the
+Hint (**T8**) and the picks from the 2026-12-12 UI review.
 
 ## 1. Rules and scoring
 
@@ -90,13 +99,14 @@ running score and rematch (**MP12**) and the handoff rules (**B2**, partly).
 | P8 | A passed-out board is recorded and counted | P1 | Met | `Game.passedOutCount` |
 | P9 | A session scoreboard: N/S total, made and set, running total, margin against the robots on challenge boards | P2 | Met | `SessionScore.svelte` |
 | P10 | Declarer claims any number of the tricks left, on lead; it stands only if it holds however the defenders' cards lie, else play goes on | P2 | Met | `claim.ts`, `claim.test.ts` (against an explicit-layout search), `ClaimSheet.svelte`; a table re-checks each claim (`core.ts`). Claims start with 8 tricks left: earlier ones are refused without a search (`CLAIM_MAX_LEFT`) |
+| P11 | A board in play survives a reload or a phone closing the app: saved after every call and card, picked up where it was | P1 | Met (v0.1.14-alpha) | `LIVE_KEY` in `game.svelte.ts`, `saves.test.ts` |
 
 ## 3. Bidding at the table
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
 | B1 | Every call is explained before you make it (two taps), from what the robots mean by it | P1 | Met | `BidPad`, `meanings.test.ts` |
-| B2 | When GIB has no rule, the fallback doesn't misread the auction; close the measured handoff gaps | P1 | Partial: 1.1, 1.2 done; the 2026-11-04 gap analysis answered the passes with no meaning (`RESPONSIVE_ANSWER`); survey rerun 2026-11-24 (14.5% of calls, 49% of boards), and from it 1.3 (`PREEMPT_RAISE_GAME_JUDGE`), the reopening double's answer (`REOPENING_DOUBLE`) and opener's rebid over their overcall (`OPENER_OVERCALL_REBID`); 2026-12-07: the survey lists only real gaps (`gib_handoffs.py gaps`: 4,547 of 5,092 handoffs), and the doubled pre-empt raise, 5M over their four-level jump and core Lebensohl over their doubled weak two shipped; three rules from expert calls at the gaps (championship replay) shipped: the doubleton and three-level reopening doubles and responder's balancing double; 2026-12-08: Lebensohl after our 1NT overcall and their suit bid shipped (`gib.NT_OVERCALL_LEBENSOHL`); still open: the overcaller's second call, e.g. `(1x) 1y (X) 2y (P) ?` (no bug known yet; survey `hands` first) | `research/gib_handoffs.py`, BIDDING.md |
+| B2 | When GIB has no rule, the fallback doesn't misread the auction; close the measured handoff gaps | P1 | Partial: 1.1, 1.2 done; the 2026-11-04 gap analysis answered the passes with no meaning (`RESPONSIVE_ANSWER`); survey rerun 2026-11-24 (14.5% of calls, 49% of boards), and from it 1.3 (`PREEMPT_RAISE_GAME_JUDGE`), the reopening double's answer (`REOPENING_DOUBLE`) and opener's rebid over their overcall (`OPENER_OVERCALL_REBID`); 2026-12-07: the survey lists only real gaps (`gib_handoffs.py gaps`: 4,547 of 5,092 handoffs), and the doubled pre-empt raise, 5M over their four-level jump and core Lebensohl over their doubled weak two shipped; three rules from expert calls at the gaps (championship replay) shipped: the doubleton and three-level reopening doubles and responder's balancing double; 2026-12-08: Lebensohl after our 1NT overcall and their suit bid shipped (`gib.NT_OVERCALL_LEBENSOHL`); 2026-12-15: from expert calls at the gaps on the USBC vugraph deals, the doubler runs from their redouble and opener names a lower fourth suit over their overcall; still open: the overcaller's second call, e.g. `(1x) 1y (X) 2y (P) ?` (no bug known yet; survey `hands` first) | `research/gib_handoffs.py`, BIDDING.md |
 | B3 | Robots reach makeable games: bid game on a known fit, with shortness counted. Measured head to head, never from one side | P1 | Met (2026-10-24). LoTT and fit count (+4.66 a board, PR #22); shortness +2.62 (PR #26); game by points (3NT at 32, majors 26, 4M over 3NT) +6.78, the jack at 1 +1.17 (PR #28). Slam: settled as not paying here, see Declined | `research/gib_h2h.py`, BIDDING.md |
 | B4 | Alerts state what a call shows, true of the hand, from the auction and call only, under 70 characters; pass reasons hidden while the board is live | P0 | Met | machine-checked, ARCHITECTURE.md |
 | B5 | You can alert your own calls; the text is cleaned and escaped | P1 | Met | `cleanAlert`, `lin.test.ts` bans `{@html}` |
@@ -115,7 +125,7 @@ running score and rematch (**MP12**) and the handoff rules (**B2**, partly).
 | K4 | No robot move takes long enough to notice on a phone (target: under 0.5 s a board's search) | P1 | Met at 5 cards (0.18 s a board) | the TS bit-pattern search |
 | K5 | Search from 6 cards (+26.8 a board measured) | P2 | Open: 4.6 s a board, worst move 17.5 s on a desktop (the TS search, every layout of the unseen cards, ~900 at six cards). A worker alone stops the stutter, not the wait. The app's WASM solver (Rust) today serves only the History replayer and solves one known deal; the robots would need a many-layout entry in it, robot calls that wait for it in the game loop and at tables, and a measure of how much faster it is, or a faster search. The same plumbing would carry `SAMPLED_LOOKAHEAD` (ROBOT_PROGRESS 11-12) | ROBOT_PROGRESS, CHALLENGE.md |
 | K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board); a follow-up from the retired roadmap, not rechecked since October: `_gap` may count dummy's cards as an opponent's (measure with `research/card_play_h2h.py`) | ROBOT_PROGRESS, `card_play_seated.py` |
-| K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 2.06, opening lead 0.40, defence 1.75 (v0.1.12-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 92% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
+| K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 1.64, opening lead 0.40, defence 1.62 (v0.1.14-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 90% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
 | K8 | Every card-play rule reads one count of what its seat has seen (the table count), and that count is true of the deal | P1 | Met (v0.1.4-alpha) | `test_table_count.py` |
 
 ## 5. Challenge mode
@@ -139,9 +149,10 @@ in this game. Approved from the phone mockups the same day.
 | T2 | Its deals are its own, never the challenge library's, so a hand seen in training isn't met again in Challenge; each solved in every strain for every declarer | P1 | Met: `data/training_deals.json` (`research/solve_training_deals.py`, seeds from 11,000,000) | `trainer.test.ts` checks no deal is a challenge deal |
 | T3 | Scored against par only: the contract's double dummy score minus duplicate par, both sides bidding (no IMPs), with the session average kept in the browser | P1 | Met | `trainer.test.ts` |
 | T4 | The recap is one screen the moment the auction ends: score against par, partner's hand beside yours (East-West a tap away), your JP and partner's against the game and slam lines, your calls against the robot's with where your hand fell outside what a call showed, the robots' whole auction on the same deal with where the two part (2026-10-28), and what each strain makes | P1 | Met | `trainer.test.ts` renders it on every board |
+| T8 | A Hint shows the call the robot would make in your seat, with its meaning; the board counts as usual | P2 | Met (v0.1.14-alpha) | `trainer.test.ts` |
 
-T5-T7 are the suit play trainer (approved from phone screenshots 2026-12-06).
-They are built on its branch and become Met when the next combined PR merges.
+T5-T7 are the suit play trainer (approved from phone screenshots 2026-12-06),
+on main since v0.1.12-alpha.
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
