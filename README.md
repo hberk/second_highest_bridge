@@ -11,8 +11,8 @@ finished boards are saved in your browser.
 **Play with friends (beta):** on the same site, two to four people at one
 table, robots in the empty seats, by invite link and a name, no account.
 Everyone sees the table from their own seat at the bottom, a dropped
-connection picks up where it left off, and finished boards land in each
-player's history. The tables run on Cloudflare's free plan, so on a very busy
+connection picks up where it left off, the table keeps a running score with a
+rematch button, and finished boards land in each player's history. The tables run on Cloudflare's free plan, so on a very busy
 day they can rest until midnight UTC.
 
 ## The rules
@@ -33,10 +33,16 @@ and many of bridge's instincts point the wrong way.
 - **Play South against three robots.** They bid **GIB 2/1**, the system BBO's
   robots play, with alerts on every robot call: hover a call to see what it
   shows, and tap a call in the bidding box to see what it would show before
-  you make it. Alert your own calls too.
+  you make it. Alert your own calls too. As declarer you can claim the rest.
+  A board in progress survives a reload.
 - **Bidding training.** Bid South with a robot partner on deals of its own;
   the board ends with the auction and is scored against par, with partner's
   hand, the robots' auction on the same deal and what every contract makes.
+  A Hint shows the call the robot would make in your seat, and what it means.
+- **Suit play training.** Puzzles of one suit in notrump with a goal ("make
+  N tricks"), easy to hard: you play both hands, and your line is graded by
+  the share of layouts it makes on, against the best line, solved exactly
+  under second-highest rules.
 - **Challenge the robots.** Deals come from a library of 400 deals solved
   exactly (double dummy) in every strain. You play a board, an all-robot table
   plays the same cards, and the difference is split into what the **auction**
@@ -52,17 +58,17 @@ and many of bridge's instincts point the wrong way.
 
 ## How good the robots are
 
-Measured on the library deals with v0.1.9-alpha's robots:
+Measured on the library deals:
 
 - **Card play still gives away tricks on both sides.** Scored card by card
-  against double dummy (2026-11-22, 199 library deals), the declaring side
-  gives away 2.1 tricks a board and the defence 2.2 (0.4 of it on the opening
-  lead), down from 2.8 and 2.9 at v0.1.1-alpha; 94% of boards still have at
-  least one costly card. The endings are close to perfect, the middle of the
-  hand is not. Because robots sit on both sides, those mistakes mostly cancel
+  against double dummy (v0.1.14-alpha, 199 library deals), the declaring side
+  gives away 1.64 tricks a board, the opening lead 0.40 and the defence after
+  it 1.62, down from 2.81, 0.40 and 2.48 at v0.1.1-alpha; 90% of boards still
+  have at least one costly card. The endings are close to perfect, the middle
+  of the hand is not. Because robots sit on both sides, those mistakes mostly cancel
   in the final score, which is why net figures look close to perfect.
 - **The auction is where the points go:** 237 points a board below par
-  (2026-11-24, all 400 library deals at all 16 board positions,
+  (v0.1.9-alpha, 2026-11-24, the last full run; all 400 library deals at all 16 board positions,
   `research/challenge_losses.py`), par here being the best result the side
   could reach double dummy. No table reaches it, and the figure hardly moves
   between releases (233 at v0.1.0-alpha) because robots sit in every seat:
@@ -90,9 +96,9 @@ from: rules, scoring, robot bidding and play, the solver and the research
 tooling. It needs Python 3.12 and nothing else to install.
 
 The tables have a local server (Node 24) for development: run it with
-`cd server && npm install && npm run dev`, then `npm run dev:beta` in
-`frontend/`. `server/cf/` is the same tables as a Cloudflare Worker, the one
-that is deployed.
+`cd server && npm install && npm run dev`, and `npm run dev` in `frontend/`
+sends its tables there. `server/cf/` is the same tables as a Cloudflare
+Worker, the one that is deployed from main.
 
 Tests:
 
@@ -109,7 +115,9 @@ and card over 800 full games, and the robot table, grade and par of two in
 three of the library deals.
 
 Design notes and measurements live in [`docs/`](docs/), with
-[`CLAUDE.md`](CLAUDE.md) as the overview. Every improvement to the robots and
+[`CLAUDE.md`](CLAUDE.md) as the overview (it is also the instructions for
+coding agents working here); what to build next is "The order to build" in
+[`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md). Every improvement to the robots and
 what it was worth is in [`docs/ROBOT_PROGRESS.md`](docs/ROBOT_PROGRESS.md).
 
 ## Credits

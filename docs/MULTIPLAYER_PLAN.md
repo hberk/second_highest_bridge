@@ -708,7 +708,7 @@ the engine.
   open a new one on the same file) resumes the board with pending robot turns
   re-derived; robot ticks fire in order; the expiry sweep deletes; the bundle
   contains no `solved_deals`.
-- **Measure on the container:** `server/bench.ts`, the measurement above
+- **Measure on the container:** `server/src/bench.ts`, the measurement above
   kept as a script (200 seeded robot boards, a `robotTable`-style loop timing
   each decision), with `clearPositionMemo()` at each board's end: per-decision times
   on the i7-6700, and retained memory flat across boards. Profile the slowest

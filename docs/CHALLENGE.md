@@ -298,8 +298,8 @@ lines already solved.
     python research/robot_line_report.py
     python research/robot_line_report.py --compare research/data/robot_lines_2026-10-18.jsonl
 
-`research/data/robot_lines.jsonl` holds v0.1.13-alpha's lines (the first
-200 deals, 2026-12-08): the "before" for the next change. Refresh it with each
+`research/data/robot_lines.jsonl` holds v0.1.14-alpha's lines (the first
+200 deals, 2026-12-13): the "before" for the next change. Refresh it with each
 combined PR. `tests/test_presolve_cache.py` reads one frozen line from
 `tests/fixtures/presolve_line.json` instead, so the file can move on.
 
@@ -308,7 +308,7 @@ for every seat and ranks trumps last, so the declaring side kept leading side
 suits into the defence's trumps: on deal 6, 4C by South with ten trumps
 (Q1075 opposite AJ9643), South led the K♠ at trick 4 and went down; 9♣ or J♣
 draws them and makes. Double dummy over the first 100 deals
-(`research/robot_lines.jsonl`): with the defence still holding trumps, the
+(`research/data/robot_lines.jsonl`): with the defence still holding trumps, the
 declaring side led one 38% of the time, and a costly side-suit lead where a
 trump was best came up 66 times on 51 deals. Now, when the declaring side is
 on lead and holds more trumps than the defence, it leads the trump that loses
