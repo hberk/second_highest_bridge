@@ -688,6 +688,29 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
     of it 4♥/4♠ doubled on exactly four trumps. Raising the part-score bar
     loses: 22 -0.08 mean, 24 -0.46, no part-score double -1.45. Every slice of
     the part-score doubles pays (`/mnt/project-files/penalty-part-vs-game/REPORT.md`).
+  - **A slam bid out of nowhere is doubled on points** (`ai.SLAM_SHOT_X`, on: the
+    user's pick 2026-12-15). The user's board: South opened 6♠ on ♠AJ8753 ♥Q76
+    ♦54 ♣86, and West (♠K42, 9 JP) and East (♠T96, 14 JP) passed it out, the
+    double needing four trumps; 6♠ takes six tricks double dummy. When their 6-
+    or 7-level suit bid is their side's only call that isn't a pass, nothing
+    showed their values, so the double drops the trump length and keeps the
+    `PENALTY_JUDGE_GAME` bar, with 8+ judgement points in the doubler's own
+    hand (`SLAM_SHOT_OWN_JP`, the user's pick in the PR #89 review: without
+    it partner's unshown middle carried a 4 JP hand, and West doubled 592 of
+    600 random hands facing a 6♠ opening). Robots never bid slam this way, so robot games
+    can't measure it: it only plays against people. Alert "Penalty: their slam
+    came with no auction."
+  - **Their 3NT is doubled when our side showed the values** (`ai.NT_PENALTY_X =
+    22`, the user's pick 2026-12-15). The user's board: West 1NT, North 2♣ (one
+    long suit), East X (Stayman), South 3NT passed out, down three double dummy.
+    No robot doubled notrump: `_penalty_double` was suits only and
+    `gib._nt_interference` fell through to "Nothing to add." Over their 3NT or
+    higher, double when my judgement points plus the middle of the range
+    partner's alerts showed reach the bar; a partner who showed no range
+    doesn't count, and an artificial notrump (Blackwood) is never doubled.
+    Fresh deals, 3 x 2,000: bar 18 +0.54/+1.29/+1.14 a board, 20 +0.45/+1.07/
+    +0.88, 22 +0.42/+0.93/+0.32 (50 of 55 changed boards better), 24 +0.17 mean
+    (`/mnt/project-files/nt-penalty-x/RESULTS.md`).
   - **The penalty double of 1NT is for balanced hands** (`NT_X_SHAPE = 'two'`;
     the user's deal, 2026-11-13): 1NT P P X with ♠AT865 ♥J ♦AK5 ♣QJT4, partner
     transferred to hearts on 0-5-4-4 (systems on) and 2♥ played on a 5-1 fit.
@@ -1549,6 +1572,20 @@ logic answers. `frontend/src/lib/engine/gib.ts` is its line-for-line port.
   three sets of 2,000 (37 auctions changed, 22 better, 8 worse); the gains
   are partscore competition, not games. The losses: relay, 3♣, opener
   doubles, a 3♦/3♥ sign-off goes down.
+- **Three rules from expert calls at the gaps on the USBC vugraph deals**
+  (2026-12-15, the user's pick; ROBOT_PROGRESS 12-15). The 8,926 USBC deals
+  (2022-2025) replayed through the robots: 40,483 gap calls, 27% differ from
+  the experts (`/mnt/project-files/usbc-gaps/`). Kept: the takeout doubler
+  after (1x) X (XX) P (P) names its longest suit outside theirs, the cheapest
+  to bid of equals, unless it holds five of theirs (`ai.USBC_XX_RUN`; it
+  passed 57 of 58 times and left them redoubled, `doubler_guard` turning any
+  suit into "a new suit would show 18+"); opener after 1x (P) 1y (1z), with 4+
+  in a lower fourth suit and at most two of partner's, bids it at the two
+  level (`USBC_OPENER_NEW_SUIT`). Off: the overcaller's 1NT after (1x) 1y (P)
+  1z (P) (`USBC_OVERCALL_NT`). On fresh deals the robots never redouble there
+  and reach the others rarely (opener +0.03, 0, 0 a board); replayed on the
+  USBC deals with the robots finishing each auction, the run gains +8.0 IMPs a
+  time (39 auctions, t +6.1), opener's suit -0.7 (15), the 1NT -5.0 (5).
 - **Opener's suit after our 1NT overcall is Stayman** (2026-12-08, the
   user's call: the 1NT bidder already stops it). After (1x) 1NT (2y), a bid
   of x is never natural: it is Stayman, 10+ HCP and four cards in a major
