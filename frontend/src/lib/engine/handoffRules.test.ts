@@ -100,3 +100,14 @@ test('Lebensohl after our 1NT overcall and their suit bid', () => {
   expect(bid('KS 7S 5S 6H 5H AH 9D 8D 7D QC JC 9C 2C', c)).toEqual(['3NT', 'Game values, stopper.']);
   expect(bid('KS QS 5S AH QH JH KD 9D 8D AC 9C 8C 7C', [...c, '2NT', 'Pass'])).toEqual(['3C', 'Completing the Lebensohl relay, ♣.']);
 });
+
+
+// tests/test_gib.py: test_usbc_gap_rules.
+test('the doubler runs from their redouble; opener names a lower fourth suit', () => {
+  const xx = ['1H', 'X', 'XX', 'Pass', 'Pass'];
+  const run = 'Natural, not playing their redouble.';
+  expect(bid('KS JS 4S 2S QH 5H KD JD 4D 3D KC 9C 6C', xx)).toEqual(['1S', run]);
+  expect(bid('AS KS JS 7S 6S 9H 6H AD 3D AC 8C 5C 4C', xx)).toEqual(['1S', run]);
+  expect(bid('KS 6S 3S QH JH 10H 9H 7H KD 3D QC 5C 2C', xx)[0]).toBe('Pass');
+  expect(bid('8S 6S 5S KH 7H AD KD 10D 3D KC 10C 7C 6C', ['1D', 'Pass', '1H', '1S'])).toEqual(['2C', '4+ \u2663, natural.']);
+});

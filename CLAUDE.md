@@ -29,7 +29,13 @@ python tests/test_slam_deals.py           # slam deal generator: filter, screen,
 python tests/test_table_count.py          # the table count: rules read it, it's true of the deal
 python tests/test_presolve_cache.py       # robot-line presolve: value cache, slowest-first order
 python tests/test_suit_combos.py          # suit combination solver: exact best lines, October's solved list
+python tests/test_stood_pass.py           # a pass over partner's call stands (ai.STOOD_PASS)
+python tests/test_opp_aware.py            # the opponents' calls read with ours (gib.INTERFERENCE_READ and friends)
+python tests/test_play_information.py     # what robots may know in play: no peek before the lead, show-outs, auction lengths
 ```
+
+The solver suites (`test_solver_*.py`, `test_dd_dataset.py`) are listed in
+[docs/SOLVER.md](docs/SOLVER.md#commands).
 
 `run_all.py` reports a test that raises `unittest.SkipTest` as SKIP (the Rust
 solver tests, when the binary isn't built), never as a pass.
@@ -48,7 +54,7 @@ npm run dev        # local dev server; tables proxied to a local server/ (npm ru
 npm run build      # the site in frontend/dist (server/cf's `npm run site` builds the deployed one)
 ```
 
-On this Windows machine Rust is the **GNU** toolchain (`stable-x86_64-pc-windows-gnu`,
+On the owner's Windows machine Rust is the **GNU** toolchain (`stable-x86_64-pc-windows-gnu`,
 installed 2026-10-27), so no Visual Studio Build Tools are needed; `cargo` is in
 `~/.cargo/bin`, which a shell opened before the install may not have on its PATH.
 
@@ -68,12 +74,19 @@ npm test           # the Worker in workerd on a random port (needs `npm run wasm
 npm run check      # tsc
 npm run site       # the site for Cloudflare (visit count and shared boards on), into frontend/dist
 npm run boards     # the shared boards report from D1 (needs CLOUDFLARE_D1_TOKEN): docs/SHARED_BOARDS.md
+npm run visitors   # visit counts from Analytics Engine (needs CLOUDFLARE_ANALYTICS_TOKEN)
 npm run dev        # wrangler dev on :8787 (needs `npm run site` first)
 ```
 
 main deploys it to https://bridge.second-highest.workers.dev (the `cloudflare` job in
 `pages.yml`, with the `cloudflare` environment's secrets). It is the game's only site:
 GitHub Pages and the homelab were retired on 2026-11-22.
+
+Workflows (`.github/workflows/`): `pages.yml` tests every PR and deploys main;
+`boards.yml` writes the daily public report (`STATS.md` on the `stats` branch);
+`visitors.yml` prints the visit counts. `pages.yml` caches the fixtures when no
+Python-side file changed (about 12 minutes warm, 40 cold); a change under
+`research/data/` or to the engine makes the next run cold.
 
 ## Environment
 
@@ -84,8 +97,14 @@ needed, because every file already starts with `from __future__ import annotatio
 A 3.12 virtualenv lives in `.venv/` (gitignored); `./.venv/Scripts/python.exe`
 runs it on Windows.
 
-The environment is Windows; use `$env:PYTHONIOENCODING='utf-8'` in PowerShell if
+The owner develops on Windows; use `$env:PYTHONIOENCODING='utf-8'` in PowerShell if
 running CLI commands that print suit symbols.
+
+Cloud sessions run in a Linux container with `python3.12`. Add the wasm target
+(`rustup target add wasm32-unknown-unknown`) before the first `npm test`, and
+`cargo build --release` in `research/solver-rs` before any presolve or
+`--engine rust` run. Run long measurements in the background in chunks of at
+most two hours: the container can be reclaimed.
 
 **Python 3.9 and 3.12 do not evaluate hands identically.** From 3.12, `sum()`
 over floats is compensated (Neumaier), so `eval_hand_sh` can differ in the last
@@ -172,6 +191,43 @@ it before going against one.
   against the Python solver (`dd.test.ts`). It has no fallback, and its table is capped for
   phones (`TABLE_LIMIT`, 4M slots, 102 MB); a smaller cap costs time, never a value.
 
+## How changes ship
+
+The owner's standing rules for working here. They apply to every session.
+
+- **Measure, then ask.** A robot change goes behind a switch in `ai.py` or
+  `gib.py` and is measured head to head: `research/gib_h2h.py` or
+  `research/gib_fresh_h2h.py` for bidding, `research/card_play_h2h.py` for
+  play. 2,000 fresh deals a seed is enough (1,000 for a combined check); no
+  10,000-deal runs unless asked. The owner sees the result before the switch
+  goes on, and it gets a [ROBOT_PROGRESS](docs/ROBOT_PROGRESS.md) row kept or
+  not.
+- **UI changes are approved from phone-sized mockups** (screenshots) before
+  any code. Keep UI text short.
+- **One combined PR per batch.** A finished, approved change is pushed on its
+  own branch and never gets its own PR. One combined branch merges the
+  batch, reruns every suite, bumps the version in `frontend/`, `server/` and
+  `server/cf/` `package.json`, adds the [CHANGELOG](CHANGELOG.md) entry
+  (dated the day it merges) and opens a single PR, only once every test
+  passes. Each combined PR then gets an independent review.
+- **Every combined PR reports card play as tricks given away per side**:
+  `python research/presolve_robot_lines.py --deals 200 --workers 4 --out <after>.jsonl`,
+  then `python research/robot_line_report.py --in <after>.jsonl --compare research/data/robot_lines.jsonl`.
+  The table goes in the PR body and a "Card play, mistakes added up" row in
+  ROBOT_PROGRESS; `research/data/robot_lines.jsonl` and
+  `robot_line_values.jsonl` are refreshed in the same PR. Never call the net
+  double dummy figure "near double dummy": the two sides' mistakes cancel in it.
+- **Commit messages and PR descriptions carry no Claude session links and no
+  "Generated with Claude Code" line.**
+- **Robot bidding:** more conservative, not less; don't propose changes that
+  bid game or accept invitations more often unless asked. Every call reads the
+  whole auction, the opponents' calls included, and an artificial call is
+  never read as natural. Values are judgement points (JP), not HCP, wherever
+  the code has them.
+- **Robot card play:** decisions use dummy once it is visible. An analysis of
+  a robot mistake traces it to the rule in the code and says why the rule
+  was wrong, not only which card was better.
+
 ## Docs
 
 | doc | read it when |
@@ -187,8 +243,9 @@ it before going against one.
 | [FRONTEND.md](docs/FRONTEND.md) | working in `frontend/` |
 | [HOSTING_AND_LOCAL_SAVES.md](docs/HOSTING_AND_LOCAL_SAVES.md) | changing where the site is hosted or browser-saved games |
 | [ONLINE_PLAN.md](docs/ONLINE_PLAN.md) | planning accounts, saved hands or live tables |
-| [MULTIPLAYER_PLAN.md](docs/MULTIPLAYER_PLAN.md) | building live tables: milestones, protocol, tests |
-| [archive/](docs/archive/README.md) | reading a dated analysis (code review Oct 17, gap analysis Nov 4); not current |
+| [MULTIPLAYER_PLAN.md](docs/MULTIPLAYER_PLAN.md) | working on the tables: how they work, protocol, storage, the Free plan budget, tests |
+| [CHANGELOG.md](CHANGELOG.md) | writing a combined PR: one entry per version, in players' words |
+| [archive/](docs/archive/README.md) | the full write-up behind a rule (BIDDING, CHALLENGE and MULTIPLAYER_PLAN as of 2026-12-19, ROBOT_PROGRESS rows by month), or a dated analysis; not current. Search it, with ROBOT_PROGRESS, before re-proposing a change |
 | [SHARED_BOARDS.md](docs/SHARED_BOARDS.md) | changing what finished boards the app shares, or reading them in Cloudflare |
 
 When state changes, update the doc that owns it rather than growing this file.

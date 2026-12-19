@@ -1,7 +1,11 @@
 # Going online: accounts, saved hands, friends, live tables
 
-Status: **agreed design, nothing built yet.** Backend: Supabase. Front end: the
-existing Svelte app in `frontend/`, deployed to GitHub Pages.
+Status (2026-12-19): **accounts are not built and not planned** ("Later" in
+[REQUIREMENTS.md](REQUIREMENTS.md)). Live tables were built another way, by
+invite link and a name on Cloudflare ([MULTIPLAYER_PLAN.md](MULTIPLAYER_PLAN.md)),
+and the site is Cloudflare only since 2026-11-22. What follows is the
+2026-10-13 design for accounts (Supabase backend, the Svelte app in
+`frontend/`, then on GitHub Pages), kept for when accounts come back.
 The Streamlit app this plan left offline was retired on 2026-10-21; the
 Python engine stays as the reference and gets no accounts.
 

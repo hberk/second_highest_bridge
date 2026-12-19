@@ -1415,6 +1415,31 @@ PENALTY_FIT_JP: float | None = 4
 #: bar lost on every setting (BIDDING.md).
 PENALTY_JUDGE_PART: float | None = None
 PENALTY_JUDGE_GAME: float | None = 16
+#: A slam bid out of nowhere (the user's board, 2026-12-15: South opened 6S
+#: on AJ8753 Q76 54 86, West K42 K85 AJ876 94 and East T96 AJT KQ93 JT5 both
+#: passed with three trumps, and 6S took six tricks double dummy). When their
+#: 6- or 7-level suit bid is their side's only call that isn't a pass, nothing
+#: told us they hold the values, so our points are the evidence: double with
+#: any trump length on the PENALTY_JUDGE_GAME bar. Robots never bid slam this
+#: way, so robot-vs-robot games can't measure it; it plays against people.
+SLAM_SHOT_X = True
+#: ...and needs this many judgement points in the doubler's own hand (the
+#: user's pick in the PR #89 review, 2026-12-16): with no range shown,
+#: partner's middle is (40 - mine) / 3, so about 4 JP reached the bar and West
+#: doubled 592 of 600 random hands facing a 6S opening.
+SLAM_SHOT_OWN_JP = 8
+SLAM_SHOT_ALERT = "Penalty: their slam came with no auction."
+#: Their notrump game doubled on points (the user's board, 2026-12-15: West
+#: 1NT, North 2C (one long suit), East X (Stayman), South 3NT, passed out;
+#: 3NT took six tricks double dummy). The suit penalty double never looked at
+#: notrump. Where their 3NT or higher is the contract, double when my
+#: judgement points plus the middle of the range partner's alerts showed
+#: reach this bar. A partner who showed no range doesn't count: there is no
+#: trump length to lean on. None turns it off. 22, the user's pick 2026-12-15
+#: (3 x 2,000 fresh deals: 18 +0.99 a board, 20 +0.80, 22 +0.56 with 50 of 55
+#: changed boards better, 24 +0.17; BIDDING.md).
+NT_PENALTY_X: float | None = 22
+NT_PENALTY_ALERT = "Penalty: our side has shown the values."
 
 
 def _partner_middle(partner: str, auction: AuctionState, alerts: dict, mine: int) -> float:
@@ -1467,6 +1492,8 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
     if hb is None or hb[2] in (player, PARTNERS[player]) or auction.doubled != 'None':
         return None
     level, suit = hb[0], hb[1]
+    if suit == 'NT' and NT_PENALTY_X is not None and level >= 3:
+        return _nt_penalty_double(player, hand, auction, alerts)
     if suit not in SUITS or 'X' not in auction.legal_calls():
         return None
     at = max(i for i, (w, c) in enumerate(auction.calls) if parse_bid(c) == (level, suit))
@@ -1474,13 +1501,16 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
         return None
     n = sum(1 for c in hand if c.suit == suit)
     need = 5 if level <= 2 else 4
-    if n < need:
+    shot = SLAM_SHOT_X and _slam_from_nowhere(player, auction)
+    if n < need and not shot:
         return None
     if (PENALTY_STRONG_STOP and level < (4 if suit in ('H', 'S') else 5)
             and _opp_shown_strong(player, auction, alerts)):
         return None
     mine = gib.Hand(hand).judge
-    extra = PENALTY_TRUMP_JP * (n - need) if PENALTY_TRUMP_JP else 0
+    if shot and mine < SLAM_SHOT_OWN_JP:
+        return None
+    extra = PENALTY_TRUMP_JP * max(0, n - need) if PENALTY_TRUMP_JP else 0
     if PENALTY_FIT_JP and _their_game_fit(player, auction, f"{level}{suit}"):
         extra += PENALTY_FIT_JP
     game = level >= (4 if suit in ('H', 'S') else 5)
@@ -1490,7 +1520,41 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
         return None
     if not _double_is_free(auction):
         return None
+    if shot:
+        return 'X', SLAM_SHOT_ALERT
     return 'X', PENALTY_ALERT.format(n=need, sym=SUIT_SYM[suit])
+
+
+def _nt_penalty_double(player: str, hand: list[Card], auction: AuctionState,
+                       alerts: dict) -> tuple | None:
+    """NT_PENALTY_X: their 3NT+ doubled when partner's alerts showed a range
+    and our judgement points reach the bar."""
+    if 'X' not in auction.legal_calls():
+        return None
+    hb = auction.highest_bid
+    at = max(i for i, (w, c) in enumerate(auction.calls) if parse_bid(c) == (hb[0], hb[1]))
+    if 'artificial' in alerts.get(at, '').lower():
+        return None                      # Blackwood and other conventional notrump bids
+    partner = PARTNERS[player]
+    shown = any(_RANGE_RE.search(alerts.get(i, '')) or _MIN_RE.search(alerts.get(i, ''))
+                for i, (w, _) in enumerate(auction.calls) if w == partner)
+    if not shown:
+        return None
+    mine = gib.Hand(hand).judge
+    if mine + _partner_middle(partner, auction, alerts, mine) < NT_PENALTY_X:
+        return None
+    if not _double_is_free(auction):
+        return None
+    return 'X', NT_PENALTY_ALERT
+
+
+def _slam_from_nowhere(player: str, auction: AuctionState) -> bool:
+    """The opponents' bid is at the 6 or 7 level and is the only call their
+    side has made that isn't a pass (SLAM_SHOT_X)."""
+    hb = auction.highest_bid
+    theirs = [c for w, c in auction.calls
+              if w not in (player, PARTNERS[player]) and c != 'Pass']
+    return hb is not None and hb[0] >= 6 and len(theirs) == 1
 
 
 _FREE: dict[tuple, bool] = {}
@@ -2003,7 +2067,8 @@ def _ai_bid_explained(player: str, hand: list[Card], auction: AuctionState) -> t
     if USE_GIB:
         decision = gib.jam_alert(player, hand, auction, _base_bid_explained(player, hand, auction))
         decision = gib.doubler_guard(player, hand, auction, decision)
-        return gib.advance_raise_guard(player, hand, auction, decision)
+        decision = gib.advance_raise_guard(player, hand, auction, decision)
+        return _usbc_xx_run(player, hand, auction, decision) or decision
     return _base_bid_explained(player, hand, auction)
 
 
@@ -2029,7 +2094,8 @@ def _base_bid_explained(player: str, hand: list[Card], auction: AuctionState) ->
                 or _preempt_doubled_raise(player, hand, auction, legal, decision)
                 or _reopening_rules(player, hand, auction, legal, decision)
                 or _overcall_rebid_rules(player, hand, auction, legal, decision)
-                or _expert_gap_rules(player, hand, auction, legal, decision) or decision)
+                or _expert_gap_rules(player, hand, auction, legal, decision)
+                or _usbc_gap_rules(player, hand, auction, legal, decision) or decision)
     if gib.ARTIFICIAL_READ:
         placed = _not_partners_artificial(player, auction, legal)
         if placed and decision[0] in ('Pass', placed[0]):
@@ -2477,6 +2543,98 @@ def _expert_gap_rules(player: str, hand: list[Card], auction: AuctionState,
                 if call and parse_bid(call)[0] <= 3 and (parse_bid(call)[0] == 2
                                                          or gib.rank_of(f"1{s}") < gib.rank_of(f"1{y}")):
                     return call, f"5+ {sym[s]}, extra values."
+        return None
+    return None
+
+
+#: Three spots from the expert calls at the robots' gaps on the USBC vugraph
+#: deals (2026-12-15, /mnt/project-files/usbc-gaps/; the user's pick).
+#: USBC_XX_RUN: the takeout doubler after (1x) X (XX) P (P) passed and left
+#: their contract redoubled (57 of 58; every expert bid): it names its longest
+#: suit outside theirs, the cheapest to bid of equals, unless it holds 5+ of theirs.
+#: USBC_OPENER_NEW_SUIT: opener after 1x (P) 1y (1z), with 4+ cards in a
+#: lower fourth suit and at most two of partner's, bids it at the two level
+#: where the robot passed. USBC_OVERCALL_NT: the overcaller after
+#: (1x) 1y (P) 1z (P), with a stopper in theirs, at most two of advancer's
+#: suit, no singleton and USBC_OVERCALL_NT judgement points or more, bids 1NT.
+#: Measured (/mnt/project-files/usbc-gap-rules/): on fresh deals the robots
+#: never reach the redouble and the others rarely (opener +0.03/0/0 a board);
+#: replayed on the USBC deals, the run gains +8.0 IMPs a time (39 auctions,
+#: t +6.1), opener's suit -0.7 (15), the overcaller's 1NT -5.0 (5, off).
+USBC_XX_RUN = True
+USBC_OPENER_NEW_SUIT = True
+USBC_OVERCALL_NT: int | None = None
+
+
+def _usbc_xx_run(player: str, hand: list[Card], auction: AuctionState,
+                 decision: tuple) -> tuple | None:
+    """(1x) X (XX) P (P) ?: the takeout doubler never leaves it redoubled."""
+    if not USBC_XX_RUN:
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    if not (len(v) == 5 and not v[0][0] and v[1][0] and auction.calls[-4][0] == player
+            and calls[1:] == ['X', 'XX', 'Pass', 'Pass']):
+        return None
+    first = parse_bid(calls[0])
+    if not (first and first[0] == 1 and first[1] in SUITS):
+        return None
+    x = first[1]
+    answer = "Natural, not playing their redouble."
+    legal = auction.legal_calls()
+    if decision[0] != 'Pass':
+        b = parse_bid(decision[0])
+        return (decision[0], answer) if b and b[1] in SUITS else None
+    h = gib.Hand(hand)
+    if h.len[x] >= 5:
+        return None
+    # The longest, and of equal lengths the cheapest to bid: 1♠ before 2♦ over 1♥.
+    opts = [(s, _cheapest(s, 1, legal)) for s in SUITS if s != x]
+    s, call = max((o for o in opts if o[1]), key=lambda o: (h.len[o[0]], -gib.rank_of(o[1])))
+    return (call, answer) if parse_bid(call)[0] <= 2 else None
+
+
+def _usbc_gap_rules(player: str, hand: list[Card], auction: AuctionState,
+                    legal: list[str], base: tuple) -> tuple | None:
+    if not (USBC_OPENER_NEW_SUIT or USBC_OVERCALL_NT is not None):
+        return None
+    v = _seat_view(player, auction)
+    calls = [c for _, c in v]
+    bids = [parse_bid(c) for c in calls]
+    h = gib.Hand(hand)
+    sym = SUIT_SYM
+
+    def suit(i: int) -> str | None:
+        return bids[i][1] if i < len(bids) and bids[i] and bids[i][1] in SUITS else None
+
+    # Opener: 1x (P) 1y (1z) ?
+    if (USBC_OPENER_NEW_SUIT and len(v) == 4 and v[0][0] and auction.calls[-4][0] == player
+            and bids[0] and bids[0][0] == 1 and calls[1] == 'Pass'
+            and bids[2] and bids[2][0] == 1 and bids[3] and bids[3][0] == 1
+            and suit(0) and suit(2) and suit(3) and len({suit(0), suit(2), suit(3)}) == 3):
+        x, y, z = suit(0), suit(2), suit(3)
+        w = next(s for s in SUITS if s not in (x, y, z))
+        answer = f"4+ {sym[w]}, natural."
+        if base[0] == f"2{w}":
+            return base[0], answer       # one alert for the call here
+        if (base[0] == 'Pass' and SUITS.index(w) < SUITS.index(x) and h.len[w] >= 4
+                and h.len[y] <= 2 and f"2{w}" in legal):
+            return f"2{w}", answer
+        return None
+
+    # Overcaller: (1x) 1y (P) 1z (P) ?
+    if (USBC_OVERCALL_NT is not None and len(v) == 5 and not v[0][0] and v[1][0]
+            and auction.calls[-4][0] == player and bids[0] and bids[0][0] == 1
+            and bids[1] and bids[1][0] == 1 and calls[2] == 'Pass' and bids[3]
+            and bids[3][0] == 1 and calls[4] == 'Pass' and suit(0) and suit(1) and suit(3)
+            and len({suit(0), suit(1), suit(3)}) == 3):
+        x, z = suit(0), suit(3)
+        answer = f"Natural: a stopper in {sym[x]}, no fit."
+        if base[0] == '1NT':
+            return base[0], answer
+        if (base[0] == 'Pass' and '1NT' in legal and h.stopper(x) and h.len[z] <= 2
+                and min(h.len.values()) >= 2 and h.judge >= USBC_OVERCALL_NT):
+            return '1NT', answer
         return None
     return None
 

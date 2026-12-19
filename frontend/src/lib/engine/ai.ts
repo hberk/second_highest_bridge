@@ -937,6 +937,28 @@ export const PENALTY_FIT_JP: number | null = 4;
  *  higher; null uses PENALTY_JUDGE for both. See ai.py. */
 export const PENALTY_JUDGE_PART: number | null = null;
 export const PENALTY_JUDGE_GAME: number | null = 16;
+/** A slam bid out of nowhere: their 6- or 7-level suit bid is their side's
+ *  only call that isn't a pass, so double with any trump length on the
+ *  PENALTY_JUDGE_GAME bar. See ai.py. */
+export const SLAM_SHOT_X = true;
+/** ...and needs this many judgement points in the doubler's own hand. */
+export const SLAM_SHOT_OWN_JP = 8;
+export const SLAM_SHOT_ALERT = 'Penalty: their slam came with no auction.';
+/** Their 3NT or higher doubled on points: my judgement points plus the middle
+ *  of the range partner's alerts showed reach this bar; a partner who showed
+ *  no range doesn't count. null turns it off. See ai.py. */
+export let NT_PENALTY_X: number | null = 22;
+export const NT_PENALTY_ALERT = 'Penalty: our side has shown the values.';
+/** For tests: set NT_PENALTY_X. */
+export function setNtPenaltyX(v: number | null): void { NT_PENALTY_X = v; }
+
+/** The opponents' bid is at the 6 or 7 level and is the only call their side
+ *  has made that isn't a pass (SLAM_SHOT_X). */
+function slamFromNowhere(player: Seat, auction: AuctionState): boolean {
+  const hb = auction.highestBid;
+  const theirs = auction.calls.filter(([w, c]) => w !== player && w !== PARTNERS[player] && c !== 'Pass');
+  return hb !== null && hb[0] >= 6 && theirs.length === 1;
+}
 
 /** Both opponents bid the suit of `last`, their game, reached
  *  constructively. See `_their_game_fit` in ai.py. */
@@ -984,6 +1006,7 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   const hb = auction.highestBid;
   if (!hb || hb[2] === player || hb[2] === PARTNERS[player] || auction.doubled !== 'None') return null;
   const [level, suit] = hb;
+  if (suit === 'NT' && NT_PENALTY_X !== null && level >= 3) return ntPenaltyDouble(player, hand, auction, alerts);
   if (!(SUITS as readonly string[]).includes(suit) || !auction.legalCalls().includes('X')) return null;
   let at = -1;
   auction.calls.forEach(([, c], i) => {
@@ -993,17 +1016,42 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   if ((alerts[at] ?? '').toLowerCase().includes('artificial')) return null;
   const n = hand.filter((c) => c.suit === suit).length;
   const need = level <= 2 ? 5 : 4;
-  if (n < need) return null;
+  const shot = SLAM_SHOT_X && slamFromNowhere(player, auction);
+  if (n < need && !shot) return null;
   if (PENALTY_STRONG_STOP && level < (suit === 'H' || suit === 'S' ? 4 : 5)
     && oppShownStrong(player, auction, alerts)) return null;
   const mine = new Hand(hand).judge;
-  let extra = PENALTY_TRUMP_JP ? PENALTY_TRUMP_JP * (n - need) : 0;
+  if (shot && mine < SLAM_SHOT_OWN_JP) return null;
+  let extra = PENALTY_TRUMP_JP ? PENALTY_TRUMP_JP * Math.max(0, n - need) : 0;
   if (PENALTY_FIT_JP && theirGameFit(player, auction, `${level}${suit}`)) extra += PENALTY_FIT_JP;
   const game = level >= (suit === 'H' || suit === 'S' ? 4 : 5);
   const bar = game ? PENALTY_JUDGE_GAME : PENALTY_JUDGE_PART;
   if (mine + extra + partnerMiddle(PARTNERS[player], auction, alerts, mine) < (bar ?? PENALTY_JUDGE)) return null;
   if (!doubleIsFree(auction)) return null;
+  if (shot) return ['X', SLAM_SHOT_ALERT];
   return ['X', `Penalty: ${need}+ ${SUIT_SYM[suit]}.`];
+}
+
+/** NT_PENALTY_X: their 3NT+ doubled when partner's alerts showed a range
+ *  and our judgement points reach the bar. See `_nt_penalty_double` in ai.py. */
+function ntPenaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
+  alerts: Record<number, string>): Decision | null {
+  if (!auction.legalCalls().includes('X')) return null;
+  const hb = auction.highestBid!;
+  let at = -1;
+  auction.calls.forEach(([, c], i) => {
+    const p = parseBid(c);
+    if (p && p[0] === hb[0] && p[1] === hb[1]) at = i;
+  });
+  if ((alerts[at] ?? '').toLowerCase().includes('artificial')) return null;
+  const partner = PARTNERS[player];
+  const shown = auction.calls.some(([w], i) => w === partner
+    && (new RegExp(RANGE_RE.source).test(alerts[i] ?? '') || new RegExp(MIN_RE.source).test(alerts[i] ?? '')));
+  if (!shown) return null;
+  const mine = new Hand(hand).judge;
+  if (mine + partnerMiddle(partner, auction, alerts, mine) < NT_PENALTY_X!) return null;
+  if (!doubleIsFree(auction)) return null;
+  return ['X', NT_PENALTY_ALERT];
 }
 
 const FREE = new Map<string, boolean>();
@@ -1432,9 +1480,13 @@ function doubledOrBase(player: Seat, hand: Card[], auction: AuctionState,
 function baseBidExplained(player: Seat, hand: Card[], auction: AuctionState): Decision {
   const decision = systemBidExplained(player, hand, auction);
   return settingsAi.useGib
-    ? advanceRaiseGuard(player, hand, auction,
-      doublerGuard(player, hand, auction, jamAlert(player, hand, auction, decision)))
+    ? usbcXxRunOr(player, hand, auction, advanceRaiseGuard(player, hand, auction,
+      doublerGuard(player, hand, auction, jamAlert(player, hand, auction, decision))))
     : decision;
+}
+
+function usbcXxRunOr(player: Seat, hand: Card[], auction: AuctionState, d: Decision): Decision {
+  return usbcXxRun(player, hand, auction, d) ?? d;
 }
 
 function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): Decision {
@@ -1462,7 +1514,8 @@ function systemBidExplained(player: Seat, hand: Card[], auction: AuctionState): 
     ?? preemptDoubledRaise(player, hand, auction, legal, decision)
     ?? reopeningRules(player, hand, auction, legal, decision)
     ?? overcallRebidRules(player, hand, auction, legal, decision)
-    ?? expertGapRules(player, hand, auction, legal, decision) ?? decision;
+    ?? expertGapRules(player, hand, auction, legal, decision)
+    ?? usbcGapRules(player, hand, auction, legal, decision) ?? decision;
   if (ARTIFICIAL_READ) {
     const placed = notPartnersArtificial(player, auction, legal);
     if (placed && (decision[0] === 'Pass' || decision[0] === placed[0])) decision = placed;
@@ -1858,6 +1911,91 @@ function expertGapRules(player: Seat, hand: Card[], auction: AuctionState,
           return [call, `5+ ${SUIT_SYM[s]}, extra values.`];
         }
       }
+    }
+    return null;
+  }
+  return null;
+}
+
+/** Three spots from the expert calls at the robots' gaps on the USBC vugraph
+ *  deals (2026-12-15): the takeout doubler runs from their redouble, opener
+ *  names a lower fourth suit over their overcall, the overcaller's 1NT (off).
+ *  See ai.py. */
+export const USBC_XX_RUN = true;
+export const USBC_OPENER_NEW_SUIT = true;
+export const USBC_OVERCALL_NT: number | null = null;
+
+function usbcXxRun(player: Seat, hand: Card[], auction: AuctionState, decision: Decision): Decision | null {
+  if (!USBC_XX_RUN) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  const n = auction.calls.length;
+  if (!(v.length === 5 && !v[0][0] && v[1][0] && auction.calls[n - 4][0] === player
+        && calls[1] === 'X' && calls[2] === 'XX' && calls[3] === 'Pass' && calls[4] === 'Pass')) return null;
+  const first = parseBid(calls[0]);
+  if (!(first && first[0] === 1 && (SUITS as readonly string[]).includes(first[1]))) return null;
+  const x = first[1] as Suit;
+  const answer = 'Natural, not playing their redouble.';
+  const legal = auction.legalCalls();
+  if (decision[0] !== 'Pass') {
+    const b = parseBid(decision[0]);
+    return b && (SUITS as readonly string[]).includes(b[1]) ? [decision[0], answer] : null;
+  }
+  const h = new Hand(hand);
+  if (h.len[x] >= 5) return null;
+  // The longest, and of equal lengths the cheapest to bid: 1♠ before 2♦ over 1♥.
+  let best: [Suit, string] | null = null;
+  for (const s of SUITS) {
+    if (s === x) continue;
+    const call = cheapest(s, 1, legal);
+    if (!call) continue;
+    if (!best || h.len[s] > h.len[best[0]]
+        || (h.len[s] === h.len[best[0]] && rankOf(call) < rankOf(best[1]))) best = [s, call];
+  }
+  return best && parseBid(best[1])![0] <= 2 ? [best[1], answer] : null;
+}
+
+function usbcGapRules(player: Seat, hand: Card[], auction: AuctionState,
+                      legal: string[], base: Decision): Decision | null {
+  if (!(USBC_OPENER_NEW_SUIT || USBC_OVERCALL_NT !== null)) return null;
+  const v = seatView(player, auction);
+  const calls = v.map(([, c]) => c);
+  const bids = calls.map((c) => parseBid(c));
+  const h = new Hand(hand);
+  const n = auction.calls.length;
+  const isSuit = (s: string) => (SUITS as readonly string[]).includes(s);
+  const suit = (i: number): Suit | null => {
+    const b = i < bids.length ? bids[i] : null;
+    return b && isSuit(b[1]) ? b[1] as Suit : null;
+  };
+  const lvl = (i: number) => bids[i]?.[0] ?? 0;
+
+  // Opener: 1x (P) 1y (1z) ?
+  if (USBC_OPENER_NEW_SUIT && v.length === 4 && v[0][0] && auction.calls[n - 4][0] === player
+      && lvl(0) === 1 && calls[1] === 'Pass' && lvl(2) === 1 && lvl(3) === 1
+      && suit(0) && suit(2) && suit(3) && new Set([suit(0), suit(2), suit(3)]).size === 3) {
+    const x = suit(0)!, y = suit(2)!, z = suit(3)!;
+    const w = SUITS.find((s) => s !== x && s !== y && s !== z)!;
+    const answer = `4+ ${SUIT_SYM[w]}, natural.`;
+    if (base[0] === `2${w}`) return [base[0], answer];   // one alert for the call here
+    if (base[0] === 'Pass' && SUITS.indexOf(w) < SUITS.indexOf(x) && h.len[w] >= 4
+        && h.len[y] <= 2 && legal.includes(`2${w}`)) {
+      return [`2${w}`, answer];
+    }
+    return null;
+  }
+
+  // Overcaller: (1x) 1y (P) 1z (P) ?
+  if (USBC_OVERCALL_NT !== null && v.length === 5 && !v[0][0] && v[1][0]
+      && auction.calls[n - 4][0] === player && lvl(0) === 1 && lvl(1) === 1 && calls[2] === 'Pass'
+      && lvl(3) === 1 && calls[4] === 'Pass' && suit(0) && suit(1) && suit(3)
+      && new Set([suit(0), suit(1), suit(3)]).size === 3) {
+    const x = suit(0)!, z = suit(3)!;
+    const answer = `Natural: a stopper in ${SUIT_SYM[x]}, no fit.`;
+    if (base[0] === '1NT') return [base[0], answer];
+    if (base[0] === 'Pass' && legal.includes('1NT') && h.stopper(x) && h.len[z] <= 2
+        && Math.min(...Object.values(h.len)) >= 2 && h.judge >= USBC_OVERCALL_NT) {
+      return ['1NT', answer];
     }
     return null;
   }

@@ -60,6 +60,12 @@ Every research script, for finding the right one (each file's docstring has the 
 | `presolve_robot_lines.py` | solves every robot decision on the challenge deals (`robot_lines.jsonl`, cached in `robot_line_values.jsonl`) |
 | `robot_line_report.py` | the gross card-play mistakes report on a presolved file |
 | `play_rule_trace.py` | which play rule in `ai.py` chose each costly card |
+| `sampled_solver.py` | plugs the Rust solver into `ai.SAMPLED_SEARCH` for tests and fixtures, when the binary is built |
+| `make_suit_puzzles.py` | the Suit play training puzzles, ranked easy to hard (`data/suit_puzzles.json`) |
+| `usbc_import.py` | imports the USBC vugraph deals (`research/data/usbc_deals.jsonl.gz`) |
+| `usbc_robots.py` | today's robots against the USBC experts, call by call |
+| `usbc_report.py` | ranks where the robots lose to the experts, from `usbc_robots.py` |
+| `usbc_trace.py` | one USBC deal: the robots' auction with explanations beside every expert table's |
 
 `research/data/` keeps only what a doc or script reads: the dataset (`dd_pilot`), the slam deals and their screen, `declarer_tricks`, `training_tricks`, the current presolved lines and their value cache, and two dated baselines (`robot_lines_2026-10-18.jsonl`, `robot_lines_before_draw_trumps.jsonl`) that [ROBOT_PROGRESS.md](ROBOT_PROGRESS.md) and [CHALLENGE.md](CHALLENGE.md) quote.
 

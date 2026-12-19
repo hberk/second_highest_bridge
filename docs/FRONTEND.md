@@ -1,14 +1,3 @@
-  - **Tricks per strain and par (2026-11-17).** Under each History board's
-    result, a row per declarer (`components/DdTricks.svelte`, shared with
-    Bidding training's recap, which shows North and South; since 2026-11-21,
-    as the better declarer's count could sit beside a score of down one, and
-    the contract played is boxed) and
-    par from `parFromTricks` (`dd/table.svelte.ts`). Challenge deals use the
-    stored table at once; any other deal is solved on a tap in
-    `dd/tableWorker.ts` (the wasm `value` export: one load per strain, its
-    four declarers sharing the table), 12 s to 2.7 min a deal in Node here,
-    then kept in `shb-dd-tables-v1` (20 numbers a deal, newest 500) so it's
-    never solved twice. Checked against a stored training table (`table.test.ts`).
 # Svelte front end (`frontend/`)
 
 The game: a static Svelte 5 + Vite app, how it is held to the Python engine, and its features.
@@ -336,6 +325,17 @@ remains the reference.
   - **No fallback.** `npm run wasm` (run before dev, test and build) needs
     Rust with the `wasm32-unknown-unknown` target and fails without it; CI
     adds the target. The page's CSP allows `'wasm-unsafe-eval'` for it.
+  - **Tricks per strain and par (2026-11-17).** Under each History board's
+    result, a row per declarer (`components/DdTricks.svelte`, shared with
+    Bidding training's recap, which shows North and South; since 2026-11-21,
+    as the better declarer's count could sit beside a score of down one, and
+    the contract played is boxed) and
+    par from `parFromTricks` (`dd/table.svelte.ts`). Challenge deals use the
+    stored table at once; any other deal is solved on a tap in
+    `dd/tableWorker.ts` (the wasm `value` export: one load per strain, its
+    four declarers sharing the table), 12 s to 2.7 min a deal in Node here,
+    then kept in `shb-dd-tables-v1` (20 numbers a deal, newest 500) so it's
+    never solved twice. Checked against a stored training table (`table.test.ts`).
 - **Saved games** (`frontend/src/lib/saves.ts`, `saves.test.ts`): finished
   boards, challenge results and the passed-out count are kept in `localStorage`
   under `shb-games-v1` (newest 500 boards) and restored by `new Game()`, which

@@ -1579,6 +1579,28 @@ def test_opener_suit_after_our_nt_overcall_is_stayman():
     finally:
         gib.NT_OVERCALL_STAYMAN = True
 
+def test_usbc_gap_rules():
+    """The USBC vugraph gap replay (2026-12-15): the takeout doubler never
+    leaves their contract redoubled (USBC_XX_RUN), and opener names a lower
+    fourth suit over their overcall (USBC_OPENER_NEW_SUIT)."""
+    xx = ('1H', 'X', 'XX', 'Pass', 'Pass')
+    run = 'Natural, not playing their redouble.'
+    # 4-4 in spades and diamonds: 1♠ is cheaper than 2♦.
+    assert bid('KS JS 4S 2S QH 5H KD JD 4D 3D KC 9C 6C', *xx) == ('1S', run)
+    # The 18+ doubler's own suit takes the same words here.
+    assert bid('AS KS JS 7S 6S 9H 6H AD 3D AC 8C 5C 4C', *xx) == ('1S', run)
+    # Five of theirs: it may stay.
+    assert bid('KS 6S 3S QH JH 10H 9H 7H KD 3D QC 5C 2C', *xx)[0] == 'Pass'
+    assert bid('8S 6S 5S KH 7H AD KD 10D 3D KC 10C 7C 6C', '1D', 'Pass', '1H', '1S') == (
+        '2C', '4+ ♣, natural.')
+    ai.USBC_XX_RUN = ai.USBC_OPENER_NEW_SUIT = False
+    try:
+        assert bid('KS JS 4S 2S QH 5H KD JD 4D 3D KC 9C 6C', *xx)[0] == 'Pass'
+        assert bid('8S 6S 5S KH 7H AD KD 10D 3D KC 10C 7C 6C', '1D', 'Pass', '1H', '1S')[0] == 'Pass'
+    finally:
+        ai.USBC_XX_RUN = ai.USBC_OPENER_NEW_SUIT = True
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_') and callable(fn):
@@ -3480,3 +3502,66 @@ def test_preempt_floor_at_favourable_vulnerability():
         assert ai.ai_bid_explained('North', hand(weak), a)[0] == 'Pass'
     finally:
         gib.PREEMPT_FAV_MIN = saved
+
+
+def test_slam_bid_out_of_nowhere_is_doubled():
+    """The user's board, 2026-12-15: South opened 6♠ and West (♠K42) and East
+    (♠T96) passed it out, the penalty double needing four trumps. 6♠ takes six
+    tricks double dummy. With SLAM_SHOT_X West doubles on points alone and East
+    leaves it in; with it off, both pass. A slam reached through an auction is
+    left to the trump rule."""
+    west = 'KS 4S 2S KH 8H 5H AD JD 8D 7D 6D 9C 4C'
+    east = '10S 9S 6S AH JH 10H KD QD 9D 3D JC 10C 5C'
+    saved = ai.SLAM_SHOT_X
+    try:
+        for on in (True, False):
+            ai.SLAM_SHOT_X = on
+            assert bid(west, '6S', dealer='South') == (
+                ('X', ai.SLAM_SHOT_ALERT) if on else ('Pass', 'No action.'))
+            assert bid(east, '6S', 'Pass', 'Pass', dealer='South')[0] == ('X' if on else 'Pass')
+        ai.SLAM_SHOT_X = True
+        assert bid(east, '6S', 'X', 'Pass', dealer='South')[0] == 'Pass'
+        # Their slam came after an auction: three trumps don't double it.
+        assert bid(west, '1S', 'Pass', '4NT', 'Pass', '5H', 'Pass', '6S',
+                   dealer='South')[0] == 'Pass'
+        assert len(ai.SLAM_SHOT_ALERT) < 70
+        # The doubler needs SLAM_SHOT_OWN_JP (8) of its own: a 6 JP hand,
+        # which partner's unshown middle would have carried, passes.
+        weak = 'KS 4S 2S 9H 8H 5H JD 8D 7D 6D 9C 4C 3C'
+        assert bid(weak, '6S', dealer='South') == ('Pass', 'No action.')
+    finally:
+        ai.SLAM_SHOT_X = saved
+
+
+def test_their_3nt_doubled_when_our_side_showed_the_values():
+    """The user's board, 2026-12-15: 1NT (2♣) X (3NT), passed out; 3NT took
+    six tricks double dummy. With NT_PENALTY_X East, who heard 15-17 from
+    partner, doubles in the pass-out seat. A Blackwood 4NT is never doubled
+    for penalty."""
+    east = 'AS 5S 2S JH 9H 5H 4H AD 9D 3D 2D 9C 4C'
+    saved = ai.NT_PENALTY_X
+    try:
+        for bar, want in ((None, 'Pass'), (20, 'X'), (24, 'Pass')):
+            ai.NT_PENALTY_X = bar
+            auction = AuctionState(dealer='West', vulnerability='None')
+            alerts = {}
+            for call in ('1NT', '2C', 'X', '3NT', 'Pass', 'Pass'):
+                p = auction.current_player()
+                if p != 'South':
+                    alerts[len(auction.calls)] = ai.ai_bid_explained(
+                        p, hand({'West': 'QS 10S 8S 3S AH 10H 8H QD 10D 4D AC KC 8C',
+                                 'North': 'KS 7S 6S KH 3H 2H JD QC JC 7C 6C 5C 2C',
+                                 'East': east}[p]), auction)[1]
+                auction.apply_call(p, call)
+            call, why = ai.ai_bid_explained('East', hand(east), auction, alerts)
+            assert call == want, (bar, call, why)
+            if call == 'X':
+                assert why == ai.NT_PENALTY_ALERT
+        ai.NT_PENALTY_X = 20
+        auction = after('1NT', 'Pass', 'Pass', '2S', 'Pass', '4NT', dealer='West')
+        alerts = {0: '15-17 HCP, balanced.', 5: 'Keycard Blackwood for ♠. Artificial.'}
+        assert ai.ai_bid_explained('East', hand(east), auction, alerts)[1] != ai.NT_PENALTY_ALERT
+        alerts[5] = 'To play.'
+        assert ai.ai_bid_explained('East', hand(east), auction, alerts) == ('X', ai.NT_PENALTY_ALERT)
+    finally:
+        ai.NT_PENALTY_X = saved
