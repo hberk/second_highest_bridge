@@ -1,15 +1,14 @@
 > **Archived 2026-12-19.** This is CHALLENGE.md as it stood that day, unchanged
-> below this note: every rule's full write-up, with the boards it came from,
+> below this note but for links, which now point from `archive/`: every rule's full write-up, with the boards it came from,
 > what was tried on the way and each measurement. The current, shorter
 > description is [../CHALLENGE.md](../CHALLENGE.md); the measurements are also rows in
-> [../ROBOT_PROGRESS.md](../ROBOT_PROGRESS.md) and its monthly archives. Links
-> below are relative to `docs/`, so some no longer resolve from here.
+> [../ROBOT_PROGRESS.md](../ROBOT_PROGRESS.md) and its monthly archives.
 
 # Challenge mode and robot card play
 
 Head-to-head boards against an all-robot table, graded against double dummy, and the card-play improvements measured on that library.
 
-Moved verbatim from `CLAUDE.md` on 2026-10-13, so it is read when the work needs it instead of loading into every session. [CLAUDE.md](../CLAUDE.md) keeps the guardrails and links here.
+Moved verbatim from `CLAUDE.md` on 2026-10-13, so it is read when the work needs it instead of loading into every session. [CLAUDE.md](../../CLAUDE.md) keeps the guardrails and links here.
 
 **`challenge.py`** — head-to-head mode: the same deal played by the human and by
 an all-robot table, then graded. Pure domain logic, no UI. It runs on

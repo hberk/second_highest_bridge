@@ -1,9 +1,8 @@
 > **Archived 2026-12-19.** This is MULTIPLAYER_PLAN.md as it stood that day,
-> unchanged below this note: the build plan from 2026-10-26, the homelab beta
+> unchanged below this note but for links, which now point from `archive/`: the build plan from 2026-10-26, the homelab beta
 > (retired 2026-11-22), milestones M1-M7 with what each built, and the
 > measurements on Node and the homelab container. The current description of
-> the tables is [../MULTIPLAYER_PLAN.md](../MULTIPLAYER_PLAN.md). Links below
-> are relative to `docs/`, so some no longer resolve from here.
+> the tables is [../MULTIPLAYER_PLAN.md](../MULTIPLAYER_PLAN.md).
 
 # Multiplayer: the build plan
 
@@ -42,9 +41,9 @@ user's OK, 2026-10-27). Cloudflare is the optional last milestone, taken only
 once the beta shows the mode is played
 ([M7](#m7-optional-move-to-cloudflare)).
 
-- [ONLINE_PLAN.md](ONLINE_PLAN.md) stays the reference for *what* online play
+- [ONLINE_PLAN.md](../ONLINE_PLAN.md) stays the reference for *what* online play
   means: the trust model, alerts, the event log, accounts and friends.
-- [HOSTING_AND_LOCAL_SAVES.md](HOSTING_AND_LOCAL_SAVES.md) moved live tables
+- [HOSTING_AND_LOCAL_SAVES.md](../HOSTING_AND_LOCAL_SAVES.md) moved live tables
   to Cloudflare Durable Objects and asked whether guests could play by link.
 - **This plan answers yes to that question:** live tables first, played by
   invite link with no accounts. Accounts, friends and server-saved history
@@ -602,7 +601,7 @@ The `.wasm` solver must be sent as `application/wasm`.
   History shows "your side" from `my_seat` when present.
 - `index.html` and `vite.config.ts`: a `beta` mode. Only its build adds
   `wss://bridge.ettamei.com` to the CSP's `connect-src` and shows Play with
-  friends ([The beta build](#hosting-the-beta-homelab)).
+  friends ([The beta build](#hosting-the-beta-homelab-retired-2026-11-22)).
   `package.json` gains `build:beta`.
 - `HowToPlayView` and `AuctionGrid` keep fixed compass order: they describe
   rules and a written record, not your seat.
@@ -629,7 +628,7 @@ The `.wasm` solver must be sent as `application/wasm`.
 - `build.mjs`: esbuild bundles `main.ts` with the engine into one
   `dist/server.js` (only `ws` from npm; bundled too, so the container needs no
   `npm install`), and fails if the challenge deal library rides along.
-- `deploy.sh`: as in [Hosting the beta](#hosting-the-beta-homelab); a tarball
+- `deploy.sh`: as in [Hosting the beta](#hosting-the-beta-homelab-retired-2026-11-22); a tarball
   over ssh (no rsync on Windows), health checked from inside the container.
 - `package.json` with `ws`, `esbuild`, `vitest`; `npm run dev` runs it here.
 
@@ -882,7 +881,7 @@ GitHub environment `cloudflare` that only main may use.
   Read) beside the deploy secrets.
 - **Shared boards** (2026-11-28, `server/cf/src/boards.ts`): finished solo,
   challenge and training boards, anonymous, into the D1 database
-  `bridge_boards`; see [SHARED_BOARDS.md](SHARED_BOARDS.md).
+  `bridge_boards`; see [SHARED_BOARDS.md](../SHARED_BOARDS.md).
 - **Not done yet:** reading the
   game log out (each table's log stays in its own object, so
   `fetch-logs.sh` doesn't reach it; Workers Logs has the console output);
@@ -903,7 +902,7 @@ GitHub environment `cloudflare` that only main may use.
 | MP7 | A departed player's seat can go to a robot and come back | P1 | `core.test.ts`, Playwright |
 | MP8 | Finished table boards appear in each player's History and LIN export | P1 | `core.test.ts` LIN round trip |
 | MP9 | Joining needs only a link and a name | P1 | Playwright |
-| MP10 | Solo, Challenge and Bidding training send nothing during play. On Cloudflare the page sends one anonymous visit beacon when it loads, and, once a board is over and only with Share results on, that board's anonymous record ([SHARED_BOARDS.md](SHARED_BOARDS.md)); nothing else (user, 2026-11-28) | P0 | CSP; `frontend/src/lib/offline.test.ts`: free, challenge and training boards with every network API trapped; the sharing hooks fire once per board, only after it is over, with no name or typed text; `App.svelte` shares only on the live site and with the setting on; and a list of every call site in `src/` (besides the two beacons, the only one a solo screen reaches is Review the deal loading the solver's own `.wasm` from the site) |
+| MP10 | Solo, Challenge and Bidding training send nothing during play. On Cloudflare the page sends one anonymous visit beacon when it loads, and, once a board is over and only with Share results on, that board's anonymous record ([SHARED_BOARDS.md](../SHARED_BOARDS.md)); nothing else (user, 2026-11-28) | P0 | CSP; `frontend/src/lib/offline.test.ts`: free, challenge and training boards with every network API trapped; the sharing hooks fire once per board, only after it is over, with no name or typed text; `App.svelte` shares only on the live site and with the setting on; and a list of every call site in `src/` (besides the two beacons, the only one a solo screen reaches is Review the deal loading the solver's own `.wasm` from the site) |
 
 ## Security checklist
 

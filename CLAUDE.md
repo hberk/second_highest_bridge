@@ -243,9 +243,9 @@ The owner's standing rules for working here. They apply to every session.
 | [FRONTEND.md](docs/FRONTEND.md) | working in `frontend/` |
 | [HOSTING_AND_LOCAL_SAVES.md](docs/HOSTING_AND_LOCAL_SAVES.md) | changing where the site is hosted or browser-saved games |
 | [ONLINE_PLAN.md](docs/ONLINE_PLAN.md) | planning accounts, saved hands or live tables |
-| [MULTIPLAYER_PLAN.md](docs/MULTIPLAYER_PLAN.md) | building live tables: milestones, protocol, tests |
+| [MULTIPLAYER_PLAN.md](docs/MULTIPLAYER_PLAN.md) | working on the tables: how they work, protocol, storage, the Free plan budget, tests |
 | [CHANGELOG.md](CHANGELOG.md) | writing a combined PR: one entry per version, in players' words |
-| [archive/](docs/archive/README.md) | reading a dated analysis (code review Oct 17, the retired roadmap, gap analysis Nov 4); not current |
+| [archive/](docs/archive/README.md) | the full write-up behind a rule (BIDDING, CHALLENGE and MULTIPLAYER_PLAN as of 2026-12-19, ROBOT_PROGRESS rows by month), or a dated analysis; not current. Search it, with ROBOT_PROGRESS, before re-proposing a change |
 | [SHARED_BOARDS.md](docs/SHARED_BOARDS.md) | changing what finished boards the app shares, or reading them in Cloudflare |
 
 When state changes, update the doc that owns it rather than growing this file.

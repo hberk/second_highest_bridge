@@ -76,7 +76,8 @@ Measured on the library deals:
   measured head to head instead, robots with it against robots without.
 
 Every rule the robots use, and what it was worth, is in
-[`docs/ROBOT_PROGRESS.md`](docs/ROBOT_PROGRESS.md); changes by release are in
+[`docs/ROBOT_PROGRESS.md`](docs/ROBOT_PROGRESS.md) (rows before December 2026
+in [`docs/archive/`](docs/archive/README.md)); changes by release are in
 [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Running it yourself
