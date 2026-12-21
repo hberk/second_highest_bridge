@@ -8002,13 +8002,17 @@ CAPPELLETTI_DIRECT_ONLY = True
 CAPPELLETTI_SIX_FOUR = True
 
 
-#: A six-card suit overcalls their 1NT below the 10 HCP floor (the user's
+#: A six-card major overcalls their 1NT below the 10 HCP floor (the user's
 #: board, 2026-12-21: P P 1NT on 9 KQT852 A62 942, 9 HCP and 10 JP, passed;
 #: 2H makes). `CAPPELLETTI_SIX_JP` is a judgement-point floor and
 #: `CAPPELLETTI_SIX_HCP` an HCP floor, either enough; None turns each off.
 #: `CAPPELLETTI_SIX_MAJOR_ONLY` keeps the light call to a six-card major.
-#: Both None: the old 10 HCP floor for every Cappelletti call. Measuring.
-CAPPELLETTI_SIX_JP: int | None = None
+#: Both None: the old 10 HCP floor for every Cappelletti call. On deals
+#: filtered for a 5-9 HCP six-card major, seeds 7/8/9 x 2,000, points a
+#: filtered board: 10 JP +0.03/+0.13/+0.52, 9 JP +0.10/+0.17/+0.72, 8 JP
+#: +0.27/+0.46/+0.90, 7 JP +0.14/+0.42/+0.87, 6 JP +0.25/+0.57/+1.00,
+#: 8 HCP +0.07/+0.43/+0.36. The gain stops growing at 8 JP: the user's pick.
+CAPPELLETTI_SIX_JP: int | None = 8
 CAPPELLETTI_SIX_HCP: int | None = None
 CAPPELLETTI_SIX_MAJOR_ONLY = True
 
