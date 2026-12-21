@@ -7817,7 +7817,7 @@ def _defend(ctx: Ctx) -> tuple | None:
         x_ok = hcp >= 15 and ctx.ok('X')
         if x_ok and (NT_X_SHAPE is None or h.balanced):
             return 'X', "15+ HCP. Penalty."
-        if hcp >= 10:
+        if hcp >= 10 or _light_one_suiter(h):
             six_four = (CAPPELLETTI_SIX_FOUR and max(h.len['H'], h.len['S']) >= 6
                         and min(h.len['H'], h.len['S']) == 4)
             if six_four:
@@ -8000,6 +8000,27 @@ CAPPELLETTI_DIRECT_ONLY = True
 #: filtered board (t 3.3, 2.1, 2.4); doubling 1NT instead with 15+ HCP
 #: measured the same (+1.76, +0.77, +0.64). On, the user's pick.
 CAPPELLETTI_SIX_FOUR = True
+
+
+#: A six-card suit overcalls their 1NT below the 10 HCP floor (the user's
+#: board, 2026-12-21: P P 1NT on 9 KQT852 A62 942, 9 HCP and 10 JP, passed;
+#: 2H makes). `CAPPELLETTI_SIX_JP` is a judgement-point floor and
+#: `CAPPELLETTI_SIX_HCP` an HCP floor, either enough; None turns each off.
+#: `CAPPELLETTI_SIX_MAJOR_ONLY` keeps the light call to a six-card major.
+#: Both None: the old 10 HCP floor for every Cappelletti call. Measuring.
+CAPPELLETTI_SIX_JP: int | None = None
+CAPPELLETTI_SIX_HCP: int | None = None
+CAPPELLETTI_SIX_MAJOR_ONLY = True
+
+
+def _light_one_suiter(h) -> bool:
+    """A 6+ card suit that may overcall 1NT below 10 HCP."""
+    if h.shape[0] < 6:
+        return False
+    if CAPPELLETTI_SIX_MAJOR_ONLY and max(h.len['H'], h.len['S']) < 6:
+        return False
+    return ((CAPPELLETTI_SIX_JP is not None and h.judge >= CAPPELLETTI_SIX_JP)
+            or (CAPPELLETTI_SIX_HCP is not None and h.hcp >= CAPPELLETTI_SIX_HCP))
 
 
 def _direct_over_opening(ctx: Ctx) -> bool:
