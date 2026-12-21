@@ -111,7 +111,7 @@
       {#snippet right()}{@render auctionBtn()}{/snippet}
     </TopBar>
     <div class="table-body scroll">
-      <AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer} {me} {names} />
+      <AuctionFelt vulnerability={game.vulnerability} calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer} {me} {names} />
       <section class="res-card">
         <div class="res-verdict">Passed out</div>
         <p class="res-detail">All four players passed: no contract, and no score on this board.</p>
@@ -148,7 +148,7 @@
           <button class="btn primary full big" onclick={() => game.startPlay()}>Start play</button>
         </section>
       {:else}
-        <AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
+        <AuctionFelt vulnerability={game.vulnerability} calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
           turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid} />
       {/if}
 

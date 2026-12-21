@@ -163,7 +163,7 @@
         {@render challengeResult()}
 
       {:else if m.bidding && auction.passedOut}
-        {#snippet passedFelt()}<div class="dk-felt"><AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer} {me} {names} /></div>{/snippet}
+        {#snippet passedFelt()}<div class="dk-felt"><AuctionFelt vulnerability={game.vulnerability} calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer} {me} {names} /></div>{/snippet}
         {@render seats(passedFelt)}
         <section class="res-card dk-result">
           <div class="res-verdict">Passed out</div>
@@ -177,7 +177,7 @@
         <!-- ── Auction ─────────────────────────────────────────────────────── -->
         {#snippet auctionFelt()}
           <div class="dk-felt">
-            <AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
+            <AuctionFelt vulnerability={game.vulnerability} calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
               turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid} />
           </div>
         {/snippet}

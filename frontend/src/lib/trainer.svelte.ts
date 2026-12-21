@@ -69,6 +69,22 @@ export interface TrainingLogEntry {
   score: number;
   par: number;
   diff: number;
+  /** The whole auction and its alerts, so the board can be looked at again
+   *  (History). Boards saved before December 2026 have none. */
+  calls?: CallRecord[];
+  alerts?: Record<number, string>;
+}
+
+/** A board trained earlier, opened from the history: the deal, your auction
+ *  (null when it was saved without one) and its recap. */
+export interface PastBoard {
+  entry: TrainingLogEntry;
+  boardNum: number;
+  dealer: Seat;
+  vulnerability: Vulnerability;
+  hands: Record<Seat, Card[]>;
+  calls: CallRecord[] | null;
+  recap: Recap;
 }
 
 /** Your boards against par, and against today's robots on the same boards. */
@@ -106,9 +122,21 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0;
 
+const isCalls = (v: unknown): v is CallRecord[] => Array.isArray(v)
+  && v.every((c) => Array.isArray(c) && c.length === 2 && PLAYERS.includes(c[0]) && typeof c[1] === 'string');
+const isAlerts = (v: unknown): v is Record<number, string> =>
+  isObject(v) && Object.values(v).every((a) => typeof a === 'string');
+
 function isLogEntry(v: unknown): v is TrainingLogEntry {
   return isObject(v) && isCount(v.deal_id) && isCount(v.board_num)
     && Number.isFinite(v.score) && Number.isFinite(v.par) && Number.isFinite(v.diff);
+}
+
+/** A log entry as read back: an auction that is damaged is dropped, the
+ *  board's score kept. */
+function cleanEntry(v: TrainingLogEntry): TrainingLogEntry {
+  const { calls, alerts, ...rest } = v;
+  return isCalls(calls) && isAlerts(alerts) ? { ...rest, calls, alerts } : rest;
 }
 
 /** A saved board against today's par. Par was once N/S's best contract
@@ -121,9 +149,7 @@ function repriced(e: TrainingLogEntry, ruleset: Ruleset): TrainingLogEntry {
 
 function isCurrent(v: unknown, ruleset: Ruleset): v is CurrentBoard {
   return isObject(v) && isCount(v.boardNum) && (v.boardNum as number) > 0 && trainingDeals(ruleset).has(v.dealId as number)
-    && Array.isArray(v.calls)
-    && v.calls.every((c) => Array.isArray(c) && c.length === 2 && PLAYERS.includes(c[0]) && typeof c[1] === 'string')
-    && isObject(v.alerts) && Object.values(v.alerts).every((a) => typeof a === 'string');
+    && isCalls(v.calls) && isAlerts(v.alerts);
 }
 
 const SYM: Record<string, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -166,6 +192,8 @@ export class Trainer {
   calls = $state<CallRecord[]>([]);
   alerts = $state<Record<number, string>>({});
   recap = $state.raw<Recap | null>(null);
+  /** A board from the history, open for a look; the board being bid waits. */
+  viewing = $state.raw<PastBoard | null>(null);
   log = $state<TrainingLogEntry[]>([]);
   /** Where the score starts in the log (see SavedTraining.scoreFrom). */
   scoreFrom = $state(0);
@@ -232,7 +260,7 @@ export class Trainer {
       return {
         version: 1,
         boardNum: v.boardNum as number,
-        log: v.log.filter(isLogEntry).map((e) => repriced(e, this.ruleset)),
+        log: v.log.filter(isLogEntry).map(cleanEntry).map((e) => repriced(e, this.ruleset)),
         scoreFrom: isCount(v.scoreFrom) ? v.scoreFrom as number : 0,
         current: isCurrent(v.current, this.ruleset) ? v.current : undefined,
       };
@@ -333,14 +361,62 @@ export class Trainer {
 
   /** What a robot bidder reads, by call, before call `upTo`: the robots'
    *  alerts, and your calls as the robots would mean them (as Game.robotAlerts). */
-  private robotAlerts(upTo = this.calls.length): Record<number, string> {
-    const read = robotReadings(this.dealer, this.vulnerability, this.calls.slice(0, upTo), this.alerts,
-      (i) => this.calls[i]?.[0] === HUMAN, this.readings);
+  private robotAlerts(upTo = this.calls.length, b: Board = this.board()): Record<number, string> {
+    const read = robotReadings(b.dealer, b.vulnerability, b.calls.slice(0, upTo), b.alerts,
+      (i) => b.calls[i]?.[0] === HUMAN, this.readings);
     // Your forced double shows nothing, as the robots' own does.
     if (this.ruleset === BELT) {
-      for (const i of forcedDoubles(this.auction)) if (i < upTo) read[i] = FORCED_ALERT;
+      const auction = new AuctionState(b.dealer, b.vulnerability, BELT);
+      for (const [p, c] of b.calls.slice(0, upTo)) auction.applyCall(p, c);
+      for (const i of forcedDoubles(auction)) read[i] = FORCED_ALERT;
     }
     return read;
+  }
+
+  private board(): Board {
+    return { dealId: this.dealId, boardNum: this.boardNum, dealer: this.dealer, vulnerability: this.vulnerability,
+      hands: this.hands, calls: this.calls, alerts: this.alerts };
+  }
+
+  /** Open board `index` of the log for a look (null closes it). */
+  open(index: number | null): void {
+    const entry = index === null ? undefined : this.log[index];
+    if (!entry) { this.viewing = null; return; }
+    const b: Board = {
+      dealId: entry.deal_id, boardNum: entry.board_num,
+      dealer: DEALER_ROTATION[(entry.board_num - 1) % 4], vulnerability: VUL_ROTATION[(entry.board_num - 1) % 16],
+      hands: trainingHands(entry.deal_id, this.ruleset), calls: entry.calls ?? [], alerts: entry.alerts ?? {},
+    };
+    let calls: CallRecord[] | null = null;
+    let contract: Contract | null = null;
+    if (entry.calls) {
+      try {
+        const a = new AuctionState(b.dealer, b.vulnerability, this.ruleset);
+        for (const [p, c] of entry.calls) a.applyCall(p, c);
+        if (a.isComplete) { calls = entry.calls; contract = a.getContract(); }
+      } catch { /* a changed deal file: show it as a board saved without its auction */ }
+    }
+    if (!calls) b.calls = [];
+    const recap = this.buildRecap(b, contract);
+    this.viewing = { entry, boardNum: b.boardNum, dealer: b.dealer, vulnerability: b.vulnerability, hands: b.hands, calls,
+      recap: calls ? recap : { ...recap, score: entry.score, diff: entry.score - recap.par.score, parting: null, checks: [] } };
+  }
+
+  /** The contract each board of the log ended in, when its auction was kept. */
+  contractOf(e: TrainingLogEntry): Contract | null | undefined {
+    if (!e.calls) return undefined;
+    try {
+      const a = new AuctionState(DEALER_ROTATION[(e.board_num - 1) % 4], VUL_ROTATION[(e.board_num - 1) % 16], this.ruleset);
+      for (const [p, c] of e.calls) a.applyCall(p, c);
+      return a.isComplete ? a.getContract() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The robots' score on a board of the log (today's robots). */
+  robotScoreOf(e: TrainingLogEntry): number {
+    return robotScore(e, this.ruleset);
   }
 
   private key: string;
@@ -363,35 +439,49 @@ export class Trainer {
 
   private finish(auction: AuctionState): void {
     const id = this.dealId;
-    const contract = auction.getContract();
+    this.recap = this.buildRecap(this.board(), auction.getContract());
+    robotScores.set(`${this.ruleset}:${id}:${this.boardNum}`, this.recap.robotScore);
+    this.log.push({ deal_id: id, board_num: this.boardNum, score: this.recap.score, par: this.recap.par.score,
+      diff: this.recap.diff, calls: $state.snapshot(this.calls) as CallRecord[], alerts: $state.snapshot(this.alerts) });
+    this.save();
+    try {
+      this.onRecap?.(this.recap, { dealId: id, boardNum: this.boardNum, calls: $state.snapshot(this.calls) as CallRecord[] });
+    } catch {
+      // Sharing never stops the training.
+    }
+  }
+
+  /** The recap of a board whose auction ended in `contract`. */
+  private buildRecap(b: Board, contract: Contract | null): Recap {
+    const id = b.dealId;
     const mine = contractScore(id, contract, this.ruleset);
-    const par = trainingPar(id, this.vulnerability, this.ruleset);
+    const par = trainingPar(id, b.vulnerability, this.ruleset);
 
     // The robots in all four seats, the same board.
-    const { robots, robotAlerts } = robotAuction(id, this.boardNum, this.ruleset);
+    const { robots, robotAlerts } = robotAuction(id, b.boardNum, this.ruleset);
     const robotContract = robots.getContract();
     const robotCalls = [...robots.calls] as CallRecord[];
-    const longest = Math.max(robotCalls.length, this.calls.length);
+    const longest = Math.max(robotCalls.length, b.calls.length);
     let parting: number | null = null;
     for (let i = 0; i < longest && parting === null; i++) {
-      if (robotCalls[i]?.[1] !== this.calls[i]?.[1]) parting = i;
+      if (robotCalls[i]?.[1] !== b.calls[i]?.[1]) parting = i;
     }
 
     const checks: CallCheck[] = [];
-    this.calls.forEach(([who, call], i) => {
+    b.calls.forEach(([who, call], i) => {
       if (who !== HUMAN) return;
-      const prefix = new AuctionState(this.dealer, this.vulnerability, this.ruleset);
-      for (const [p, c] of this.calls.slice(0, i)) prefix.applyCall(p, c);
-      const [robot] = robotBidExplained(HUMAN, this.hands.South, prefix, this.robotAlerts(i));
+      const prefix = new AuctionState(b.dealer, b.vulnerability, this.ruleset);
+      for (const [p, c] of b.calls.slice(0, i)) prefix.applyCall(p, c);
+      const [robot] = robotBidExplained(HUMAN, b.hands.South, prefix, this.robotAlerts(i, b));
       const meaning = call === 'Pass' ? null : callMeanings(prefix).get(call) ?? null;
-      checks.push({ index: i, call, meaning, robot, misfits: meaning ? misfits(meaning, this.hands.South) : [] });
+      checks.push({ index: i, call, meaning, robot, misfits: meaning ? misfits(meaning, b.hands.South) : [] });
     });
 
-    const you = new Hand(this.hands.South);
-    const partner = new Hand(this.hands.North);
+    const you = new Hand(b.hands.South);
+    const partner = new Hand(b.hands.North);
     const fitSuit = (['S', 'H', 'D', 'C'] as Suit[]).reduce((a, s) =>
       (you.len[s] + partner.len[s] > you.len[a] + partner.len[a] ? s : a));
-    this.recap = {
+    return {
       dealId: id,
       contract,
       tricks: mine.tricks,
@@ -410,13 +500,16 @@ export class Trainer {
       hcp: { you: you.hcp, partner: partner.hcp },
       fit: { suit: fitSuit, length: you.len[fitSuit] + partner.len[fitSuit] },
     };
-    robotScores.set(`${this.ruleset}:${id}:${this.boardNum}`, this.recap.robotScore);
-    this.log.push({ deal_id: id, board_num: this.boardNum, score: mine.score, par: par.score, diff: mine.score - par.score });
-    this.save();
-    try {
-      this.onRecap?.(this.recap, { dealId: id, boardNum: this.boardNum, calls: $state.snapshot(this.calls) as CallRecord[] });
-    } catch {
-      // Sharing never stops the training.
-    }
   }
+}
+
+/** One board, being bid or looked at again. */
+interface Board {
+  dealId: number;
+  boardNum: number;
+  dealer: Seat;
+  vulnerability: Vulnerability;
+  hands: Record<Seat, Card[]>;
+  calls: CallRecord[];
+  alerts: Record<number, string>;
 }

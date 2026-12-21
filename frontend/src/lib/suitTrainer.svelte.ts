@@ -15,12 +15,38 @@ interface Saved {
   at: Record<Level, number>;
   /** Your line's chance over the best, per puzzle id, latest try. */
   results: Record<string, number>;
+  /** Every puzzle played out, oldest first, to look at again. */
+  tries?: SuitTry[];
 }
+
+/** A puzzle played out: the layout the defenders held and your cards, which
+ *  replay the play exactly (the defenders' cards follow from them). */
+export interface SuitTry {
+  id: number;
+  layout: number;
+  plays: [DSeat, number][];
+  kept: number;
+}
+
+/** At most this many tries are kept, the oldest dropped first. */
+export const MAX_TRIES = 500;
+
+const isTry = (v: unknown): v is SuitTry => {
+  const t = v as SuitTry;
+  return typeof t === 'object' && t !== null && Number.isInteger(t.id) && Number.isInteger(t.layout)
+    && Number.isFinite(t.kept) && Array.isArray(t.plays)
+    && t.plays.every((x) => Array.isArray(x) && (x[0] === 'N' || x[0] === 'S') && Number.isInteger(x[1]));
+};
 
 export class SuitTrainer {
   level = $state<Level>('easy');
   at = $state<Record<Level, number>>({ easy: 0, medium: 0, hard: 0 });
   results = $state<Record<string, number>>({});
+  tries = $state.raw<SuitTry[]>([]);
+  /** A try from the history, replayed for a look. */
+  viewing = $state.raw<SuitPlay | null>(null);
+  /** Your cards in the play now, to save with its try. */
+  private plays: [DSeat, number][] = [];
   play = $state.raw<SuitPlay | null>(null);
   /** Bumped after every card, since SuitPlay changes in place. */
   version = $state(0);
@@ -37,6 +63,7 @@ export class SuitTrainer {
         if (LEVELS.includes(s.level)) this.level = s.level;
         this.at = { ...this.at, ...s.at };
         this.results = s.results ?? {};
+        this.tries = Array.isArray(s.tries) ? s.tries.filter(isTry) : [];
       }
     } catch { /* a damaged save starts afresh */ }
   }
@@ -57,7 +84,7 @@ export class SuitTrainer {
 
   private save() {
     try {
-      this.storage?.setItem(KEY, JSON.stringify({ level: this.level, at: this.at, results: this.results }));
+      this.storage?.setItem(KEY, JSON.stringify({ level: this.level, at: this.at, results: this.results, tries: this.tries }));
     } catch { /* storage full or off: play on */ }
   }
 
@@ -66,6 +93,7 @@ export class SuitTrainer {
   start(now = false) {
     this.loading = true;
     this.play = null;
+    this.plays = [];
     const go = () => {
       this.play = new SuitPlay(this.puzzle, (sol) => drawLayout(sol, this.random));
       this.loading = false;
@@ -84,8 +112,10 @@ export class SuitTrainer {
     const p = this.play;
     if (!p) return;
     p.play(seat, card);
+    this.plays.push([seat, card]);
     if (p.done) {
       this.results = { ...this.results, [p.puzzle.id]: p.kept };
+      this.tries = [...this.tries, { id: p.puzzle.id, layout: p.layout, plays: this.plays, kept: p.kept }].slice(-MAX_TRIES);
       this.save();
       this.onFinish?.(p);
     }
@@ -96,6 +126,27 @@ export class SuitTrainer {
     this.at = { ...this.at, [this.level]: this.at[this.level] + 1 };
     this.save();
     this.start(now);
+  }
+
+  /** The puzzle a try was on, and its number within its level (from 1). */
+  puzzleOf(t: SuitTry): { puzzle: SuitPuzzle; number: number } | null {
+    const puzzle = ALL_PUZZLES.find((p) => p.id === t.id);
+    return puzzle ? { puzzle, number: this.puzzlesAt(puzzle.level).indexOf(puzzle) + 1 } : null;
+  }
+
+  /** Replay try `index` for a look (null closes it). False if it no longer replays. */
+  open(index: number | null): boolean {
+    const t = index === null ? undefined : this.tries[index];
+    const found = t && this.puzzleOf(t);
+    if (!t || !found) { this.viewing = null; return false; }
+    try {
+      const p = new SuitPlay(found.puzzle, t.layout);
+      for (const [seat, card] of t.plays) p.play(seat, card);
+      this.viewing = p.done ? p : null;
+    } catch {
+      this.viewing = null;
+    }
+    return this.viewing !== null;
   }
 
   /** Puzzles tried at a level, and how many you played the best line on. */

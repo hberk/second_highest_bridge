@@ -7,7 +7,7 @@
   import { holdingText, rankName, type DSeat, type PSeat, type Play } from '../engine/suitCombos';
   import { LEVELS, type Level, type SuitTrainer } from '../suitTrainer.svelte';
 
-  let { suit }: { suit: SuitTrainer } = $props();
+  let { suit, history = $bindable(false) }: { suit: SuitTrainer; history?: boolean } = $props();
 
   const NAME: Record<PSeat, string> = { N: 'North', E: 'East', S: 'South', W: 'West' };
   const LEVEL_NAME: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
@@ -19,7 +19,7 @@
   // SuitPlay changes in place: read `version` so these follow every card.
   const view = $derived.by(() => {
     void suit.version;
-    const p = suit.play;
+    const p = suit.viewing ?? suit.play;
     if (!p) return null;
     const last = p.tricks.at(-1) ?? null;
     return {
@@ -39,6 +39,14 @@
   /** A list of cards the way people say it: "♠A, ♠K or ♠9". */
   const orList = (cs: string[]) => (cs.length < 2 ? cs.join('') : `${cs.slice(0, -1).join(', ')} or ${cs.at(-1)}`);
   const seatOf = (plays: Play[], seat: PSeat) => plays.find(([s]) => s === seat)?.[1];
+  /** The history: every try, newest first, with its puzzle. */
+  let missedOnly = $state(false);
+  const rows = $derived.by(() => {
+    if (!history) return [];
+    return suit.tries.map((t, i) => ({ t, i, found: suit.puzzleOf(t) }))
+      .filter((r) => r.found && (!missedOnly || r.t.kept < 1 - 1e-9)).reverse();
+  });
+  const head = $derived(suit.viewing ? suit.puzzleOf({ id: suit.viewing.puzzle.id, layout: 0, plays: [], kept: 0 }) : null);
   const shown = $derived(view ? (view.trick.length ? view.trick : view.last?.plays ?? []) : []);
 </script>
 
@@ -62,18 +70,46 @@
 
 <div class="table-screen sp">
   <div class="table-body scroll">
+    {#if history && !suit.viewing}
+      <div class="sp-hist">
+        <div class="bh-head"><b>Suit play history</b><button class="link-btn" onclick={() => (history = false)}>Back</button></div>
+        <div class="bh-chips" role="group" aria-label="Show">
+          <button class:on={!missedOnly} onclick={() => (missedOnly = false)}>All</button>
+          <button class:on={missedOnly} onclick={() => (missedOnly = true)}>Missed the best line</button>
+        </div>
+        {#if !rows.length}
+          <p class="bt-note bh-empty">{suit.tries.length ? 'No puzzles here.' : 'Puzzles you play show up here.'}</p>
+        {/if}
+        {#each rows as r (r.i)}
+          {@const f = r.found!}
+          {@const best = r.t.kept >= 1 - 1e-9}
+          <button class="bh-row" onclick={() => suit.open(r.i)}>
+            <span class="sp-hl">{LEVEL_NAME[f.puzzle.level]}<br>{f.number}</span>
+            <span class="bh-c">♠ {f.puzzle.north.replace('T', '10')} <span class="dim">opp</span> {f.puzzle.south.replace('T', '10')}<small class="sp-hm">make {f.puzzle.target}</small></span>
+            <span class="bh-d" class:bad={!best}>{best ? '✓' : pct(r.t.kept)}<small>{best ? 'best line' : 'of best'}</small></span>
+            <span class="bh-go" aria-hidden="true">›</span>
+          </button>
+        {/each}
+      </div>
+    {:else}
     <header class="sp-head">
+      {#if !head}
       <div class="sp-levels" role="group" aria-label="Level">
         {#each LEVELS as l (l)}
           <button class:on={suit.level === l} aria-pressed={suit.level === l} onclick={() => suit.setLevel(l)}>{LEVEL_NAME[l]}</button>
         {/each}
       </div>
-      <b class="sp-title">Suit play · puzzle {suit.number}</b>
+      {/if}
+      {#if head}
+        <div class="bh-head sp-back"><b>{LEVEL_NAME[head.puzzle.level]} · puzzle {head.number}</b><button class="link-btn" onclick={() => suit.open(null)}>Back to history</button></div>
+      {:else}
+        <b class="sp-title">Suit play · puzzle {suit.number}</b>
+      {/if}
       {#if !view?.done}
         <div class="sp-sub">No trump · lead from either hand</div>
         <span class="sp-goal">Make {suit.puzzle.target} {suit.puzzle.target === 1 ? 'trick' : 'tricks'}</span>
       {:else}
-        <div class="sp-sub">♠ {holdingText(view.p.sol.north)} opposite {holdingText(view.p.sol.south)} · make {suit.puzzle.target}</div>
+        <div class="sp-sub">♠ {holdingText(view.p.sol.north)} opposite {holdingText(view.p.sol.south)} · make {view.p.puzzle.target}</div>
       {/if}
     </header>
 
@@ -184,14 +220,23 @@
       </section>
 
       <div class="sp-btns">
-        <button class="btn ghost big" onclick={() => suit.start()}>Try again</button>
-        <button class="btn primary big" onclick={() => suit.next()}>Next puzzle</button>
+        {#if suit.viewing}
+          <button class="btn primary big" onclick={() => suit.open(null)}>Back to history</button>
+        {:else}
+          <button class="btn ghost big" onclick={() => suit.start()}>Try again</button>
+          <button class="btn primary big" onclick={() => suit.next()}>Next puzzle</button>
+        {/if}
       </div>
+    {/if}
     {/if}
   </div>
 </div>
 
 <style>
+  .sp-hist { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 16px; }
+  .sp-hl { width: 3.6em; font-size: 11px; color: var(--dim); line-height: 1.25; }
+  .sp-hm { display: block; font-size: 11.5px; font-weight: 500; color: var(--dim); }
+  .sp-back { margin-bottom: 4px; }
   .sp-head { text-align: center; padding: 6px 12px 0; }
   .sp-levels { display: inline-flex; gap: 6px; margin-bottom: 6px; }
   .sp-levels button { background: none; border: 1px solid var(--line-2); color: var(--dim); border-radius: 14px; padding: 3px 12px; font-size: 12.5px; font-weight: 600; }

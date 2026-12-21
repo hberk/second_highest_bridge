@@ -59,7 +59,8 @@ describe('Bidding training', () => {
       expect(r.score).toBe(r.robotScore);
       expect(r.checks.every((c) => c.call === c.robot)).toBe(true);
       expect(t.hint()).toBeNull();
-      expect(t.log.at(-1)).toEqual({ deal_id: r.dealId, board_num: t.boardNum, score: r.score, par: r.par.score, diff: r.diff });
+      expect(t.log.at(-1)).toEqual({ deal_id: r.dealId, board_num: t.boardNum, score: r.score, par: r.par.score, diff: r.diff,
+        calls: t.calls, alerts: t.alerts });
       expect(render(TrainerView, { props: { trainer: t } }).body).not.toContain('bid-hint');
       t.newBoard();
     }
@@ -314,5 +315,59 @@ describe('A robot reads your call as the robots would mean it', () => {
       expect(t.calls[at - 1], `training deal ${id}`).toEqual(['West', 'Pass']);
       expect(t.calls[at], `training deal ${id}`).toEqual(['North', '1NT']);
     }
+  });
+
+  it('opens a board from the history with the recap it had', () => {
+    const storage = new MemoryStorage();
+    const t = new Trainer(storage as unknown as Storage, prng(11));
+    const recaps = [];
+    for (let n = 0; n < 4; n++) {
+      bidBoard(t, n);
+      recaps.push({ recap: t.recap!, calls: [...t.calls], hands: t.hands });
+      t.newBoard();
+    }
+    // A reload keeps the auctions, and each board opens to the same recap.
+    const again = new Trainer(storage as unknown as Storage, prng(12));
+    recaps.forEach((was, i) => {
+      again.open(i);
+      const v = again.viewing!;
+      expect(v.calls).toEqual(was.calls);
+      expect(v.hands).toEqual(was.hands);
+      expect(v.recap).toEqual(was.recap);
+      expect(again.contractOf(again.log[i])).toEqual(was.recap.contract);
+      expect(again.robotScoreOf(again.log[i])).toBe(was.recap.robotScore);
+    });
+    const html = render(TrainerView, { props: { trainer: again } }).body;
+    expect(html).toContain('Back to history');
+    expect(html).not.toContain('Next board');
+    // The board being bid waits underneath.
+    const board = again.boardNum;
+    again.open(null);
+    expect(again.viewing).toBeNull();
+    expect(again.boardNum).toBe(board);
+    expect(render(TrainerView, { props: { trainer: again, history: true } }).body).toContain('Bidding history');
+  });
+
+  it('opens a board saved before auctions were kept, with its score only', () => {
+    const storage = new MemoryStorage();
+    const t = new Trainer(storage as unknown as Storage, prng(13));
+    bidBoard(t, 1);
+    const r = t.recap!;
+    const saved = JSON.parse(storage.getItem(TRAINING_KEY)!);
+    for (const e of saved.log) { delete e.calls; delete e.alerts; }
+    // A damaged auction is dropped the same way.
+    saved.log.push({ ...saved.log[0], calls: [['South', 7]], alerts: {} });
+    storage.setItem(TRAINING_KEY, JSON.stringify(saved));
+    const again = new Trainer(storage as unknown as Storage, prng(14));
+    expect(again.log).toHaveLength(2);
+    expect(again.log[1].calls).toBeUndefined();
+    again.open(0);
+    const v = again.viewing!;
+    expect(v.calls).toBeNull();
+    expect(v.recap.score).toBe(r.score);
+    expect(v.recap.diff).toBe(r.diff);
+    expect(v.recap.robotCalls).toEqual(r.robotCalls);
+    expect(again.contractOf(again.log[0])).toBeUndefined();
+    expect(render(TrainerView, { props: { trainer: again } }).body).toContain("Your auction wasn't saved");
   });
 });
