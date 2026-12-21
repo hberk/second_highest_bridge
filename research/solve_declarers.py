@@ -42,12 +42,14 @@ DECLARER_OF = {'East': 'North', 'South': 'East', 'West': 'South', 'North': 'West
 SIDE_OF = {'North': 'N/S', 'South': 'N/S', 'East': 'E/W', 'West': 'E/W'}
 
 
-def solve(deal: dict, strain: str) -> dict:
+def solve(deal: dict, strain: str, ruleset: str | None = None) -> dict:
     payload = {
         'hands': deal['hands'],
         'strain': strain,
         'queries': [{'leader': leader, 'trick': []} for leader in LEADERS],
     }
+    if ruleset:
+        payload['ruleset'] = ruleset
     started = time.perf_counter()
     proc = subprocess.run([str(RUST_EXE)], input=json.dumps(payload),
                           capture_output=True, text=True)
