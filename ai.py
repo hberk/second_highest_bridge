@@ -4508,7 +4508,7 @@ SAMPLED_DEFENCE_LEAD = True
 #: ...and in notrump too (Dec 21 board, NT by East: North's 9♥ from 9-6
 #: blocked South's K-T-8-5; the suit plan hands out entries for free, the
 #: solved layouts don't) (measurement switch).
-SAMPLED_DEFENCE_LEAD_NT = False
+SAMPLED_DEFENCE_LEAD_NT = True
 #: ...from this many cards in hand.
 SAMPLED_DEFENCE_CARDS = 8
 #: The most cards a hand at which the sampled search starts.
