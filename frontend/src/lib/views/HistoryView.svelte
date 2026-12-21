@@ -168,12 +168,12 @@
   const tables = new Map<string, DdTable>();
   const table = $derived.by(() => {
     if (!hb) return null;
-    const k = dealKey(hb.initial_hands);
+    const k = (hb.ruleset ?? '') + '|' + dealKey(hb.initial_hands);
     let t = tables.get(k);
-    if (!t) tables.set(k, (t = new DdTable(hb.initial_hands)));
+    if (!t) tables.set(k, (t = new DdTable(hb.initial_hands, hb.ruleset ?? null)));
     return t;
   });
-  const par = $derived(table?.done ? parOf(table.tricks, hb.vulnerability) : null);
+  const par = $derived(table?.done ? parOf(table.tricks, hb.vulnerability, hb.ruleset ?? null) : null);
   function solveTable(): void {
     for (const t of tables.values()) if (t !== table) t.stop();
     table?.start();
@@ -189,8 +189,8 @@
     ? Object.fromEntries(PLAYERS.map((p) => [p, `${p} · ${role(hb.contract!, p).toLowerCase()}`])) as Record<Seat, string>
     : null);
   const trickLine = $derived(!view || !view.trick.length || !hb?.contract ? ''
-    : view.winner ? trickTaken(view.trick, hb.contract.trump, view.winner, view.trickNum)
-      : winningSoFar(view.trick, hb.contract.trump));
+    : view.winner ? trickTaken(view.trick, hb.contract.trump, view.winner, view.trickNum, 'South', hb.ruleset ?? null)
+      : winningSoFar(view.trick, hb.contract.trump, 'South', hb.ruleset ?? null));
 
   // On a phone West and East get a third of the width, too narrow for marks
   // under the cards: the side to play gets the wider column.

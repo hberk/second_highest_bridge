@@ -14,6 +14,7 @@
 import { RANKS, STRAIN_SYMBOLS, SUITS, card, parseBid, sortHand, type Card, type Suit } from './engine/card';
 import { AuctionState } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
+import { FORCED_ALERT } from './engine/belt';
 import { understoodAlert } from './engine/gib';
 
 /** Hands asked per auction: about 100 ms on a laptop. */
@@ -72,7 +73,9 @@ export function sampleHand(rnd: () => number): Card[] {
  *  A call no sampled hand made is missing: the system has no meaning for it
  *  here that the sample found. */
 export function callMeanings(auction: AuctionState, hands = SAMPLE_HANDS): Map<string, string> {
-  return sampled(auction, hands).meanings;
+  const meanings = sampled(auction, hands).meanings;
+  // Buy it or belt it: a double that can't be a pass shows nothing.
+  return auction.mustBelt() ? new Map([...meanings, ['X', FORCED_ALERT]]) : meanings;
 }
 
 /** Hits per call that `callMeaning` reads, then stops: `ENOUGH` in meanings.py. */

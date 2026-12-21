@@ -9,7 +9,7 @@
   import Strain from './Strain.svelte';
   import { POSITION_CLASS, partnerOf, seatAt, type Position } from '../seats';
 
-  let { calls, alerts, dealer, turn = null, me = 'South', names = {} }: {
+  let { calls, alerts, dealer, turn = null, me = 'South', names = {}, mustBelt = null }: {
     calls: CallRecord[];
     alerts: Record<number, string>;
     dealer: Seat;
@@ -18,6 +18,8 @@
     me?: Seat;
     /** People's names by seat, at a multiplayer table. */
     names?: Partial<Record<Seat, string>>;
+    /** Buy it or belt it: the bid you may not pass, when it's your call. */
+    mustBelt?: string | null;
   } = $props();
 
   const POSITIONS: Position[] = ['top', 'left', 'right', 'bottom'];
@@ -97,7 +99,10 @@
     </div>
   {/each}
   <div class="af-center" aria-live="polite">
-    {#if shown !== null}
+    {#if mustBelt}
+      <span class="af-center-head">Buy it or belt it</span>
+      <span class="af-center-text">You can't pass {@render callText(mustBelt, true)}: double it or bid.</span>
+    {:else if shown !== null}
       {@const [who, call] = calls[shown]}
       <span class="af-center-head">{who === me ? 'Your' : `${names[who] ?? who}'s`} {@render callText(call, true)}</span>
       <span class="af-center-text">{alerts[shown]}</span>

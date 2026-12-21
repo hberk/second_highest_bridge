@@ -36,7 +36,7 @@
     try { navigator.sendBeacon('/visit', document.referrer); } catch { /* never in the way */ }
   }
 
-  const game = new Game();
+  const game = new Game(undefined, undefined, undefined, settings.game);
   const trainer = new Trainer();
   const suit = new SuitTrainer();
 
@@ -130,6 +130,13 @@
     window.scrollTo(0, 0);
   }
 
+  /** Play the game picked on Home. A board of the other game is put away
+   *  for a new one under the picked rules; your own board carries on. */
+  function play(): void {
+    if (game.ruleset !== settings.game) game.newBoard();
+    go('table');
+  }
+
   /** From a finished challenge board to the review of both boards. */
   async function review(): Promise<void> {
     go('challenge');
@@ -140,6 +147,11 @@
   $effect(() => {
     settings.applyDeck();
     settings.save();
+  });
+  // The next solo board is dealt under the game picked on Home.
+  $effect(() => {
+    const picked = settings.game;
+    untrack(() => { game.nextRuleset = picked; });
   });
   // Reacts to the setting only; switching it on mid-trick plays a card that
   // is already forced.
@@ -167,7 +179,7 @@
 {/snippet}
 
 {#if screen === 'home'}
-  <HomeView {game} onplay={() => go('table')} ontraining={() => go('training')} onchallenge={() => go('challenge')}
+  <HomeView {game} onplay={play} ontraining={() => go('training')} onchallenge={() => go('challenge')}
     onhowto={() => go('howto')} onhistory={() => go('history')} onsettings={() => (settingsOpen = true)}
     onfriends={playWithFriends} shareNotice={SHARING && settings.shareResults && !settings.shareNoticeSeen}
     onsharenoticed={() => (settings.shareNoticeSeen = true)} />

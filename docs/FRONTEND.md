@@ -41,6 +41,22 @@ remains the reference.
   `new Game(storage, random)` takes the random source that deals and picks
   challenge deals; every test passes a seeded one (`prng` from `meanings.ts`),
   since an unseeded "at least once in ten boards" check failed CI by chance.
+- **Two games (2026-12-21).** Home's title is "Bridge, with the rules
+  changed". Two tiles pick the game: Second highest or Buy it or belt it
+  (`settings.game`, remembered). Play deals under the picked rules
+  (`Game.nextRuleset`; a board of the other game is put away for a new one).
+  The board keeps its `ruleset` in the live save and in its History record,
+  which writes it only for Belt, so older boards read as before. Belt boards
+  get a BELT chip by the board number. In the forced seat, Pass is out of
+  `legalCalls`, and the felt says "You can't pass 1♥: double it or bid."
+  (`AuctionFelt` `mustBelt`). Your forced double reads to the robots as
+  `belt.FORCED_ALERT`. Robots dispatch through `belt.robotBidExplained` /
+  `robotPlay`. The trick line, claim check, History replayer and DD table all
+  take the ruleset, and the replayer and table call the WASM solver with
+  `HIGHEST_FLAG`. `installWasmSampledSolver` also installs Belt's sampled
+  solver (`setBeltSolver`). Training, Challenge and friends' tables are
+  second highest only for now: Home disables them while Belt is picked.
+  Tests: `beltGame.test.ts`.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are

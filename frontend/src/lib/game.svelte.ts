@@ -8,7 +8,9 @@ import {
   ALERT_MAX, AuctionState, DEALER_ROTATION, PARTNERSHIP, PLAYERS, VUL_ROTATION, cleanAlert, clockwiseFrom, legalPlays, resolveTrick,
   type CallRecord, type Contract, type Play,
 } from './engine/auction';
-import { aiBidExplained, aiPlay, visibleHands } from './engine/ai';
+import { shownLengths, visibleHands } from './engine/ai';
+import { FORCED_ALERT, forcedDoubles, robotBidExplained, robotPlay } from './engine/belt';
+import { BELT, DEFAULT_RULESET, checkRuleset, type Ruleset } from './engine/rulesets';
 import { scoreContract, type ScoreResult } from './engine/scoring';
 import * as challenge from './engine/challenge';
 import type { Grade, RobotTable, TrickLog } from './engine/challenge';
@@ -72,6 +74,8 @@ interface LiveBoard {
   tricks: Play[][];
   /** The trick on the table, while it is being played. */
   trick: Play[];
+  /** The game's rules; left out (second highest) on boards saved before Belt. */
+  ruleset?: Ruleset;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -129,6 +133,11 @@ export class Game {
   tricksLog = $state<TrickLog[]>([]);
   result = $state.raw<ScoreResult | null>(null);
   challengeId = $state<number | null>(null);
+  /** The rules of the board in play (engine/rulesets.ts). */
+  ruleset = $state<Ruleset>(DEFAULT_RULESET);
+  /** The game picked on Home: the next solo board is dealt under it. A
+   *  challenge board is always second highest (Belt has no solved deals yet). */
+  nextRuleset: Ruleset = DEFAULT_RULESET;
   challenge = $state.raw<ChallengeResult | null>(null);
   history = $state<HistoryRecord[]>([]);
   challengeLog = $state<ChallengeLogEntry[]>([]);
@@ -156,7 +165,7 @@ export class Game {
   liveAlerts = $derived(liveAlertsFor(this.calls, this.alerts, (i) => this.calls[i]?.[0] === this.mySeat));
 
   auction = $derived.by(() => {
-    const a = new AuctionState(this.dealer, this.vulnerability);
+    const a = new AuctionState(this.dealer, this.vulnerability, this.ruleset);
     for (const [p, c] of this.calls) a.applyCall(p, c);
     return a;
   });
@@ -180,8 +189,10 @@ export class Game {
    *  browser's localStorage by default, null (nothing kept) in Node.
    *  `random` deals the boards and picks challenge deals; tests seed it. */
   constructor(private storage: Storage | null = browserStorage(),
-              private random: () => number = Math.random, mySeat: Seat = 'South') {
+              private random: () => number = Math.random, mySeat: Seat = 'South',
+              ruleset: Ruleset = DEFAULT_RULESET) {
     this.mySeat = mySeat;
+    this.nextRuleset = ruleset;
     const saved = loadRepriced(storage);
     if (saved) {
       this.boardNum = saved.boardNum;
@@ -221,6 +232,7 @@ export class Game {
         phase: this.phase,
         tricks,
         trick: this.phase === 'playing' ? this.trick : [],
+        ...(this.ruleset === BELT ? { ruleset: BELT } : {}),
       };
       this.storage.setItem(LIVE_KEY, JSON.stringify($state.snapshot(live)));
     } catch {
@@ -253,6 +265,8 @@ export class Game {
     const n = boardNum as number;
     const dealer = DEALER_ROTATION[(n - 1) % 4];
     const vul = VUL_ROTATION[(n - 1) % 16];
+    const ruleset = checkRuleset(v.ruleset as string | undefined);
+    if (ruleset === BELT && v.challengeId != null) return false;
 
     // The deal: 52 different cards, 13 a hand.
     if (!isObj(v.hands)) return false;
@@ -274,7 +288,7 @@ export class Game {
 
     // The auction, call by call by the rules (applyCall throws on a wrong one).
     if (!Array.isArray(v.calls)) return false;
-    const auction = new AuctionState(dealer, vul);
+    const auction = new AuctionState(dealer, vul, ruleset);
     const calls: CallRecord[] = v.calls.map((c) => {
       if (!Array.isArray(c) || c.length !== 2 || typeof c[1] !== 'string') throw new Error('call');
       auction.applyCall(c[0], c[1]);
@@ -321,7 +335,7 @@ export class Game {
     };
     for (const plays of tricks) {
       playOut(plays, true);
-      const winner = resolveTrick(plays, contract!.trump);
+      const winner = resolveTrick(plays, contract!.trump, ruleset);
       log.push({ trick_num: log.length + 1, leader: leader!, plays, winner,
         winning_card: plays.find(([p]) => p === winner)![1] });
       leader = winner;
@@ -332,6 +346,7 @@ export class Game {
     this.boardNum = n;
     this.dealer = dealer;
     this.vulnerability = vul;
+    this.ruleset = ruleset;
     this.initialHands = copyHands(hands);
     this.hands = left;
     this.calls = calls;
@@ -421,6 +436,7 @@ export class Game {
     this.boardNum = n;
     this.dealer = DEALER_ROTATION[(n - 1) % 4];
     this.vulnerability = VUL_ROTATION[(n - 1) % 16];
+    this.ruleset = dealId === null ? this.nextRuleset : DEFAULT_RULESET;
     // A challenge board comes from the solved library, so every contract it
     // can reach already has an exact trick count.
     const hands = dealId === null ? deal(this.random) : challenge.handsFor(dealId);
@@ -455,12 +471,12 @@ export class Game {
   // ── Auction ────────────────────────────────────────────────────────────────
 
   private advanceAuction(): void {
-    const auction = new AuctionState(this.dealer, this.vulnerability);
+    const auction = new AuctionState(this.dealer, this.vulnerability, this.ruleset);
     for (const [p, c] of this.calls) auction.applyCall(p, c);
     while (!auction.isComplete) {
       const who = auction.currentPlayer();
       if (who === this.mySeat) break;
-      const [call, why] = aiBidExplained(who, this.hands[who], auction, this.robotAlerts());
+      const [call, why] = robotBidExplained(who, this.hands[who], auction, this.robotAlerts());
       this.alerts[auction.calls.length] = why;
       auction.applyCall(who, call);
       this.calls.push([who, call]);
@@ -476,6 +492,7 @@ export class Game {
       // passedOutCount, never from history, so it isn't counted twice.
       this.history.push({
         board_num: this.boardNum,
+        ...this.rulesetField(),
         dealer: this.dealer,
         vulnerability: this.vulnerability,
         initial_hands: this.initialHands,
@@ -503,8 +520,17 @@ export class Game {
   /** What a robot bidder reads, by call: the robots' own alerts, and the
    *  human's calls as the robots would mean them, never the self-alerts. */
   private robotAlerts(): Record<number, string> {
-    return robotReadings(this.dealer, this.vulnerability, this.calls, this.alerts, this.isHumanCall,
+    const read = robotReadings(this.dealer, this.vulnerability, this.calls, this.alerts, this.isHumanCall,
       this.gibReadings);
+    // Your forced double shows nothing, as the robots' own does.
+    if (this.ruleset === BELT) for (const i of forcedDoubles(this.auction)) read[i] = FORCED_ALERT;
+    return read;
+  }
+
+  /** A record's ruleset, written only for Belt: older boards and second
+   *  highest ones read the same as before. */
+  private rulesetField(): { ruleset?: Ruleset } {
+    return this.ruleset === BELT ? { ruleset: BELT } : {};
   }
 
   /** GIB's reading of each human call, by auction (`meanings.gib_alert` in Python). */
@@ -512,7 +538,10 @@ export class Game {
 
   /** The lengths the bidding showed, for the robots' play (`alerts.ts`). */
   robotShown() {
-    return robotShown(this.dealer, this.vulnerability, this.calls, this.alerts, this.isHumanCall, this.gibReadings);
+    if (this.ruleset !== BELT) {
+      return robotShown(this.dealer, this.vulnerability, this.calls, this.alerts, this.isHumanCall, this.gibReadings);
+    }
+    return shownLengths(this.calls.map(([p, c]) => [p, c] as [Seat, string]), this.robotAlerts(), this.vulnerability);
   }
 
   /** `alert` is the player's own explanation of the call, as a self-alert on
@@ -619,7 +648,7 @@ export class Game {
         continue;
       }
       const hands = $state.snapshot(this.hands) as Record<Seat, Card[]>;
-      const c = aiPlay(player, hands[player], $state.snapshot(this.trick) as Play[],
+      const c = robotPlay(this.ruleset, player, hands[player], $state.snapshot(this.trick) as Play[],
         contract.trump, this.played, visibleHands(player, contract, hands),
         ($state.snapshot(this.tricksLog) as TrickLog[]).map((e) => e.plays), this.robotShown());
       removeCard(this.hands[player], c);
@@ -648,7 +677,7 @@ export class Game {
 
   private endTrick(): void {
     const trick = $state.snapshot(this.trick) as Play[];
-    const winner = resolveTrick(trick, this.trump);
+    const winner = resolveTrick(trick, this.trump, this.ruleset);
     this.tricksTaken[PARTNERSHIP[winner]] += 1;
     this.trickWinner = winner;
     this.phase = 'trick_done';
@@ -683,6 +712,7 @@ export class Game {
     this.gradeChallenge();
     this.history.push({
       board_num: this.boardNum,
+      ...this.rulesetField(),
       dealer: this.dealer,
       vulnerability: this.vulnerability,
       initial_hands: this.initialHands,

@@ -16,6 +16,7 @@ import type { ScoreLine } from './table/protocol';
 import { otherSideOf, partnerOf, seatAt, sideOf } from './seats';
 import { settings } from './settings.svelte';
 import { CLAIM_MAX_LEFT, type ClaimPosition } from './claim';
+import { highestWins, type Ruleset } from './engine/rulesets';
 
 export const SEATS: Seat[] = ['North', 'East', 'South', 'West'];
 
@@ -37,6 +38,8 @@ export interface TableSource {
   /** The host starts a new match (multiplayer only). */
   rematch?(): void;
   readonly boardNum: number;
+  /** The game's rules; absent at a multiplayer table (second highest only). */
+  readonly ruleset?: Ruleset;
   readonly dealer: Seat;
   readonly vulnerability: Vulnerability;
   /** The cards you can see in each hand; a hidden hand is empty. */
@@ -197,6 +200,7 @@ export class TableModel {
       trump: c.strain,
       plays: $state.snapshot(this.game.tricksLog.flatMap((t) => t.plays)) as Play[],
       leader: from,
+      highest: highestWins(this.game.ruleset),
     };
   }
 
@@ -254,6 +258,18 @@ export class TableModel {
     const shape = (['S', 'H', 'D', 'C'] as const).map(len).join('-');
     return { hcp: hcp(h), value: ev.total_pts.toFixed(1), shape };
   });
+
+  /** Buy it or belt it: the bid you may not pass, while it's your call. */
+  beltBid = $derived.by((): string | null => {
+    const a = this.game.auction;
+    if (!a.mustBelt() || a.currentPlayer() !== this.me || !a.highestBid) return null;
+    return `${a.highestBid[0]}${a.highestBid[1]}`;
+  });
+
+  /** The game is Buy it or belt it. */
+  get belt(): boolean {
+    return this.game.ruleset === 'belt';
+  }
 
   // ── Last trick ─────────────────────────────────────────────────────────────
   // A peek belongs to the moment it was asked for: as soon as a card is played

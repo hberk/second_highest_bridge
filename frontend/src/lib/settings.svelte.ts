@@ -31,6 +31,9 @@ export const DECK_HELP: Record<DeckName, string> = {
 
 const KEY = 'shb-settings';
 
+/** The game picked on Home (engine/rulesets.ts ids). */
+export type GameName = 'second_highest' | 'belt';
+
 interface Stored {
   deck: DeckName;
   trumpFirst: boolean;
@@ -40,6 +43,7 @@ interface Stored {
   alwaysNext: boolean;
   shareResults: boolean;
   shareNoticeSeen: boolean;
+  game: GameName;
 }
 
 function load(): Partial<Stored> {
@@ -68,6 +72,8 @@ class Settings {
   shareResults = $state(true);
   /** The home screen's one-line notice about sharing has been closed. */
   shareNoticeSeen = $state(false);
+  /** The game picked on Home: Play deals its next board under these rules. */
+  game = $state<GameName>('second_highest');
 
   constructor() {
     const s = load();
@@ -79,6 +85,7 @@ class Settings {
     if (typeof s.alwaysNext === 'boolean') this.alwaysNext = s.alwaysNext;
     if (typeof s.shareResults === 'boolean') this.shareResults = s.shareResults;
     if (typeof s.shareNoticeSeen === 'boolean') this.shareNoticeSeen = s.shareNoticeSeen;
+    if (s.game === 'second_highest' || s.game === 'belt') this.game = s.game;
   }
 
   save(): void {
@@ -89,6 +96,7 @@ class Settings {
         autoPlay: this.autoPlay, fastPlay: this.fastPlay,
         alwaysNext: this.alwaysNext,
         shareResults: this.shareResults, shareNoticeSeen: this.shareNoticeSeen,
+        game: this.game,
       }));
     } catch {
       // Not remembered; the page still works.

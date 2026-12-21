@@ -118,7 +118,7 @@
 <div class="dk-table">
   <!-- ── Board facts ─────────────────────────────────────────────────────── -->
   <div class="dk-strip">
-    {#snippet board()}#{game.boardNum}{#if game.challengeId !== null}<span class="dk-soft"> · challenge</span>{/if}{/snippet}
+    {#snippet board()}#{game.boardNum}{#if game.challengeId !== null}<span class="dk-soft"> · challenge</span>{/if}{#if m.belt} <span class="belt-chip">Belt</span>{/if}{/snippet}
     {@render cell('Board', board)}
     {#if m.bidding || !c}
       {#snippet dealer()}{m.name(game.dealer)}{/snippet}
@@ -178,7 +178,7 @@
         {#snippet auctionFelt()}
           <div class="dk-felt">
             <AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
-              turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} />
+              turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid} />
           </div>
         {/snippet}
         {@render seats(auctionFelt)}
@@ -187,7 +187,7 @@
             <span class="eyebrow">Your hand · {me}</span>
             {#if game.canUndo}<button class="chip-btn" onclick={() => game.undoBid?.()}>Undo</button>{/if}
             {#if settings.showStrength && m.strength}
-              <span class="dk-strength">HCP <strong>{m.strength.hcp}</strong> <span class="dk-sep">|</span> 2nd-highest value <strong>{m.strength.value}</strong> <span class="dk-sep">|</span> Shape <strong>{m.strength.shape}</strong></span>
+              <span class="dk-strength">HCP <strong>{m.strength.hcp}</strong> {#if !m.belt}<span class="dk-sep">|</span> 2nd-highest value <strong>{m.strength.value}</strong>{/if} <span class="dk-sep">|</span> Shape <strong>{m.strength.shape}</strong></span>
             {/if}
           </div>
           <Fan cards={game.hands[me]} size="lg" label="Your hand" />
@@ -220,9 +220,9 @@
         {@render seats(trickFelt)}
 
         {#if game.phase === 'trick_done' && game.trickWinner}
-          <p class="trick-line trick-won">{trickTaken(game.trick, game.trump, game.trickWinner, m.displayNum, me)}</p>
+          <p class="trick-line trick-won">{trickTaken(game.trick, game.trump, game.trickWinner, m.displayNum, me, game.ruleset ?? null)}</p>
         {:else if game.trick.length}
-          <p class="trick-line">{winningSoFar(game.trick, game.trump, me)}</p>
+          <p class="trick-line">{winningSoFar(game.trick, game.trump, me, game.ruleset ?? null)}</p>
         {:else}
           <p class="trick-line dim">{m.who === me ? 'Your lead.' : m.who ? `Lead from ${m.name(m.who)}'s hand.` : ''}</p>
         {/if}
@@ -292,7 +292,7 @@
                 </div>
               {/each}
             </div>
-            <p class="dk-note">{trickTaken(prevTrick.plays, game.trump, prevTrick.winner, prevTrick.trick_num, me)}</p>
+            <p class="dk-note">{trickTaken(prevTrick.plays, game.trump, prevTrick.winner, prevTrick.trick_num, me, game.ruleset ?? null)}</p>
           {:else}
             <p class="dk-note">The first trick is still being played.</p>
           {/if}

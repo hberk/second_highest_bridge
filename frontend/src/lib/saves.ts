@@ -10,6 +10,7 @@ import { RANKS, STRAINS, SUITS, VULNERABILITIES, type Card, type Seat, type Side
 import { PLAYERS, type CallRecord, type Contract } from './engine/auction';
 import type { ScoreResult } from './engine/scoring';
 import type { TrickLog } from './engine/challenge';
+import { RULESETS, type Ruleset } from './engine/rulesets';
 
 /** One challenge board's result, for the challenge log. */
 export interface ChallengeLogEntry {
@@ -28,6 +29,8 @@ export interface ChallengeLogEntry {
  *  with no Svelte in it, so the table server builds the same records. */
 export interface HistoryRecord {
   board_num: number;
+  /** The game's rules (engine/rulesets.ts); left out for second highest. */
+  ruleset?: Ruleset;
   label?: string;
   /** Loaded from LIN rather than played here: not part of the session score. */
   imported?: boolean;
@@ -108,6 +111,7 @@ export function isRecord(v: unknown): v is HistoryRecord {
   const hands = v.initial_hands;
   const taken = v.tricks_taken;
   return isCount(v.board_num) && isSeat(v.dealer)
+    && (v.ruleset === undefined || RULESETS.includes(v.ruleset as never))
     && VULNERABILITIES.includes(v.vulnerability as never)
     && isObject(hands) && PLAYERS.every((p) => Array.isArray(hands[p]) && (hands[p] as unknown[]).every(isCard))
     && Array.isArray(v.auction_calls)

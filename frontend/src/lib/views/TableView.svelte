@@ -125,7 +125,7 @@
     <!-- ── Auction ─────────────────────────────────────────────────────────── -->
     <TopBar onback={onhome}>
       {#snippet center()}
-        <div class="topbar-title">Board {game.boardNum}{game.challengeId !== null ? ' · challenge' : ''}</div>
+        <div class="topbar-title">Board {game.boardNum}{game.challengeId !== null ? ' · challenge' : ''}{#if m.belt} <span class="belt-chip">Belt</span>{/if}</div>
         <div class="topbar-sub">{m.dealsText} · <span class:vul={usVul}>{m.vul}</span></div>
       {/snippet}
       {#snippet right()}{@render gear()}{/snippet}
@@ -149,7 +149,7 @@
         </section>
       {:else}
         <AuctionFelt calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
-          turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} />
+          turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid} />
       {/if}
 
       <section class="hand-zone">
@@ -218,12 +218,12 @@
       {/if}
 
       {#if peeking && lastTrick}
-        <p class="trick-line">Previous trick. {trickTaken(lastTrick.plays, game.trump, lastTrick.winner, lastTrick.trick_num, me)}</p>
+        <p class="trick-line">Previous trick. {trickTaken(lastTrick.plays, game.trump, lastTrick.winner, lastTrick.trick_num, me, game.ruleset ?? null)}</p>
       {:else}
         {#if game.phase === 'trick_done' && game.trickWinner}
-          <p class="trick-line trick-won">{trickTaken(game.trick, game.trump, game.trickWinner, displayNum, me)}</p>
+          <p class="trick-line trick-won">{trickTaken(game.trick, game.trump, game.trickWinner, displayNum, me, game.ruleset ?? null)}</p>
         {:else if game.trick.length}
-          <p class="trick-line">{winningSoFar(game.trick, game.trump, me)}</p>
+          <p class="trick-line">{winningSoFar(game.trick, game.trump, me, game.ruleset ?? null)}</p>
         {:else}
           <p class="trick-line dim">{who === me ? 'Your lead.' : who ? `Lead from ${m.name(who)}'s hand.` : ''}</p>
         {/if}
