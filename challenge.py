@@ -31,6 +31,7 @@ from typing import Optional
 
 from ai import ai_bid_explained, ai_play, shown_lengths, visible_hands
 from bridge.scoring import score_contract
+from bridge.rulesets import forced_double
 from card import Card
 from game import AuctionState, clockwise_from, resolve_trick
 
@@ -120,7 +121,8 @@ CONTRACT_LADDER = tuple((level, strain) for level in range(1, 8) for strain in S
 GAME_LEVEL = {'C': 5, 'D': 5, 'H': 4, 'S': 4, 'NT': 3}
 
 
-def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
+def par_from_tricks(tricks, side: str, vulnerability: str = 'None',
+                    ruleset: Optional[str] = None) -> dict:
     """Duplicate par from a double dummy table: the score both sides reach when
     both bid perfectly, each knowing every card.
 
@@ -146,7 +148,13 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
     stays where it is (bidding past it scores no more), and a doubled sacrifice
     stays at the lowest level that outbids the opponents. Only the contract
     moves, never the score.
+
+    Under BELT (``bridge.rulesets``) no contract stands undoubled: one that
+    fails is doubled, and one that makes is redoubled, since declarer who
+    knows it makes redoubles and the doubler may then pass. `tricks` must then
+    come from the BELT trick rule.
     """
+    belt = forced_double(ruleset)
     other = {'N/S': 'E/W', 'E/W': 'N/S'}
     table = {(strain, s): tricks(strain, s) for strain in STRAINS for s in other}
     n = len(CONTRACT_LADDER)
@@ -159,6 +167,8 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
         contract = _contract(level, strain, owner, vulnerability)
         if taken < level + 6:
             contract['doubled'] = 'X'
+        elif belt:
+            contract['doubled'] = 'XX'
         return {'score': score_for('N/S', contract, taken), 'level': level,
                 'strain': strain, 'side': owner, 'doubled': contract['doubled'],
                 'tricks': taken}
@@ -187,7 +197,7 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
         return outcome
 
     result = dict(opening('N/S', False))
-    if result['strain'] is not None and result['doubled'] == 'None' \
+    if not belt and result['strain'] is not None and result['doubled'] == 'None' \
             and result['level'] < GAME_LEVEL[result['strain']]:
         result['level'] = min(result['tricks'] - 6, GAME_LEVEL[result['strain']] - 1)
     if side == 'E/W':

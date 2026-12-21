@@ -298,3 +298,21 @@ fn card_values_agree_with_the_fixture_whatever_the_guess() {
     assert!(checked >= 100, "only checked {checked} positions");
     eprintln!("card_values matched {checked} fixture positions");
 }
+
+/// BELT plays ordinary bridge, the highest card wins: the port must match
+/// `tests/fixtures/endings_belt.json`, the same positions solved exhaustively
+/// under that rule (`tests/fixtures/generate_endings_belt.py`).
+#[test]
+fn search_matches_the_belt_fixture() {
+    let path = fixture_path().with_file_name("endings_belt.json");
+    let text = std::fs::read_to_string(&path)
+        .expect("tests/fixtures/endings_belt.json must exist — run tests/fixtures/generate_endings_belt.py");
+    let parsed: FixtureFile = serde_json::from_str(&text).expect("fixture must be valid JSON");
+    let high = SecondHighest::build_highest();
+    for entry in &parsed.positions {
+        let position = position_of(entry);
+        let mut engine = Search::new(position.trump, &high);
+        assert_eq!(engine.value(&position), entry.ns_tricks, "{}", entry.id);
+    }
+    assert!(parsed.positions.len() > 100);
+}

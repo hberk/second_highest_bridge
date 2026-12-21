@@ -36,7 +36,7 @@ from __future__ import annotations
 from typing import Dict, Optional, Tuple
 
 from bridge.solver.bitstate import (
-    DECK_SIZE, NS_SEATS, RANKS_PER_SUIT, SEAT_COUNT, SECOND_HIGHEST,
+    DECK_SIZE, NS_SEATS, RANKS_PER_SUIT, SEAT_COUNT, SECOND_HIGHEST,  # noqa: F401
     SUIT_COUNT, SUIT_MASK, SUIT_OF, Position, cards_in, legal_moves, resolve,
     tricks_available,
 )
@@ -52,8 +52,11 @@ class Search:
 
     def __init__(self, trump: Optional[int], use_table: bool = True,
                  normalise_key: bool = True, reduce_moves: bool = True,
-                 ordering: str = 'trick'):
+                 ordering: str = 'trick', rule: tuple = SECOND_HIGHEST):
         self.trump = trump
+        #: The trick rule (``bitstate.winner_table``). Every reduction below
+        #: reads only the order of ranks, so all of them hold for either rule.
+        self.rule = rule
         self.use_table = use_table
         # Rank equivalence is used in two independent places, and they are
         # separately switchable so an ablation can attribute the win honestly.
@@ -200,7 +203,7 @@ class Search:
 
             side = seat & 1          # seats 0/2 are N/S, 1/3 are E/W
             # Who holds the trick if I contribute nothing to the winning suit
-            standing = holder[SECOND_HIGHEST[ranks]]
+            standing = holder[self.rule[ranks]]
             # Ruffing when no one else has: my trump would stand alone and win
             can_ruff = trump is not None and winning_suit != trump
 
@@ -210,7 +213,7 @@ class Search:
                     winner = seat
                 elif base <= card < ceiling:
                     rank = card - base
-                    second = SECOND_HIGHEST[ranks | (1 << rank)]
+                    second = self.rule[ranks | (1 << rank)]
                     winner = seat if second == rank else holder[second]
                 else:
                     winner = standing
@@ -277,7 +280,7 @@ class Search:
             played = trick + (card,)
 
             if len(played) == SEAT_COUNT:
-                winner = resolve(played, leader, self.trump)
+                winner = resolve(played, leader, self.trump, self.rule)
                 gained = 1 if winner in NS_SEATS else 0
                 ok = self._reach(tuple(rest), winner, need - gained,
                                  tricks_left - 1)
@@ -347,7 +350,7 @@ def solve(position: Position, use_table: bool = True,
           ordering: str = 'trick') -> int:
     """Tricks N/S take from `position`. Matches ``brute.solve`` exactly."""
     return Search(position.trump, use_table, normalise_key, reduce_moves,
-                  ordering).value(position)
+                  ordering, position.rule).value(position)
 
 
 def solve_with_nodes(position: Position, use_table: bool = True,
@@ -355,5 +358,5 @@ def solve_with_nodes(position: Position, use_table: bool = True,
                      ordering: str = 'trick') -> Tuple[int, int]:
     """``solve``, plus nodes visited — comparable to ``brute.solve_with_nodes``."""
     engine = Search(position.trump, use_table, normalise_key, reduce_moves,
-                    ordering)
+                    ordering, position.rule)
     return engine.value(position), engine.nodes

@@ -60,6 +60,20 @@ def _second_highest_table() -> tuple:
 
 SECOND_HIGHEST = _second_highest_table()
 
+
+def _highest_table() -> tuple:
+    """Rank of the highest set bit of every 13-bit mask: ordinary bridge, the
+    trick rule of the BELT ruleset (``bridge.rulesets``)."""
+    return (0,) + tuple(mask.bit_length() - 1 for mask in range(1, 1 << RANKS_PER_SUIT))
+
+
+HIGHEST = _highest_table()
+
+
+def winner_table(highest: bool) -> tuple:
+    """The trick rule as a table: HIGHEST for BELT, else SECOND_HIGHEST."""
+    return HIGHEST if highest else SECOND_HIGHEST
+
 def card_index(suit: int, rank: int) -> int:
     """Card index for a suit (0-3) and rank (0 = deuce, 12 = ace)."""
     return suit * RANKS_PER_SUIT + rank
@@ -86,8 +100,10 @@ def legal_moves(hand: int, led_suit: Optional[int]) -> int:
     return follow if follow else hand
 
 
-def resolve(plays: Tuple[int, ...], leader: int, trump: Optional[int]) -> int:
-    """Seat that wins the trick under the Second-Highest rule.
+def resolve(plays: Tuple[int, ...], leader: int, trump: Optional[int],
+            rule: tuple = SECOND_HIGHEST) -> int:
+    """Seat that wins the trick under the Second-Highest rule, or under
+    ``rule`` (``HIGHEST`` for BELT).
 
     ``plays`` holds card indices in play order, ``plays[0]`` played by
     ``leader``. Mirrors ``bridge.trick.resolve_trick``: the winning suit is
@@ -110,7 +126,7 @@ def resolve(plays: Tuple[int, ...], leader: int, trump: Optional[int]) -> int:
             ranks |= 1 << (idx - base)
 
     # SECOND_HIGHEST folds in the lone-card-wins case
-    winner = base + SECOND_HIGHEST[ranks]
+    winner = base + rule[ranks]
     return (leader + plays.index(winner)) % SEAT_COUNT
 
 
@@ -126,6 +142,8 @@ class Position(NamedTuple):
     leader: int                     # seat that led the current trick
     trick: Tuple[int, ...]          # cards played to it so far, in play order
     trump: Optional[int]
+    #: The trick rule: SECOND_HIGHEST, or HIGHEST for BELT.
+    rule: tuple = SECOND_HIGHEST
 
     @property
     def to_act(self) -> int:
@@ -154,8 +172,8 @@ class Position(NamedTuple):
         trick = self.trick + (card,)
         if len(trick) < SEAT_COUNT:
             return self._replace(hands=tuple(hands), trick=trick), None
-        winner = resolve(trick, self.leader, self.trump)
-        return Position(tuple(hands), winner, (), self.trump), winner
+        winner = resolve(trick, self.leader, self.trump, self.rule)
+        return Position(tuple(hands), winner, (), self.trump, self.rule), winner
 
 
 def tricks_available(position: Position) -> int:

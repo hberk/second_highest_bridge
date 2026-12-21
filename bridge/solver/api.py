@@ -23,6 +23,7 @@ from card import Card, RANKS, SUITS
 from game import PLAYERS
 from bridge.solver.bitstate import NS_SEATS, Position, cards_in
 from bridge.solver.convert import (
+    rule_for,
     card_to_index, cards_to_mask, index_to_card, trump_to_index,
 )
 from bridge.solver.bitstate import tricks_available
@@ -34,7 +35,8 @@ FULL_DECK = [Card(suit, rank) for suit in SUITS for rank in RANKS]
 # ── Building and checking a position ─────────────────────────────────────────
 
 def _position(hands: Dict[str, Sequence[Card]], strain: str, leader: str,
-              trick: Optional[Sequence[Card]] = None) -> Position:
+              trick: Optional[Sequence[Card]] = None,
+              ruleset: Optional[str] = None) -> Position:
     """Validate a deal and pack it. Raises ValueError on anything malformed."""
     if set(hands) != set(PLAYERS):
         missing = set(PLAYERS) - set(hands)
@@ -71,29 +73,32 @@ def _position(hands: Dict[str, Sequence[Card]], strain: str, leader: str,
         PLAYERS.index(leader),
         tuple(card_to_index(card) for card in trick),
         trump_to_index(strain),
+        rule_for(ruleset),
     )
 
 
 # ── Double dummy: every hand known ───────────────────────────────────────────
 
 def solve_deal(hands: Dict[str, Sequence[Card]], strain: str, leader: str,
-               trick: Optional[Sequence[Card]] = None) -> Dict[str, int]:
+               trick: Optional[Sequence[Card]] = None,
+               ruleset: Optional[str] = None) -> Dict[str, int]:
     """Tricks each partnership takes from here with optimal play by both sides."""
-    position = _position(hands, strain, leader, trick)
-    north_south = Search(position.trump).value(position)
+    position = _position(hands, strain, leader, trick, ruleset)
+    north_south = Search(position.trump, rule=position.rule).value(position)
     return {'N/S': north_south, 'E/W': tricks_available(position) - north_south}
 
 
 def card_values(hands: Dict[str, Sequence[Card]], strain: str, leader: str,
-                trick: Optional[Sequence[Card]] = None) -> Dict[Card, int]:
+                trick: Optional[Sequence[Card]] = None,
+                ruleset: Optional[str] = None) -> Dict[Card, int]:
     """Every legal card for the seat to act, mapped to resulting N/S tricks.
 
     This is the replayer's "what was available" analysis. One search is shared
     across all the cards, because sibling lines transpose heavily and a shared
     transposition table is most of the reason this is affordable at all.
     """
-    position = _position(hands, strain, leader, trick)
-    engine = Search(position.trump)
+    position = _position(hands, strain, leader, trick, ruleset)
+    engine = Search(position.trump, rule=position.rule)
 
     values: Dict[Card, int] = {}
     for card in cards_in(position.moves()):
@@ -104,10 +109,11 @@ def card_values(hands: Dict[str, Sequence[Card]], strain: str, leader: str,
 
 
 def best_cards(hands: Dict[str, Sequence[Card]], strain: str, leader: str,
-               trick: Optional[Sequence[Card]] = None) -> List[Card]:
+               trick: Optional[Sequence[Card]] = None,
+               ruleset: Optional[str] = None) -> List[Card]:
     """The cards that play as well as anything else, for the seat to act."""
-    position = _position(hands, strain, leader, trick)
-    values = card_values(hands, strain, leader, trick)
+    position = _position(hands, strain, leader, trick, ruleset)
+    values = card_values(hands, strain, leader, trick, ruleset)
     if not values:
         return []
     target = (max(values.values()) if position.to_act in NS_SEATS
@@ -128,7 +134,8 @@ def single_dummy(visible: Dict[str, Sequence[Card]], hidden: Dict[str, int],
                  pool: Sequence[Card], strain: str, leader: str,
                  trick: Optional[Sequence[Card]] = None, samples: int = 50,
                  deadline: Optional[float] = None,
-                 seed: Optional[int] = None) -> Dict[str, object]:
+                 seed: Optional[int] = None,
+                 ruleset: Optional[str] = None) -> Dict[str, object]:
     """Deal the unseen cards many ways, solve each, and report the spread.
 
     ``visible`` holds the seats whose cards are known, ``hidden`` maps each
@@ -163,7 +170,7 @@ def single_dummy(visible: Dict[str, Sequence[Card]], hidden: Dict[str, int],
             hands[seat] = deck[at:at + size]
             at += size
 
-        north_south = solve_deal(hands, strain, leader, trick)['N/S']
+        north_south = solve_deal(hands, strain, leader, trick, ruleset)['N/S']
         counts[north_south] = counts.get(north_south, 0) + 1
         taken += 1
 

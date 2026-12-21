@@ -54,6 +54,10 @@ struct Input {
     hands: std::collections::HashMap<String, String>,
     strain: String,
     queries: Vec<Query>,
+    /// "belt" solves under BELT's rule, the highest card wins
+    /// (bridge/rulesets.py); absent or anything else, second highest.
+    #[serde(default)]
+    ruleset: String,
 }
 
 #[derive(Serialize)]
@@ -116,7 +120,7 @@ fn run(input: Input) -> Result<Output, String> {
         return Err("queries must not be empty".to_string());
     }
 
-    let sh = SecondHighest::build();
+    let sh = if input.ruleset == "belt" { SecondHighest::build_highest() } else { SecondHighest::build() };
     let mut engine = Search::new(trump, &sh);
     let mut results = Vec::with_capacity(input.queries.len());
     let mut previous_answer: Option<i32> = None;
