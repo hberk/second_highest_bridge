@@ -70,6 +70,11 @@ impl SecondHighest {
         SecondHighest { table }
     }
 
+    /// True for `build_highest`'s table (BELT): the highest card wins.
+    pub fn is_highest(&self) -> bool {
+        self.table[0b11] == 1
+    }
+
     #[inline(always)]
     pub fn get(&self, mask: u64) -> u32 {
         self.table[mask as usize] as u32

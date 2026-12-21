@@ -198,3 +198,35 @@ def test_belt_par_counts_the_cheap_sacrifice():
     tricks = lambda strain, side: 8 if (strain, side) == ('S', 'N/S') else 4
     belt = par_from_tricks(tricks, 'N/S', 'None', BELT)
     assert (belt['level'], belt['strain'], belt['doubled'], belt['score']) == (2, 'S', 'XX', 640)
+
+
+def test_rust_belt_shortcuts_match_the_python_solver():
+    """The Rust solver's BELT-only shortcuts (sure tricks, the top trump) are
+    checked here on random endings against the Python search, which has none.
+    A wrong shortcut was caught exactly this way (2026-12-21)."""
+    import random
+    import subprocess
+    import unittest
+    from card import deal
+    exe = root_dir / 'research' / 'solver-rs' / 'target' / 'release' / 'solver-rs'
+    if not exe.exists():
+        raise unittest.SkipTest('the Rust solver is not built')
+    for seed in range(120):
+        random.seed(seed + 1000)
+        hands = deal()
+        rng = random.Random(seed)
+        k = rng.choice([4, 5, 6])
+        h = {}
+        for seat in PLAYERS:
+            cards = list(hands[seat])
+            rng.shuffle(cards)
+            h[seat] = cards[:k]
+        strain = rng.choice(['C', 'D', 'H', 'S', 'NT'])
+        leader = rng.choice(PLAYERS)
+        want = api.solve_deal(h, strain, leader, ruleset=BELT)['N/S']
+        payload = {'hands': {s: ' '.join(f"{c.rank}{c.suit}" for c in h[s]) for s in PLAYERS},
+                   'strain': strain, 'queries': [{'leader': leader}], 'ruleset': 'belt'}
+        out = subprocess.run([str(exe)], input=json.dumps(payload), capture_output=True,
+                             text=True, check=True)
+        got = json.loads(out.stdout)['results'][0]['ns_tricks']
+        assert got == want, (seed, strain, leader, want, got)

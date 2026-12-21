@@ -141,6 +141,8 @@ impl Table {
 pub struct Search<'a> {
     trump: Option<u32>,
     sh: &'a SecondHighest,
+    /// BELT's rule (the highest card wins), where sure tricks bound the search.
+    highest: bool,
     table: Table,
     pub nodes: u64,
     pub probes: u64,
@@ -172,6 +174,7 @@ impl<'a> Search<'a> {
         Search {
             trump,
             sh,
+            highest: sh.is_highest(),
             table: Table::new(limit, first),
             nodes: 0,
             probes: 0,
@@ -282,9 +285,12 @@ impl<'a> Search<'a> {
     /// trick for the seat's side so far first, each group low to high. Into
     /// an array, not a Vec: allocating two per node was 15% of the search
     /// (2026-10-22, same nodes).
-    fn ordered(&self, moves: u64, seat: u32, leader: u32, trick: &[u32]) -> ([u32; 13], usize) {
+    fn ordered(&self, hands: &[u64; 4], moves: u64, seat: u32, leader: u32, trick: &[u32]) -> ([u32; 13], usize) {
         let mut out = [0u32; 13];
         let mut n = 0;
+        if self.highest && trick.is_empty() && moves.count_ones() >= 2 {
+            return self.ordered_leads(hands, moves, seat);
+        }
         if trick.is_empty() || moves.count_ones() < 2 {
             for card in cards_in(moves) {
                 out[n] = card;
@@ -342,8 +348,243 @@ impl<'a> Search<'a> {
                 lost += 1;
             }
         }
+        if self.highest && trick.len() < 3 {
+            return self.belt_in_trick(hands, seat, trick, winning_suit, &out[..n], &losing[..lost]);
+        }
         out[n..n + lost].copy_from_slice(&losing[..lost]);
         (out, n + lost)
+    }
+
+    /// BELT, second and third hand: the provisional winners split by whether
+    /// a later opponent can still beat them. Sure winners first (lowest
+    /// first); then, second hand, the losing cards (second hand low) before
+    /// the unsure winners, and third hand the unsure winners first.
+    fn belt_in_trick(&self, hands: &[u64; 4], seat: u32, trick: &[u32], winning_suit: u32,
+                     winning: &[u32], losing: &[u32]) -> ([u32; 13], usize) {
+        let led = suit_of(trick[0]);
+        let later: [u32; 2] = [(seat + 1) % SEAT_COUNT, (seat + 3) % SEAT_COUNT];
+        // Only opponents still to play matter: seat+1 always is one when
+        // seat is second or third; seat+3 (= seat-1) already played.
+        let opp = later[0];
+        let opp_hand = hands[opp as usize];
+        let led_mask = SUIT_MASK << (led * RANKS_PER_SUIT);
+        let trump_mask = self.trump.map(|t| SUIT_MASK << (t * RANKS_PER_SUIT)).unwrap_or(0);
+        let opp_can_ruff = winning_suit == led && self.trump.is_some()
+            && self.trump != Some(led) && opp_hand & led_mask == 0 && opp_hand & trump_mask != 0;
+        let mut sure = [0u32; 13];
+        let mut ns = 0;
+        let mut unsure = [0u32; 13];
+        let mut nu = 0;
+        for &card in winning {
+            let suit = suit_of(card);
+            let suit_hand = (opp_hand >> (suit * RANKS_PER_SUIT)) & SUIT_MASK;
+            let rank = card - suit * RANKS_PER_SUIT;
+            let beaten = if suit == winning_suit || Some(suit) == self.trump {
+                let follows_or_ruffs = if suit == led {
+                    suit_hand >> (rank + 1) != 0 || opp_can_ruff
+                } else {
+                    // a ruff: overruffed only by a higher trump, and only when void in the led suit
+                    opp_hand & led_mask == 0 && suit_hand >> (rank + 1) != 0
+                };
+                follows_or_ruffs
+            } else {
+                // a card that doesn't head the trick: partner's card stands
+                true
+            };
+            if beaten {
+                unsure[nu] = card;
+                nu += 1;
+            } else {
+                sure[ns] = card;
+                ns += 1;
+            }
+        }
+        let mut out = [0u32; 13];
+        let mut n = 0;
+        let push = |cards: &[u32], out: &mut [u32; 13], n: &mut usize| {
+            out[*n..*n + cards.len()].copy_from_slice(cards);
+            *n += cards.len();
+        };
+        push(&sure[..ns], &mut out, &mut n);
+        if trick.len() == 1 {
+            push(losing, &mut out, &mut n);
+            push(&unsure[..nu], &mut out, &mut n);
+        } else {
+            push(&unsure[..nu], &mut out, &mut n);
+            push(losing, &mut out, &mut n);
+        }
+        (out, n)
+    }
+
+    /// BELT only: leads in three groups, a guess that only orders. First the
+    /// leader's winners (above every other card of the suit), then low cards
+    /// of suits where partner holds the winner, then the rest; low first in
+    /// each, winners high first.
+    fn ordered_leads(&self, hands: &[u64; 4], moves: u64, seat: u32) -> ([u32; 13], usize) {
+        let partner = hands[((seat + 2) % SEAT_COUNT) as usize];
+        let opps = hands[((seat + 1) % SEAT_COUNT) as usize] | hands[((seat + 3) % SEAT_COUNT) as usize];
+        let mut groups = [[0u32; 13]; 3];
+        let mut sizes = [0usize; 3];
+        for suit in 0..4u32 {
+            let base = suit * RANKS_PER_SUIT;
+            let mine = (moves >> base) & SUIT_MASK;
+            if mine == 0 {
+                continue;
+            }
+            let theirs = (opps >> base) & SUIT_MASK;
+            let pards = (partner >> base) & SUIT_MASK;
+            let top_of = |m: u64| if m == 0 { -1i32 } else { 63 - m.leading_zeros() as i32 };
+            let their_top = top_of(theirs);
+            let pard_top = top_of(pards);
+            let mut cards: [u32; 13] = [0; 13];
+            let mut k = 0;
+            let mut m = mine;
+            while m != 0 {
+                let low = m & m.wrapping_neg();
+                cards[k] = low.trailing_zeros() + base;
+                k += 1;
+                m ^= low;
+            }
+            // winners, high first
+            for i in (0..k).rev() {
+                let rank = (cards[i] - base) as i32;
+                if rank > their_top && rank > pard_top {
+                    groups[0][sizes[0]] = cards[i];
+                    sizes[0] += 1;
+                }
+            }
+            let g = if pard_top > their_top { 1 } else { 2 };
+            for &card in &cards[..k] {
+                let rank = (card - base) as i32;
+                if !(rank > their_top && rank > pard_top) {
+                    groups[g][sizes[g]] = card;
+                    sizes[g] += 1;
+                }
+            }
+        }
+        let mut out = [0u32; 13];
+        let mut n = 0;
+        for g in 0..3 {
+            out[n..n + sizes[g]].copy_from_slice(&groups[g][..sizes[g]]);
+            n += sizes[g];
+        }
+        (out, n)
+    }
+
+    // ── Sure tricks (BELT) ───────────────────────────────────────────────
+
+    /// Tricks the leader can cash from their own hand without giving up the
+    /// lead, under the highest-card rule: in each suit, the cards above every
+    /// card anyone else holds in it. Partner's cards count as anyone else, so
+    /// no entry is ever needed. In a side suit, an opponent who holds a trump
+    /// can ruff once void, so the run counts only as far as each such
+    /// opponent can follow. Cashing one suit never shortens another for an
+    /// opponent who could ruff it (they follow, holding the suit, or count 0
+    /// for it), so the suits add up; top trumps win whenever they're led.
+    fn sure_tricks(&self, hands: &[u64; 4], leader: u32) -> i32 {
+        let own = self.cashable(hands, leader);
+        // Or: lead low to partner's winner, then cash partner's. The entry
+        // must not be ruffable, and the leader's card must be below partner's.
+        let partner = (leader + 2) % SEAT_COUNT;
+        let opps = [(leader + 1) % SEAT_COUNT, (leader + 3) % SEAT_COUNT];
+        let trump_mask = self.trump.map(|t| SUIT_MASK << (t * RANKS_PER_SUIT));
+        let mut best = own;
+        for suit in 0..4u32 {
+            let base = suit * RANKS_PER_SUIT;
+            let mine = (hands[leader as usize] >> base) & SUIT_MASK;
+            let pards = (hands[partner as usize] >> base) & SUIT_MASK;
+            if mine == 0 || pards == 0 {
+                continue;
+            }
+            let theirs = ((hands[opps[0] as usize] | hands[opps[1] as usize]) >> base) & SUIT_MASK;
+            let pard_top = 63 - pards.leading_zeros();
+            if theirs != 0 && 63 - theirs.leading_zeros() > pard_top {
+                continue;
+            }
+            let low = mine.trailing_zeros();
+            if low > pard_top {
+                continue;
+            }
+            if let Some(tm) = trump_mask {
+                if self.trump != Some(suit)
+                    && opps.iter().any(|&o| hands[o as usize] & tm != 0
+                        && (hands[o as usize] >> base) & SUIT_MASK == 0)
+                {
+                    continue;
+                }
+            }
+            let mut after = *hands;
+            after[leader as usize] &= !(1u64 << (base + low));
+            after[partner as usize] &= !(1u64 << (base + pard_top));
+            // Opponents follow to the entry: each loses a card of the suit
+            // (the lowest, which keeps the count of their winners honest).
+            for &o in &opps {
+                let theirs = (after[o as usize] >> base) & SUIT_MASK;
+                if theirs != 0 {
+                    after[o as usize] &= !((theirs & theirs.wrapping_neg()) << base);
+                }
+            }
+            let via = 1 + self.cashable(&after, partner);
+            if via > best {
+                best = via;
+            }
+        }
+        best
+    }
+
+    /// The seat holding the highest trump still out, if any.
+    fn top_trump_holder(&self, hands: &[u64; 4]) -> Option<u32> {
+        let t = self.trump?;
+        let base = t * RANKS_PER_SUIT;
+        let mut best: Option<(u32, u32)> = None;
+        for seat in 0..SEAT_COUNT {
+            let trumps = (hands[seat as usize] >> base) & SUIT_MASK;
+            if trumps != 0 {
+                let top = 63 - trumps.leading_zeros();
+                if best.map_or(true, |(_, r)| top > r) {
+                    best = Some((seat, top));
+                }
+            }
+        }
+        best.map(|(seat, _)| seat)
+    }
+
+    /// The leader's cashable winners, the leader's own hand only.
+    fn cashable(&self, hands: &[u64; 4], leader: u32) -> i32 {
+        let me = hands[leader as usize];
+        let partner = hands[((leader + 2) % SEAT_COUNT) as usize];
+        let opps = [
+            hands[((leader + 1) % SEAT_COUNT) as usize],
+            hands[((leader + 3) % SEAT_COUNT) as usize],
+        ];
+        let trump_mask = self.trump.map(|t| SUIT_MASK << (t * RANKS_PER_SUIT));
+        let mut total = 0i32;
+        for suit in 0..4u32 {
+            let base = suit * RANKS_PER_SUIT;
+            let mine = (me >> base) & SUIT_MASK;
+            if mine == 0 {
+                continue;
+            }
+            let others = ((opps[0] | opps[1] | partner) >> base) & SUIT_MASK;
+            let above = if others == 0 {
+                mine
+            } else {
+                let top = 63 - others.leading_zeros();
+                mine & !((1u64 << (top + 1)) - 1)
+            };
+            let mut run = above.count_ones() as i32;
+            if let Some(tm) = trump_mask {
+                if self.trump != Some(suit) {
+                    for opp in opps {
+                        if opp & tm != 0 {
+                            run = run.min(((opp >> base) & SUIT_MASK).count_ones() as i32);
+                        }
+                    }
+                }
+            }
+            total += run;
+        }
+        total
     }
 
     // ── Zero-window search ──────────────────────────────────────────────
@@ -374,7 +615,37 @@ impl<'a> Search<'a> {
             }
         }
 
-        let result = self.in_trick(hands, leader, [0; 4], 0, 0, need, tricks_left);
+        // BELT only: tricks the side on lead takes for sure bound the answer
+        // without a search. Sound under the highest-card rule, never under
+        // second-highest, where a top card can lose.
+        let result = if self.highest {
+            let sure = self.sure_tricks(&hands, leader).min(tricks_left);
+            // The top trump always takes a trick for its side: whatever trick
+            // it falls on, nothing beats it.
+            let (ns_top, ew_top) = match self.top_trump_holder(&hands) {
+                Some(seat) if NS_SEATS.contains(&seat) => (1, 0),
+                Some(_) => (0, 1),
+                None => (0, 0),
+            };
+            let (ns_min, ns_max) = if NS_SEATS.contains(&leader) {
+                (sure.max(ns_top), tricks_left - ew_top)
+            } else {
+                (ns_top, tricks_left - sure.max(ew_top))
+            };
+            if need <= ns_min {
+                Some(true)
+            } else if need > ns_max {
+                Some(false)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let result = match result {
+            Some(known) => known,
+            None => self.in_trick(hands, leader, [0; 4], 0, 0, need, tricks_left),
+        };
 
         if result {
             if need > low {
@@ -414,7 +685,7 @@ impl<'a> Search<'a> {
         let moves = self.distinct_moves(&hands, seat as usize, moves, table);
 
         let maximizing = NS_SEATS.contains(&seat);
-        let (ordered, count) = self.ordered(moves, seat, leader, &trick[..trick_len]);
+        let (ordered, count) = self.ordered(&hands, moves, seat, leader, &trick[..trick_len]);
 
         for &card in &ordered[..count] {
             let mut rest = hands;
