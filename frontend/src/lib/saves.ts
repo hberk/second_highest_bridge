@@ -15,6 +15,8 @@ import { RULESETS, type Ruleset } from './engine/rulesets';
 /** One challenge board's result, for the challenge log. */
 export interface ChallengeLogEntry {
   deal_id: number;
+  /** Buy it or belt it's own challenge deals; left out for second highest. */
+  ruleset?: Ruleset;
   board_num: number;
   you: number;
   robot: number;
@@ -130,7 +132,8 @@ const LOG_FIELDS = ['deal_id', 'board_num', 'you', 'robot', 'margin', 'your_bidd
   'your_play_loss', 'robot_bidding_loss', 'robot_play_loss'] as const;
 
 export function isLogEntry(v: unknown): v is ChallengeLogEntry {
-  return isObject(v) && LOG_FIELDS.every((k) => Number.isFinite(v[k]));
+  return isObject(v) && LOG_FIELDS.every((k) => Number.isFinite(v[k]))
+    && (v.ruleset === undefined || RULESETS.includes(v.ruleset as never));
 }
 
 /** The saved games, or null when there are none or they can't be read. An

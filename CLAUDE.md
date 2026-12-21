@@ -32,6 +32,9 @@ python tests/test_suit_combos.py          # suit combination solver: exact best 
 python tests/test_stood_pass.py           # a pass over partner's call stands (ai.STOOD_PASS)
 python tests/test_opp_aware.py            # the opponents' calls read with ours (gib.INTERFERENCE_READ and friends)
 python tests/test_play_information.py     # what robots may know in play: no peek before the lead, show-outs, auction lengths
+python tests/test_belt.py                 # Buy it or belt it: highest-card tricks, the forced double, Belt par, the solver's rule
+python tests/test_belt_robots.py          # the Belt robots (belt.py): forced double, habits, whole boards
+python tests/test_belt_challenge.py       # Belt's own Challenge and training deals, the Belt robot table
 ```
 
 The solver suites (`test_solver_*.py`, `test_dd_dataset.py`) are listed in

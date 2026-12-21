@@ -4,12 +4,13 @@
 // the sampled play solved by the WebAssembly solver under BELT's rule.
 import { describe, expect, it } from 'vitest';
 import beltGames from './__fixtures__/belt_games.json';
+import beltChallenge from './__fixtures__/belt_challenge.json';
 import { parseCard, parseHand, removeCard, cardKey, type Card, type Seat, type Suit } from './card';
 import { AuctionState, clockwiseFrom, legalPlays, resolveTrick, type Play } from './auction';
 import { shownLengths, visibleHands } from './ai';
 import { BELT, SECOND_HIGHEST } from './rulesets';
 import { FORCED_ALERT, beltBidExplained, beltPlay, forcedDoubles, setBeltSolver } from './belt';
-import { parFromTricks } from './challenge';
+import { grade, par, parFromTricks, robotTable } from './challenge';
 import { scoreContract } from './scoring';
 import { DdSolver } from '../dd/solver';
 import { wasmSampledSolver } from '../dd/sampled';
@@ -123,6 +124,58 @@ describe('the Belt robots', () => {
       }
       expect(taken, where).toEqual(g.tricks);
       expect(scoreContract(g.contract, taken), where).toEqual(g.result);
+    }
+    setBeltSolver(null);
+  }, LONG);
+});
+
+describe("Belt's fallback solver", () => {
+  it('gives the WebAssembly values on random endings', async () => {
+    const dd = await DdSolver.fromBytes(await (await fetch(wasmData)).arrayBuffer());
+    const wasm = wasmSampledSolver(dd, BELT);
+    const deck = (['S', 'H', 'D', 'C'] as Suit[]).flatMap((s) =>
+      ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2'].map((r) => C(`${r}${s}`)));
+    let seed = 20261221;
+    const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+    const seats: Seat[] = ['North', 'East', 'South', 'West'];
+    for (let k = 0; k < 40; k++) {
+      const cards = [...deck].sort(() => rnd() - 0.5);
+      const n = 4 + (k % 3);
+      const hands = Object.fromEntries(seats.map((p, i) => [p, cards.slice(i * n, (i + 1) * n)])) as Record<Seat, Card[]>;
+      const leader = seats[k % 4];
+      const trump = [null, 'S', 'H', 'D', 'C'][k % 5];
+      const legal = legalPlays(hands[leader], null);
+      const { beltBitSolver } = await import('./ai');
+      const a = beltBitSolver(hands, [], leader, trump, legal);
+      const b = wasm(hands, [], leader, trump, legal);
+      for (const c of legal) expect(a.get(cardKey(c)), `ending ${k} ${cardKey(c)}`).toBe(b.get(cardKey(c)));
+    }
+  }, LONG);
+});
+
+describe('Belt Challenge', () => {
+  it('reproduces the robot tables, grades and par of the Belt library', async () => {
+    const dd = await DdSolver.fromBytes(await (await fetch(wasmData)).arrayBuffer());
+    setBeltSolver(wasmSampledSolver(dd, BELT));
+    for (const fx of beltChallenge as any[]) {
+      const where = `belt deal ${fx.deal_id}`;
+      const table = robotTable(fx.deal_id, fx.dealer, fx.vul, BELT);
+      expect(table.ruleset, where).toBe(BELT);
+      expect(table.calls, where).toEqual(fx.calls);
+      expect(Object.fromEntries(Object.entries(table.alerts).map(([k, v]) => [String(k), v])), where)
+        .toEqual(fx.alerts);
+      expect(table.contract, where).toEqual(fx.contract);
+      expect(table.tricks_log.flatMap((t) => t.plays.map(([p, c]) => [p, cardKey(c)])), where)
+        .toEqual(fx.plays.map(([p, c]: [string, string]) => [p, cardKey(C(c))]));
+      expect(table.tricks_taken, where).toEqual(fx.tricks_taken);
+      expect(table.result, where).toEqual(fx.result);
+      expect(grade(fx.deal_id, 'N/S', table.contract, table.declarer_tricks, fx.vul, BELT), where)
+        .toEqual(fx.grade);
+      for (const vul of ['None', 'N/S', 'E/W', 'Both'] as const) {
+        for (const side of ['N/S', 'E/W'] as const) {
+          expect(par(fx.deal_id, side, vul, BELT), `${where} ${vul} ${side}`).toEqual(fx.par[vul][side]);
+        }
+      }
     }
     setBeltSolver(null);
   }, LONG);

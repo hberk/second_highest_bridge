@@ -2913,9 +2913,11 @@ export const SHARED_POSITIONS = true;
 const POSITION_MEMO = new Map<number, Map<string, number>>();
 const POSITION_MEMO_MAX = 600_000;
 
-function positionMemo(trump: number): Map<string, number> {
-  let table = POSITION_MEMO.get(trump);
-  if (!table) { table = new Map(); POSITION_MEMO.set(trump, table); }
+function positionMemo(trump: number, highest = false): Map<string, number> {
+  // Belt's rule (the highest card wins) keeps its own tables: same positions, other values.
+  const id = highest ? 100 + trump : trump;
+  let table = POSITION_MEMO.get(id);
+  if (!table) { table = new Map(); POSITION_MEMO.set(id, table); }
   if (table.size > POSITION_MEMO_MAX) table.clear();
   return table;
 }
@@ -3181,7 +3183,7 @@ type BitHands = number[];
 /** A play in a trick: seat * 64 + 13 * suit + rank. */
 const NS_SEAT = [true, false, true, false];
 /** The seat winning a full trick: resolveTrick's rule on bit numbers. */
-function bitWinner(trick: number[], trump: number): number {
+function bitWinner(trick: number[], trump: number, highest = false): number {
   let suit = ((trick[0] & 63) / 13) | 0;
   if (trump >= 0 && trick.some((t) => (((t & 63) / 13) | 0) === trump)) suit = trump;
   let top = -1, second = -1, topSeat = -1, secondSeat = -1;
@@ -3191,7 +3193,7 @@ function bitWinner(trick: number[], trump: number): number {
     if (b > top) { second = top; secondSeat = topSeat; top = b; topSeat = t >> 6; }
     else if (b > second) { second = b; secondSeat = t >> 6; }
   }
-  return second >= 0 ? secondSeat : topSeat;
+  return second >= 0 && !highest ? secondSeat : topSeat;
 }
 
 /** The memory's key: the leader and each suit's unplayed cards renumbered
@@ -3219,13 +3221,13 @@ function relativeKey(leader: number, hands: BitHands): string {
 /** Tricks for N/S from here, both sides perfect (see ai.py `_bit_search`).
  *  The memo holds (lo, hi) bounds packed as lo * 16 + hi; `trump` is -1 in NT. */
 function bitSearch(hands: BitHands, trick: number[], leader: number, trump: number,
-  memo: Map<string, number>, alpha = -1, beta = 14): number {
+  memo: Map<string, number>, alpha = -1, beta = 14, highest = false): number {
   if (trick.length === 4) {
-    const winner = bitWinner(trick, trump);
+    const winner = bitWinner(trick, trump, highest);
     const won = NS_SEAT[winner] ? 1 : 0;
     const w = 4 * winner;
     if (!(hands[w] | hands[w + 1] | hands[w + 2] | hands[w + 3])) return won;
-    return won + bitSearch(hands, [], winner, trump, memo, alpha - won, beta - won);
+    return won + bitSearch(hands, [], winner, trump, memo, alpha - won, beta - won, highest);
   }
   let key: string | null = null;
   if (!trick.length) {
@@ -3272,7 +3274,7 @@ function bitSearch(hands: BitHands, trick: number[], leader: number, trump: numb
       previous = r;
       hands[s4 + suit] = held ^ low;
       trick.push(seat * 64 + 13 * suit + r);
-      const v = bitSearch(hands, trick, leader, trump, memo, alpha, beta);
+      const v = bitSearch(hands, trick, leader, trump, memo, alpha, beta, highest);
       trick.pop();
       hands[s4 + suit] = held;
       if (ours) { if (v > best) { best = v; if (best > alpha) alpha = best; } }
@@ -3460,7 +3462,7 @@ function positionSeed(player: Seat, hand: Card[], unseen: Card[]): number {
 
 /** SAMPLED_SOLVER's default: `bitSearch` on one layout, every legal card. */
 export function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader: Seat,
-  trump: string | null, legal: Card[]): Map<string, number> {
+  trump: string | null, legal: Card[], highest = false): Map<string, number> {
   const held: Record<string, Card[]> = {};
   for (const p of PLAYERS) held[p] = [...hands[p]];
   for (const [p, c] of trick) held[p] = held[p].filter((x) => cardKey(x) !== cardKey(c));
@@ -3470,18 +3472,23 @@ export function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader:
   }
   const bitsTrick = trick.map(([p, c]) => PLAYERS.indexOf(p as Seat) * 64 + 13 * suitIndex(c.suit) + value(c));
   const trumpBit = trump !== null && (SUITS as readonly string[]).includes(trump) ? suitIndex(trump as Suit) : -1;
-  const bounds = SHARED_POSITIONS ? positionMemo(trumpBit) : new Map<string, number>();
+  const bounds = SHARED_POSITIONS ? positionMemo(trumpBit, highest) : new Map<string, number>();
   const seat = (PLAYERS.indexOf(leader) + trick.length) % 4;
   const out = new Map<string, number>();
   for (const c of legal) {
     const at = 4 * seat + suitIndex(c.suit);
     masks[at] ^= 1 << value(c);
     out.set(cardKey(c), bitSearch(masks, [...bitsTrick, seat * 64 + 13 * suitIndex(c.suit) + value(c)],
-      PLAYERS.indexOf(leader), trumpBit, bounds));
+      PLAYERS.indexOf(leader), trumpBit, bounds, -1, 14, highest));
     masks[at] ^= 1 << value(c);
   }
   return out;
 }
+
+/** `bitSolver` under Belt's rule, the highest card wins: Belt's sampled play
+ *  until the WebAssembly solver loads (the same values, only slower). */
+export const beltBitSolver: SampledSolver = (hands, trick, leader, trump, legal) =>
+  bitSolver(hands, trick, leader, trump, legal, true);
 
 /** The sampler deals the cards the count already places first (ai.py). */
 export const SAMPLED_PLACE_KNOWN = true;

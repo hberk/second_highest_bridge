@@ -49,6 +49,19 @@ app would make every later `deal()` reproducible. `ai.py` imports no RNG at all
 (the sampled search seeds its own xorshift from the position), so the robot
 table is deterministic and the benchmark cannot drift. A test pins it.
 
+**Buy it or belt it (2026-12-21).** Belt has its own Challenge library,
+`data/belt_challenge_deals.json` (400 deals, seed base 13,000,000), and its own
+Bidding training deals, `data/belt_training_deals.json` (seed base 12,000,000),
+both from `research/solve_belt_deals.py` under the highest-card rule: no hand
+is shared between them or with a second highest set (`tests/test_belt_challenge.py`
+checks). Every function in `challenge.py` / `challenge.ts` takes `ruleset`;
+left out, it is second highest and `solved_deals.json`. Under Belt the robot
+table bids with `belt.bid_explained` and plays with `belt.play`, tricks go to
+the highest card, and par doubles a failing contract and redoubles a making
+one. A Belt log entry and record carry `ruleset: 'belt'`; second highest ones
+carry nothing, so older saves read as before. The TS port's parity is
+`belt_challenge.json` (every tenth Belt deal) in `belt.test.ts`.
+
 ## Measuring card play
 
 - **Head to head**: `research/card_play_h2h.py SWITCH` runs the robot table on

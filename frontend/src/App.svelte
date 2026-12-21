@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { Game, type HistoryRecord } from './lib/game.svelte';
   import { Trainer } from './lib/trainer.svelte';
+  import { BELT } from './lib/engine/rulesets';
   import { settings } from './lib/settings.svelte';
   import HomeView from './lib/views/HomeView.svelte';
   import TableView from './lib/views/TableView.svelte';
@@ -38,6 +39,8 @@
 
   const game = new Game(undefined, undefined, undefined, settings.game);
   const trainer = new Trainer();
+  /** Buy it or belt it's bidding training: its own deals and log. */
+  const beltTrainer = new Trainer(undefined, undefined, BELT);
   const suit = new SuitTrainer();
 
   /** Finished boards, shared anonymously once each is over (share.ts,
@@ -47,8 +50,11 @@
   const shareStorage = (() => { try { return localStorage; } catch { return null; } })();
   if (SHARING) {
     game.onBoardDone = (record, graded) => {
-      if (settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
+      // Belt boards aren't shared yet: the boards report reads every board as second highest.
+      if (settings.shareResults && !record.imported && !record.ruleset) shareBoard(shareStorage, playedShare(record, graded));
     };
+    // Only second highest's training is shared (beltTrainer has no onRecap):
+    // the report scores the boards on second highest's deals.
     trainer.onRecap = (recap, board) => {
       if (settings.shareResults) {
         shareBoard(shareStorage, trainingShare(board.dealId, board.boardNum, board.calls,
@@ -168,7 +174,7 @@
 
 {#snippet section()}
   {#if screen === 'training'}
-    <TrainingView {trainer} {suit} />
+    <TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} {suit} belt={settings.game === BELT} />
   {:else if screen === 'challenge'}
     <ChallengeView {game} ondealt={() => go('table')} />
   {:else if screen === 'howto'}
@@ -205,7 +211,7 @@
 {:else if screen === 'training'}
   <div class="tabbed-table">
     <TabStrip {screen} {game} onnav={go} />
-    <div class="tabbed"><TrainingView {trainer} {suit} /></div>
+    <div class="tabbed"><TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} {suit} belt={settings.game === BELT} /></div>
   </div>
 {:else if screen !== 'howto'}
   <div class="screen">

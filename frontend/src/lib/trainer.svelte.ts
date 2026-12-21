@@ -7,11 +7,12 @@
 // shares to score a shared board.
 import { STRAINS, parseHand, type Card, type Seat, type Side, type Strain, type Suit, type Vulnerability } from './engine/card';
 import { AuctionState, DEALER_ROTATION, PLAYERS, VUL_ROTATION, cleanAlert, type CallRecord, type Contract } from './engine/auction';
-import { aiBidExplained } from './engine/ai';
+import { FORCED_ALERT, forcedDoubles, robotBidExplained } from './engine/belt';
+import { BELT, DEFAULT_RULESET, type Ruleset } from './engine/rulesets';
 import { Hand } from './engine/gib';
 import { type Par } from './engine/challenge';
 import {
-  AUCTION_GUARD, TRAINING_DEALS, contractScore, robotAuction, trainingDealIds, trainingHands, trainingPar,
+  AUCTION_GUARD, contractScore, robotAuction, trainingDealIds, trainingDeals, trainingHands, trainingPar,
 } from './trainingDeals';
 import { callMeanings } from './meanings';
 import { robotReadings, type Readings } from './alerts';
@@ -21,6 +22,8 @@ export { contractScore, nsTricks, trainingDealIds, trainingPar } from './trainin
 
 const HUMAN: Seat = 'South';
 export const TRAINING_KEY = 'shb-training-v1';
+/** Buy it or belt it's training: its own deals, log and board in progress. */
+export const BELT_TRAINING_KEY = 'shb-training-belt-v1';
 /** One of your calls, looked at after the auction. */
 export interface CallCheck {
   index: number;
@@ -110,14 +113,14 @@ function isLogEntry(v: unknown): v is TrainingLogEntry {
 
 /** A saved board against today's par. Par was once N/S's best contract
  *  alone; the score stands, so only par and the gap are worked out again. */
-function repriced(e: TrainingLogEntry): TrainingLogEntry {
-  if (!TRAINING_DEALS.has(e.deal_id) || e.board_num < 1) return e;
-  const par = trainingPar(e.deal_id, VUL_ROTATION[(e.board_num - 1) % 16]).score;
+function repriced(e: TrainingLogEntry, ruleset: Ruleset): TrainingLogEntry {
+  if (!trainingDeals(ruleset).has(e.deal_id) || e.board_num < 1) return e;
+  const par = trainingPar(e.deal_id, VUL_ROTATION[(e.board_num - 1) % 16], ruleset).score;
   return { ...e, par, diff: e.score - par };
 }
 
-function isCurrent(v: unknown): v is CurrentBoard {
-  return isObject(v) && isCount(v.boardNum) && (v.boardNum as number) > 0 && TRAINING_DEALS.has(v.dealId as number)
+function isCurrent(v: unknown, ruleset: Ruleset): v is CurrentBoard {
+  return isObject(v) && isCount(v.boardNum) && (v.boardNum as number) > 0 && trainingDeals(ruleset).has(v.dealId as number)
     && Array.isArray(v.calls)
     && v.calls.every((c) => Array.isArray(c) && c.length === 2 && PLAYERS.includes(c[0]) && typeof c[1] === 'string')
     && isObject(v.alerts) && Object.values(v.alerts).every((a) => typeof a === 'string');
@@ -144,11 +147,11 @@ export function misfits(alert: string, hand: Card[]): string[] {
 /** Today's robots' score on a board already trained: rerun rather than
  *  saved, so a robot change shows at once on every board you have bid. */
 const robotScores = new Map<string, number>();
-function robotScore(e: TrainingLogEntry): number {
-  const key = `${e.deal_id}:${e.board_num}`;
+function robotScore(e: TrainingLogEntry, ruleset: Ruleset): number {
+  const key = `${ruleset}:${e.deal_id}:${e.board_num}`;
   let n = robotScores.get(key);
   if (n === undefined) {
-    n = contractScore(e.deal_id, robotAuction(e.deal_id, e.board_num).robots.getContract()).score;
+    n = contractScore(e.deal_id, robotAuction(e.deal_id, e.board_num, ruleset).robots.getContract(), ruleset).score;
     robotScores.set(key, n);
   }
   return n;
@@ -171,7 +174,7 @@ export class Trainer {
   onRecap: ((recap: Recap, board: { dealId: number; boardNum: number; calls: CallRecord[] }) => void) | null = null;
 
   auction = $derived.by(() => {
-    const a = new AuctionState(this.dealer, this.vulnerability);
+    const a = new AuctionState(this.dealer, this.vulnerability, this.ruleset);
     for (const [p, c] of this.calls) a.applyCall(p, c);
     return a;
   });
@@ -195,7 +198,7 @@ export class Trainer {
     if (!log.length) return null;
     let vsPar = 0, vsRobots = 0, better = 0, same = 0, worse = 0;
     for (const e of log) {
-      const r = robotScore(e);
+      const r = robotScore(e, this.ruleset);
       vsPar += e.diff;
       vsRobots += e.score - r;
       if (e.score > r) better++; else if (e.score < r) worse++; else same++;
@@ -204,8 +207,11 @@ export class Trainer {
     return { boards: log.length, vsPar: per(vsPar), vsRobots: per(vsRobots), better, same, worse };
   }
 
+  /** `ruleset`: Buy it or belt it trains on its own deals, under its own key. */
   constructor(private storage: Storage | null = browserStorage(),
-              private random: () => number = Math.random) {
+              private random: () => number = Math.random,
+              readonly ruleset: Ruleset = DEFAULT_RULESET) {
+    this.key = ruleset === BELT ? BELT_TRAINING_KEY : TRAINING_KEY;
     const saved = this.load();
     if (saved) {
       this.boardNum = saved.boardNum;
@@ -220,15 +226,15 @@ export class Trainer {
    *  stopping the app from loading. */
   private load(): SavedTraining | null {
     try {
-      const raw = this.storage?.getItem(TRAINING_KEY);
+      const raw = this.storage?.getItem(this.key);
       const v: unknown = raw ? JSON.parse(raw) : null;
       if (!isObject(v) || v.version !== 1 || !Array.isArray(v.log) || !isCount(v.boardNum)) return null;
       return {
         version: 1,
         boardNum: v.boardNum as number,
-        log: v.log.filter(isLogEntry).map(repriced),
+        log: v.log.filter(isLogEntry).map((e) => repriced(e, this.ruleset)),
         scoreFrom: isCount(v.scoreFrom) ? v.scoreFrom as number : 0,
-        current: isCurrent(v.current) ? v.current : undefined,
+        current: isCurrent(v.current, this.ruleset) ? v.current : undefined,
       };
     } catch {
       return null;
@@ -243,7 +249,7 @@ export class Trainer {
       alerts: $state.snapshot(this.alerts),
     };
     try {
-      this.storage?.setItem(TRAINING_KEY, JSON.stringify({
+      this.storage?.setItem(this.key, JSON.stringify({
         version: 1,
         // The last board finished: a board in progress is counted when it ends.
         boardNum: this.recap ? this.boardNum : this.boardNum - 1,
@@ -260,7 +266,7 @@ export class Trainer {
     const dealer = DEALER_ROTATION[(saved.boardNum - 1) % 4];
     const vulnerability = VUL_ROTATION[(saved.boardNum - 1) % 16];
     try {
-      const auction = new AuctionState(dealer, vulnerability);
+      const auction = new AuctionState(dealer, vulnerability, this.ruleset);
       for (const [p, c] of saved.calls) auction.applyCall(p, c);
       if (auction.isComplete) return false;
     } catch {
@@ -270,7 +276,7 @@ export class Trainer {
     this.dealId = saved.dealId;
     this.dealer = dealer;
     this.vulnerability = vulnerability;
-    this.hands = trainingHands(saved.dealId);
+    this.hands = trainingHands(saved.dealId, this.ruleset);
     this.calls = saved.calls;
     this.alerts = saved.alerts;
     this.recap = null;
@@ -282,7 +288,7 @@ export class Trainer {
    *  dealer and vulnerability rotating with the board number. */
   newBoard(dealId: number | null = null): void {
     const done = new Set(this.log.map((e) => e.deal_id));
-    const ids = trainingDealIds();
+    const ids = trainingDealIds(this.ruleset);
     const fresh = ids.filter((i) => !done.has(i));
     const pool = fresh.length ? fresh : ids;
     const n = this.boardNum + 1;
@@ -290,7 +296,7 @@ export class Trainer {
     this.dealId = dealId ?? pool[Math.floor(this.random() * pool.length)];
     this.dealer = DEALER_ROTATION[(n - 1) % 4];
     this.vulnerability = VUL_ROTATION[(n - 1) % 16];
-    this.hands = trainingHands(this.dealId);
+    this.hands = trainingHands(this.dealId, this.ruleset);
     this.calls = [];
     this.alerts = {};
     this.recap = null;
@@ -321,26 +327,33 @@ export class Trainer {
   hint(): { call: string; why: string } | null {
     const auction = this.auction;
     if (auction.isComplete || auction.currentPlayer() !== HUMAN) return null;
-    const [call, why] = aiBidExplained(HUMAN, this.hands.South, auction, this.robotAlerts());
+    const [call, why] = robotBidExplained(HUMAN, this.hands.South, auction, this.robotAlerts());
     return { call, why: cleanAlert(why) };
   }
 
   /** What a robot bidder reads, by call, before call `upTo`: the robots'
    *  alerts, and your calls as the robots would mean them (as Game.robotAlerts). */
   private robotAlerts(upTo = this.calls.length): Record<number, string> {
-    return robotReadings(this.dealer, this.vulnerability, this.calls.slice(0, upTo), this.alerts,
+    const read = robotReadings(this.dealer, this.vulnerability, this.calls.slice(0, upTo), this.alerts,
       (i) => this.calls[i]?.[0] === HUMAN, this.readings);
+    // Your forced double shows nothing, as the robots' own does.
+    if (this.ruleset === BELT) {
+      for (const i of forcedDoubles(this.auction)) if (i < upTo) read[i] = FORCED_ALERT;
+    }
+    return read;
   }
+
+  private key: string;
 
   /** The robots' reading of each of your calls, by auction (`alerts.ts`). */
   private readings: Readings = new Map();
 
   private advance(): void {
-    const auction = new AuctionState(this.dealer, this.vulnerability);
+    const auction = new AuctionState(this.dealer, this.vulnerability, this.ruleset);
     for (const [p, c] of this.calls) auction.applyCall(p, c);
     while (!auction.isComplete && auction.currentPlayer() !== HUMAN && auction.calls.length < AUCTION_GUARD) {
       const who = auction.currentPlayer();
-      const [call, why] = aiBidExplained(who, this.hands[who], auction, this.robotAlerts());
+      const [call, why] = robotBidExplained(who, this.hands[who], auction, this.robotAlerts());
       this.alerts[auction.calls.length] = why;
       auction.applyCall(who, call);
       this.calls.push([who, call]);
@@ -351,11 +364,11 @@ export class Trainer {
   private finish(auction: AuctionState): void {
     const id = this.dealId;
     const contract = auction.getContract();
-    const mine = contractScore(id, contract);
-    const par = trainingPar(id, this.vulnerability);
+    const mine = contractScore(id, contract, this.ruleset);
+    const par = trainingPar(id, this.vulnerability, this.ruleset);
 
     // The robots in all four seats, the same board.
-    const { robots, robotAlerts } = robotAuction(id, this.boardNum);
+    const { robots, robotAlerts } = robotAuction(id, this.boardNum, this.ruleset);
     const robotContract = robots.getContract();
     const robotCalls = [...robots.calls] as CallRecord[];
     const longest = Math.max(robotCalls.length, this.calls.length);
@@ -367,9 +380,9 @@ export class Trainer {
     const checks: CallCheck[] = [];
     this.calls.forEach(([who, call], i) => {
       if (who !== HUMAN) return;
-      const prefix = new AuctionState(this.dealer, this.vulnerability);
+      const prefix = new AuctionState(this.dealer, this.vulnerability, this.ruleset);
       for (const [p, c] of this.calls.slice(0, i)) prefix.applyCall(p, c);
-      const [robot] = aiBidExplained(HUMAN, this.hands.South, prefix, this.robotAlerts(i));
+      const [robot] = robotBidExplained(HUMAN, this.hands.South, prefix, this.robotAlerts(i));
       const meaning = call === 'Pass' ? null : callMeanings(prefix).get(call) ?? null;
       checks.push({ index: i, call, meaning, robot, misfits: meaning ? misfits(meaning, this.hands.South) : [] });
     });
@@ -386,18 +399,18 @@ export class Trainer {
       par,
       diff: mine.score - par.score,
       robotContract,
-      robotScore: contractScore(id, robotContract).score,
+      robotScore: contractScore(id, robotContract, this.ruleset).score,
       robotCalls,
       robotAlerts,
       parting,
       checks,
       dd: Object.fromEntries(STRAINS.map((s) =>
-        [s, Object.fromEntries(PLAYERS.map((seat) => [seat, TRAINING_DEALS.get(id)!.tricks[`${s}:${seat}`]]))])) as Record<Strain, Record<Seat, number>>,
+        [s, Object.fromEntries(PLAYERS.map((seat) => [seat, trainingDeals(this.ruleset).get(id)!.tricks[`${s}:${seat}`]]))])) as Record<Strain, Record<Seat, number>>,
       judge: { you: you.judge, partner: partner.judge },
       hcp: { you: you.hcp, partner: partner.hcp },
       fit: { suit: fitSuit, length: you.len[fitSuit] + partner.len[fitSuit] },
     };
-    robotScores.set(`${id}:${this.boardNum}`, this.recap.robotScore);
+    robotScores.set(`${this.ruleset}:${id}:${this.boardNum}`, this.recap.robotScore);
     this.log.push({ deal_id: id, board_num: this.boardNum, score: mine.score, par: par.score, diff: mine.score - par.score });
     this.save();
     try {

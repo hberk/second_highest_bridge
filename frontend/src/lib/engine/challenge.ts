@@ -4,8 +4,9 @@
 //     par - actual = bidding_loss + play_loss
 //
 // Par is duplicate par: both sides bid perfectly (challenge.py's `par_from_tricks`).
-import { forcedDouble } from './rulesets';
+import { BELT, checkRuleset, forcedDouble } from './rulesets';
 import library from '$root/data/solved_deals.json';
+import beltLibrary from '$root/data/belt_challenge_deals.json';
 import { STRAINS, parseHand, removeCard, type Card, type Seat, type Side, type Strain,
   type Vulnerability } from './card';
 import {
@@ -13,6 +14,7 @@ import {
   type CallRecord, type Contract, type Play,
 } from './auction';
 import { aiBidExplained, aiPlay, shownLengths, visibleHands } from './ai';
+import { beltBidExplained, beltPlay } from './belt';
 import { scoreContract, type ScoredContract, type ScoreResult } from './scoring';
 
 interface LibraryDeal {
@@ -25,16 +27,23 @@ interface LibraryDeal {
 const DEALS = new Map<number, LibraryDeal>(
   (library.deals as LibraryDeal[]).map((d) => [d.id, d]),
 );
+/** Buy it or belt it's own challenge deals, solved under the highest-card rule
+ *  (research/solve_belt_deals.py). Every function here takes `ruleset`; left
+ *  out, it is second highest and the library above. */
+const BELT_DEALS = new Map<number, LibraryDeal>(
+  (beltLibrary.deals as LibraryDeal[]).map((d) => [d.id, d]),
+);
+const deals = (ruleset: string | null | undefined) => (checkRuleset(ruleset) === BELT ? BELT_DEALS : DEALS);
 
 /** A board is abandoned if the auction will not terminate. */
 const AUCTION_GUARD = 60;
 
-export function dealIds(): number[] {
-  return [...DEALS.keys()].sort((a, b) => a - b);
+export function dealIds(ruleset: string | null = null): number[] {
+  return [...deals(ruleset).keys()].sort((a, b) => a - b);
 }
 
-export function handsFor(dealId: number): Record<Seat, Card[]> {
-  const raw = DEALS.get(dealId)!.hands;
+export function handsFor(dealId: number, ruleset: string | null = null): Record<Seat, Card[]> {
+  const raw = deals(ruleset).get(dealId)!.hands;
   return Object.fromEntries(PLAYERS.map((s) => [s, parseHand(raw[s])])) as Record<Seat, Card[]>;
 }
 
@@ -42,8 +51,9 @@ const PARTNERS: Record<Side, readonly Seat[]> = { 'N/S': ['North', 'South'], 'E/
 
 /** Tricks the declaring side takes, both sides perfect: `declarer`'s count,
  *  or without one the better partner's (a side chooses who declares). */
-export function ddTricks(dealId: number, strain: Strain, side: Side, declarer?: Seat): number {
-  const tricks = DEALS.get(dealId)!.tricks;
+export function ddTricks(dealId: number, strain: Strain, side: Side, declarer?: Seat,
+  ruleset: string | null = null): number {
+  const tricks = deals(ruleset).get(dealId)!.tricks;
   if (declarer !== undefined) return tricks[`${strain}:${declarer}`];
   return Math.max(...PARTNERS[side].map((s) => tricks[`${strain}:${s}`]));
 }
@@ -137,8 +147,9 @@ export function parFromTricks(tricks: (strain: Strain, side: Side) => number, si
 }
 
 /** Duplicate par on a library deal, from `side`. */
-export function par(dealId: number, side: Side, vulnerability: Vulnerability = 'None'): Par {
-  return parFromTricks((strain, s) => ddTricks(dealId, strain, s), side, vulnerability);
+export function par(dealId: number, side: Side, vulnerability: Vulnerability = 'None',
+  ruleset: string | null = null): Par {
+  return parFromTricks((strain, s) => ddTricks(dealId, strain, s, undefined, ruleset), side, vulnerability, ruleset);
 }
 
 export interface TrickLog {
@@ -160,17 +171,22 @@ export interface RobotTable {
   tricks_log: TrickLog[];
   tricks_taken: Record<Side, number>;
   result: ScoreResult | null;
+  /** Only on a Belt board (challenge.py writes it the same way). */
+  ruleset?: typeof BELT;
 }
 
-export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerability = 'None'): RobotTable {
-  const hands = handsFor(dealId);
-  const initial = handsFor(dealId);
-  const auction = new AuctionState(dealer, vulnerability);
+export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerability = 'None',
+  ruleset: string | null = null): RobotTable {
+  const rules = checkRuleset(ruleset);
+  const belt = rules === BELT;
+  const hands = handsFor(dealId, rules);
+  const initial = handsFor(dealId, rules);
+  const auction = new AuctionState(dealer, vulnerability, rules);
   const alerts: Record<number, string> = {};
   let guard = 0;
   while (!auction.isComplete && guard < AUCTION_GUARD) {
     const who = auction.currentPlayer();
-    const [call, why] = aiBidExplained(who, hands[who], auction, alerts);
+    const [call, why] = (belt ? beltBidExplained : aiBidExplained)(who, hands[who], auction, alerts);
     alerts[auction.calls.length] = why;
     auction.applyCall(who, call);
     guard++;
@@ -178,6 +194,7 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
   const contract = auction.getContract();
   const base = {
     contract, calls: [...auction.calls], alerts, initial_hands: initial, dealer, vulnerability,
+    ...(belt ? { ruleset: BELT as typeof BELT } : {}),
   };
   if (contract === null) {
     return { ...base, declarer_tricks: 0, tricks_log: [], tricks_taken: { 'N/S': 0, 'E/W': 0 }, result: null };
@@ -193,12 +210,12 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
     const trick: Play[] = [];
     const trickLeader = leader;
     for (const seat of clockwiseFrom(leader)) {
-      const c = aiPlay(seat, hands[seat], trick, trump, played, visibleHands(seat, contract, hands),
+      const c = (belt ? beltPlay : aiPlay)(seat, hands[seat], trick, trump, played, visibleHands(seat, contract, hands),
         log.map((e) => e.plays), shown);
       removeCard(hands[seat], c);
       trick.push([seat, c]);
     }
-    const winner = resolveTrick(trick, trump);
+    const winner = resolveTrick(trick, trump, rules);
     taken[winner === 'North' || winner === 'South' ? 'N/S' : 'E/W']++;
     log.push({
       trick_num: n, leader: trickLeader, plays: trick, winner,
@@ -229,13 +246,13 @@ export interface Grade {
 
 /** A loss is reported POSITIVE as points given away. See challenge.py. */
 export function grade(dealId: number, side: Side, contract: (ScoredContract & { declarer?: Seat }) | null,
-  declarerTricks: number, vulnerability: Vulnerability = 'None'): Grade {
-  const target = par(dealId, side, vulnerability);
+  declarerTricks: number, vulnerability: Vulnerability = 'None', ruleset: string | null = null): Grade {
+  const target = par(dealId, side, vulnerability, ruleset);
   if (contract === null) {
     return { par: target, passed_out: true, dd_score: 0, actual: 0,
       bidding_loss: target.score, play_loss: 0, total_loss: target.score };
   }
-  const perfect = ddTricks(dealId, contract.strain, contract.side, contract.declarer);
+  const perfect = ddTricks(dealId, contract.strain, contract.side, contract.declarer, ruleset);
   const ddScore = scoreFor(side, contract, perfect);
   const actual = scoreFor(side, contract, declarerTricks);
   return {

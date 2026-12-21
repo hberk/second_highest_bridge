@@ -6,7 +6,7 @@
   import TrainerView from './TrainerView.svelte';
   import SuitTrainerView from './SuitTrainerView.svelte';
 
-  let { trainer, suit }: { trainer: Trainer; suit: SuitTrainer } = $props();
+  let { trainer, suit, belt = false }: { trainer: Trainer; suit: SuitTrainer; belt?: boolean } = $props();
 
   const KEY = 'shb-training-mode';
   const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
@@ -19,12 +19,15 @@
 </script>
 
 <div class="tr-wrap">
-  <div class="tr-seg" role="tablist" aria-label="Training">
-    <button role="tab" aria-selected={mode === 'bidding'} class:on={mode === 'bidding'} onclick={() => pick('bidding')}>Bidding</button>
-    <button role="tab" aria-selected={mode === 'suit'} class:on={mode === 'suit'} onclick={() => pick('suit')}>Suit play</button>
-  </div>
+  <!-- Buy it or belt it trains bidding only: Suit play is second highest's. -->
+  {#if !belt}
+    <div class="tr-seg" role="tablist" aria-label="Training">
+      <button role="tab" aria-selected={mode === 'bidding'} class:on={mode === 'bidding'} onclick={() => pick('bidding')}>Bidding</button>
+      <button role="tab" aria-selected={mode === 'suit'} class:on={mode === 'suit'} onclick={() => pick('suit')}>Suit play</button>
+    </div>
+  {/if}
   <div class="tr-body">
-    {#if mode === 'bidding'}<TrainerView {trainer} />{:else}<SuitTrainerView {suit} />{/if}
+    {#if belt || mode === 'bidding'}{#key trainer}<TrainerView {trainer} />{/key}{:else}<SuitTrainerView {suit} />{/if}
   </div>
 </div>
 

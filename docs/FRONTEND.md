@@ -54,9 +54,14 @@ remains the reference.
   `robotPlay`. The trick line, claim check, History replayer and DD table all
   take the ruleset, and the replayer and table call the WASM solver with
   `HIGHEST_FLAG`. `installWasmSampledSolver` also installs Belt's sampled
-  solver (`setBeltSolver`). Training, Challenge and friends' tables are
-  second highest only for now: Home disables them while Belt is picked.
-  Tests: `beltGame.test.ts`.
+  solver (`setBeltSolver`; until it loads, `ai.beltBitSolver`, the same
+  values). Challenge and Training follow the picked game: Belt Challenge deals
+  from `data/belt_challenge_deals.json` with its own log entries
+  (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
+  `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on
+  `data/belt_training_deals.json`, and Suit play stays second highest (the
+  switch hides under Belt). Belt boards aren't shared to the boards report
+  yet. Friends' tables are second highest only. Tests: `beltGame.test.ts`.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are

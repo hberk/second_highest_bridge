@@ -44,8 +44,9 @@ export { ALERT_MAX, cleanAlert };
  *  contract alone; scores and play losses stand, so only the auction's share
  *  is worked out again: par - actual = bidding_loss + play_loss. */
 function repriced(e: ChallengeLogEntry): ChallengeLogEntry {
-  if (!challenge.dealIds().includes(e.deal_id) || e.board_num < 1) return e;
-  const par = challenge.par(e.deal_id, 'N/S', VUL_ROTATION[(e.board_num - 1) % 16]).score;
+  const rules = e.ruleset ?? null;
+  if (!challenge.dealIds(rules).includes(e.deal_id) || e.board_num < 1) return e;
+  const par = challenge.par(e.deal_id, 'N/S', VUL_ROTATION[(e.board_num - 1) % 16], rules).score;
   return { ...e, your_bidding_loss: par - e.you - e.your_play_loss,
     robot_bidding_loss: par - e.robot - e.robot_play_loss };
 }
@@ -94,9 +95,14 @@ const asPlays = (v: unknown): Play[] => {
 const copyHands = (h: Record<Seat, Card[]>) =>
   Object.fromEntries(Object.entries(h).map(([s, cs]) => [s, [...cs]])) as Record<Seat, Card[]>;
 
+/** A challenge log entry is of this game: entries before Belt are second highest. */
+export const sameGame = (e: ChallengeLogEntry, ruleset: Ruleset): boolean =>
+  (e.ruleset ?? DEFAULT_RULESET) === ruleset;
+
 export function asHistoryRecord(table: RobotTable, boardNum: number, label: string): HistoryRecord {
   return {
     board_num: boardNum,
+    ...(table.ruleset ? { ruleset: table.ruleset } : {}),
     label,
     dealer: table.dealer,
     vulnerability: table.vulnerability,
@@ -135,8 +141,7 @@ export class Game {
   challengeId = $state<number | null>(null);
   /** The rules of the board in play (engine/rulesets.ts). */
   ruleset = $state<Ruleset>(DEFAULT_RULESET);
-  /** The game picked on Home: the next solo board is dealt under it. A
-   *  challenge board is always second highest (Belt has no solved deals yet). */
+  /** The game picked on Home: the next board, solo or challenge, is dealt under it. */
   nextRuleset: Ruleset = DEFAULT_RULESET;
   challenge = $state.raw<ChallengeResult | null>(null);
   history = $state<HistoryRecord[]>([]);
@@ -266,7 +271,6 @@ export class Game {
     const dealer = DEALER_ROTATION[(n - 1) % 4];
     const vul = VUL_ROTATION[(n - 1) % 16];
     const ruleset = checkRuleset(v.ruleset as string | undefined);
-    if (ruleset === BELT && v.challengeId != null) return false;
 
     // The deal: 52 different cards, 13 a hand.
     if (!isObj(v.hands)) return false;
@@ -280,9 +284,9 @@ export class Game {
     // A challenge board: still unplayed, and the library's own cards.
     const dealId = v.challengeId ?? null;
     if (dealId !== null) {
-      if (!Number.isInteger(dealId) || !challenge.dealIds().includes(dealId as number)) return false;
-      if (this.challengeLog.some((e) => e.deal_id === dealId)) return false;
-      const lib = challenge.handsFor(dealId as number);
+      if (!Number.isInteger(dealId) || !challenge.dealIds(ruleset).includes(dealId as number)) return false;
+      if (this.challengeLog.some((e) => e.deal_id === dealId && sameGame(e, ruleset))) return false;
+      const lib = challenge.handsFor(dealId as number, ruleset);
       if (PLAYERS.some((p) => lib[p].map(cardKey).sort().join() !== hands[p].map(cardKey).sort().join())) return false;
     }
 
@@ -436,10 +440,10 @@ export class Game {
     this.boardNum = n;
     this.dealer = DEALER_ROTATION[(n - 1) % 4];
     this.vulnerability = VUL_ROTATION[(n - 1) % 16];
-    this.ruleset = dealId === null ? this.nextRuleset : DEFAULT_RULESET;
-    // A challenge board comes from the solved library, so every contract it
-    // can reach already has an exact trick count.
-    const hands = dealId === null ? deal(this.random) : challenge.handsFor(dealId);
+    this.ruleset = this.nextRuleset;
+    // A challenge board comes from the game's solved library, so every
+    // contract it can reach already has an exact trick count.
+    const hands = dealId === null ? deal(this.random) : challenge.handsFor(dealId, this.ruleset);
     this.initialHands = copyHands(hands);
     this.hands = hands;
     this.calls = [];
@@ -460,9 +464,11 @@ export class Game {
     this.saveLive();
   }
 
+  /** A challenge board of the game picked on Home, one not played yet. */
   dealChallenge(): boolean {
-    const done = new Set(this.challengeLog.map((r) => r.deal_id));
-    const remaining = challenge.dealIds().filter((i) => !done.has(i));
+    const rules = this.nextRuleset;
+    const done = new Set(this.challengeLog.filter((r) => sameGame(r, rules)).map((r) => r.deal_id));
+    const remaining = challenge.dealIds(rules).filter((i) => !done.has(i));
     if (!remaining.length) return false;
     this.newBoard(remaining[Math.floor(this.random() * remaining.length)]);
     return true;
@@ -744,10 +750,11 @@ export class Game {
     if (dealId === null) return;
     const contract = this.contract;   // null when the board passed out
     const vul = this.vulnerability;
+    const rules = this.ruleset;
     const mine = challenge.grade(dealId, 'N/S', contract,
-      contract ? this.tricksTaken[contract.side] : 0, vul);
-    const table = challenge.robotTable(dealId, this.dealer, vul);
-    const theirs = challenge.grade(dealId, 'N/S', table.contract, table.declarer_tricks, vul);
+      contract ? this.tricksTaken[contract.side] : 0, vul, rules);
+    const table = challenge.robotTable(dealId, this.dealer, vul, rules);
+    const theirs = challenge.grade(dealId, 'N/S', table.contract, table.declarer_tricks, vul, rules);
     this.challenge = {
       deal_id: dealId,
       board_num: this.boardNum,
@@ -758,6 +765,7 @@ export class Game {
       robot_record: asHistoryRecord(table, this.boardNum, "Robots' board"),
       your_record: contract ? undefined : {
         board_num: this.boardNum,
+        ...this.rulesetField(),
         dealer: this.dealer,
         vulnerability: vul,
         initial_hands: this.initialHands,
@@ -773,6 +781,7 @@ export class Game {
     };
     this.challengeLog.push({
       deal_id: dealId,
+      ...this.rulesetField(),
       board_num: this.boardNum,
       you: mine.actual,
       robot: theirs.actual,

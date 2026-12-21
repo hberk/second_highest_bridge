@@ -41,6 +41,7 @@ from bridge.scoring import score_contract  # noqa: E402
 from bridge.solver import replay  # noqa: E402
 from bridge import suit_combos  # noqa: E402
 from card import Card, SUITS, RANKS, STRAINS  # noqa: E402
+from bridge.rulesets import BELT  # noqa: E402
 from game import (AuctionState, DEALER_ROTATION, VUL_ROTATION,  # noqa: E402
                   clockwise_from, legal_plays, resolve_trick)
 
@@ -425,6 +426,36 @@ def _belt_solver() -> None:
 BELT_GAMES = 64
 
 
+#: Belt Challenge boards replayed by challenge parity (belt.test.ts): every
+#: tenth deal of the Belt library, robots in all four seats, graded.
+BELT_CHALLENGE_STEP = 10
+
+
+def _belt_challenge_deal(deal_id: int) -> dict:
+    dealer = DEALER_ROTATION[deal_id % 4]
+    vul = VUL_ROTATION[deal_id % 16]
+    table = challenge.robot_table(deal_id, dealer, vul, BELT)
+    return {
+        'deal_id': deal_id, 'dealer': dealer, 'vul': vul,
+        'calls': table['calls'],
+        'alerts': {str(k): v for k, v in table['alerts'].items()},
+        'contract': table['contract'],
+        'plays': [[p, tok(c)] for t in table['tricks_log'] for p, c in t['plays']],
+        'tricks_taken': table['tricks_taken'],
+        'result': table['result'],
+        'grade': challenge.grade(deal_id, 'N/S', table['contract'],
+                                 table['declarer_tricks'], vul, ruleset=BELT),
+        'par': {v: {s: challenge.par(deal_id, s, v, BELT) for s in ('N/S', 'E/W')}
+                for v in VULS},
+    }
+
+
+def export_belt_challenge() -> list[dict]:
+    ids = challenge.deal_ids(BELT)[::BELT_CHALLENGE_STEP]
+    with ProcessPoolExecutor(os.cpu_count(), initializer=_belt_solver) as pool:
+        return list(pool.map(_belt_challenge_deal, ids, chunksize=2))
+
+
 def export_belt_games(n: int) -> list[dict]:
     rng = random.Random(20261221)
     deals = [random_deal(rng) for _ in range(n)]
@@ -446,6 +477,7 @@ def main() -> None:
                  "on Windows: ./.venv/Scripts/python.exe")
     OUT.mkdir(parents=True, exist_ok=True)
     write('belt_games.json', export_belt_games(BELT_GAMES))
+    write('belt_challenge.json', export_belt_challenge())
     if '--only-belt' in sys.argv:
         return
     games = export_games(GAMES)

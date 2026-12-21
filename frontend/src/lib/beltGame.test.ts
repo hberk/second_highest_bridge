@@ -14,6 +14,10 @@ import DesktopTableView from './views/DesktopTableView.svelte';
 import HistoryView from './views/HistoryView.svelte';
 import HomeView from './views/HomeView.svelte';
 import { settings } from './settings.svelte';
+import { Trainer } from './trainer.svelte';
+import { handsFor, dealIds } from './engine/challenge';
+import { trainingDealIds, trainingHands } from './trainingDeals';
+import ChallengeView from './views/ChallengeView.svelte';
 
 class MemoryStorage implements Storage {
   private m = new Map<string, string>();
@@ -137,5 +141,43 @@ describe('Buy it or belt it at the solo table', () => {
     settings.game = 'second_highest';
     html = render(HomeView, { props }).body;
     expect(html).toMatch(/aria-checked="true"[^>]*>\s*<span class="game-name[^"]*">Second highest/);
+  });
+
+  it('deals Belt Challenge from its own library and logs it apart', () => {
+    const game = new Game(null, prng(11), 'South', BELT);
+    settings.game = BELT;
+    expect(game.dealChallenge()).toBe(true);
+    const id = game.challengeId!;
+    expect(game.ruleset).toBe(BELT);
+    const lib = handsFor(id, BELT);
+    for (const p of ['North', 'East', 'South', 'West'] as const) {
+      expect(game.hands[p].map((c) => c.rank + c.suit).sort()).toEqual(lib[p].map((c) => c.rank + c.suit).sort());
+    }
+    playBoard(game);
+    const entry = game.challengeLog[game.challengeLog.length - 1];
+    expect(entry.ruleset).toBe(BELT);
+    expect(entry.deal_id).toBe(id);
+    expect(game.challenge!.robot_record.ruleset).toBe(BELT);
+    expect(game.challenge!.robot_contract === null || game.challenge!.robot_contract.doubled !== 'None').toBe(true);
+    const html = render(ChallengeView, { props: { game, ondealt: () => {} } }).body;
+    expect(html).toContain(`${dealIds(BELT).length - 1} of ${dealIds(BELT).length} unplayed`);
+    settings.game = 'second_highest';
+    const other = render(ChallengeView, { props: { game, ondealt: () => {} } }).body;
+    expect(other).toContain(`${dealIds().length} of ${dealIds().length} unplayed`);
+  });
+
+  it('trains Belt bidding on its own deals, scored against Belt par', () => {
+    const storage = new MemoryStorage();
+    const t = new Trainer(storage, prng(5), BELT);
+    expect(trainingDealIds(BELT)).toContain(t.dealId);
+    expect(t.hands.South).toEqual(trainingHands(t.dealId, BELT).South);
+    for (let guard = 0; guard < 100 && !t.recap; guard++) {
+      t.humanBids(t.auction.mustBelt() ? 'X' : 'Pass');
+    }
+    const r = t.recap!;
+    expect(r.contract === null || r.contract.doubled !== 'None').toBe(true);
+    expect(r.par.strain === null || r.par.doubled !== 'None').toBe(true);
+    expect(storage.getItem('shb-training-belt-v1')).not.toBeNull();
+    expect(storage.getItem('shb-training-v1')).toBeNull();
   });
 });

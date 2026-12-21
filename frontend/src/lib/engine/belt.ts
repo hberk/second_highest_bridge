@@ -8,7 +8,7 @@ import {
 } from './auction';
 import { RANKS, SUITS, card, cardKey, maxBy, minBy, sameCard, value, type Card, type Seat,
   type Suit } from './card';
-import { aiBidExplained, aiPlay, sampledTotals, type SampledSolver, type Shown } from './ai';
+import { aiBidExplained, aiPlay, beltBitSolver, sampledTotals, type SampledSolver, type Shown } from './ai';
 
 type AnyPlay = Play<string>;
 type Decision = [string, string];
@@ -22,10 +22,11 @@ export function setSampledCards(n: number): void {
   SAMPLED_CARDS = n;
 }
 
-/** BELT's solver for the sampled play (the WebAssembly one with BELT's rule).
- *  Null: no sampled play, the habits all the way (the Python default is its
- *  own slow solver; the app always plugs in WebAssembly). */
-let beltSolver: SampledSolver | null = null;
+/** BELT's solver for the sampled play: the WebAssembly one with BELT's rule
+ *  once the app plugs it in, `beltBitSolver` until then (null puts it back).
+ *  Every exact solver gives the same values, so this changes speed, never a
+ *  card (belt.py's default is the Python solver). */
+let beltSolver: SampledSolver | null = null;   // read at call time: ai.ts and this module import each other
 export function setBeltSolver(solver: SampledSolver | null): void {
   beltSolver = solver;
 }
@@ -91,9 +92,9 @@ export function beltPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: st
   if (legal.length === 1) return legal[0];
   if (!trick.length && !played.length) visible = {};
   const hist = history ?? [];
-  if (hand.length <= SAMPLED_CARDS && Object.keys(visible).length && beltSolver) {
+  if (hand.length <= SAMPLED_CARDS && Object.keys(visible).length) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, hist, legal,
-      shown, null, beltSolver);
+      shown, null, beltSolver ?? beltBitSolver);
     if (totals) {
       const best = Math.max(...legal.map((c) => totals.get(cardKey(c))!));
       return minBy(legal.filter((c) => totals.get(cardKey(c)) === best), (c) => [value(c)]);

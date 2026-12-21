@@ -69,10 +69,10 @@
 
   <nav class="home-actions" aria-label="Start">
     <button class="btn primary full huge" onclick={onplay}>{live ? `Resume board ${game.boardNum}` : 'Play'}</button>
-    <button class="btn ghost full big" onclick={ontraining} disabled={belt}>Training</button>
-    <button class="btn ghost full big" onclick={onchallenge} disabled={belt}>Challenge the robots</button>
+    <button class="btn ghost full big" onclick={ontraining}>{belt ? 'Bidding training' : 'Training'}</button>
+    <button class="btn ghost full big" onclick={onchallenge}>Challenge the robots</button>
     <button class="btn ghost full big" onclick={onfriends} disabled={belt}>Play with friends</button>
-    <p class="games-note">{belt ? 'Training, challenge and friends: second highest only for now' : 'Friends: second highest only for now'}</p>
+    <p class="games-note">Friends: second highest only for now</p>
     <div class="home-links">
       <button class="link-btn" onclick={onhowto}>How to play</button>
       <button class="link-btn" onclick={onhistory}>Hand history</button>
