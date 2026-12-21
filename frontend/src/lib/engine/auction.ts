@@ -3,6 +3,7 @@ import {
   LEVELS, STRAINS, SUITS, bidIndex, parseBid, value,
   type Card, type Seat, type Side, type Strain, type Suit, type Vulnerability,
 } from './card';
+import { checkRuleset, forcedDouble, highestWins, type Ruleset } from './rulesets';
 
 export const PLAYERS: readonly Seat[] = ['North', 'East', 'South', 'West'];
 export const PARTNERS: Record<Seat, Seat> = {
@@ -62,10 +63,16 @@ export class AuctionState {
   isComplete = false;
   passedOut = false;
 
+  /** bridge/rulesets: under BELT the auction cannot end undoubled. */
+  readonly ruleset: Ruleset;
+
   constructor(
     readonly dealer: Seat = 'North',
     readonly vulnerability: Vulnerability = 'None',
-  ) {}
+    ruleset: string | null = null,
+  ) {
+    this.ruleset = checkRuleset(ruleset);
+  }
 
   currentPlayer(): Seat {
     return PLAYERS[(PLAYERS.indexOf(this.dealer) + this.calls.length) % 4];
@@ -73,7 +80,7 @@ export class AuctionState {
 
   legalCalls(): string[] {
     if (this.isComplete) return [];
-    const calls = ['Pass'];
+    const calls = this.mustBelt() ? [] : ['Pass'];
     const side = PARTNERSHIP[this.currentPlayer()];
     if (this.highestBid && this.doubled === 'None' && PARTNERSHIP[this.highestBid[2]] !== side) {
       calls.push('X');
@@ -88,6 +95,17 @@ export class AuctionState {
       }
     }
     return calls;
+  }
+
+  /** BELT: the seat to call would pass out an undoubled bid, so it may not
+   *  pass -- it doubles ("belt it") or bids on ("buy it"). That seat is
+   *  always an opponent of the bidder: two passes followed the bid. */
+  mustBelt(): boolean {
+    const n = this.calls.length;
+    return forcedDouble(this.ruleset) && !this.isComplete && this.highestBid !== null
+      && this.doubled === 'None' && n >= 3
+      && this.calls[n - 1][1] === 'Pass' && this.calls[n - 2][1] === 'Pass'
+      && parseBid(this.calls[n - 3][1]) !== null;
   }
 
   applyCall(player: Seat, call: string): void {
@@ -154,8 +172,10 @@ export function legalPlays(hand: Card[], ledSuit: Suit | null): Card[] {
 }
 
 /** The second-highest card of the winning suit takes the trick; a lone card
- *  of that suit wins outright. Trump wins if any was played, else the led suit. */
-export function resolveTrick<P extends string>(trick: Play<P>[], trump: string | null): P {
+ *  of that suit wins outright. Trump wins if any was played, else the led suit.
+ *  Under BELT (`ruleset`) the highest card of the winning suit wins. */
+export function resolveTrick<P extends string>(trick: Play<P>[], trump: string | null,
+                                               ruleset: string | null = null): P {
   const led = trick[0][1].suit;
   const isTrump = (SUITS as readonly string[]).includes(trump ?? '');
   const winningSuit = isTrump && trick.some(([, c]) => c.suit === trump) ? trump : led;
@@ -163,5 +183,6 @@ export function resolveTrick<P extends string>(trick: Play<P>[], trump: string |
   const suitPlays = trick
     .filter(([, c]) => c.suit === winningSuit)
     .sort((a, b) => value(b[1]) - value(a[1]));
+  if (highestWins(ruleset)) return suitPlays[0][0];
   return suitPlays[Math.min(1, suitPlays.length - 1)][0];
 }

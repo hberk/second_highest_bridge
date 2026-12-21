@@ -4619,9 +4619,11 @@ def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
                     visible: dict[str, list[Card]], history: list,
                     legal: list[Card],
                     shown: dict[str, dict[str, int]] | None = None,
-                    count: TableCount | None = None) -> dict | None:
+                    count: TableCount | None = None,
+                    solver=None) -> dict | None:
     """Tricks for each legal card from this trick on, summed over a sample of
-    the layouts that fit, solved by SAMPLED_SOLVER; None if none fit."""
+    the layouts that fit, solved by `solver` (default SAMPLED_SOLVER, or the
+    endgame search); None if none fit. The Belt robots pass their own."""
     count = count or TableCount(player, hand, trick, trump, played, visible, history, shown)
     known = {player: list(hand)}
     for seat, cards in visible.items():
@@ -4680,8 +4682,8 @@ def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
         held[first], held[second] = a, b
         for p, c in trick:
             held[p] = held[p] + [c]
-        solver = SAMPLED_SOLVER or _bit_solver
-        values = solver(held, list(trick), leader, trump, list(legal))
+        solve = solver or SAMPLED_SOLVER or _bit_solver
+        values = solve(held, list(trick), leader, trump, list(legal))
         for card in legal:
             ns = values[card]
             totals[card] += ns if side == 'N/S' else left - ns

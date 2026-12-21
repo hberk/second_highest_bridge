@@ -3516,9 +3516,10 @@ function placeKnown(order: number[], unseen: Card[], first: Seat, second: Seat, 
   return toFirst.size === room ? [...toFirst] : null;
 }
 
-function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
+export function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>>, history: AnyPlay[][],
-  legal: Card[], shown: Shown | null = null, count: TableCount | null = null): Map<string, number> | null {
+  legal: Card[], shown: Shown | null = null, count: TableCount | null = null,
+  solverFor: SampledSolver | null = null): Map<string, number> | null {
   const tc = count ?? new TableCount(player, hand, trick, trump, played, visible, history, shown);
   const known: Record<string, Card[]> = { [player]: [...hand] };
   for (const [seat, cards] of Object.entries(visible) as [Seat, Card[]][]) {
@@ -3574,7 +3575,7 @@ function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   const side = PARTNERSHIP[player];
   const left = hand.length;
   const totals = new Map<string, number>(legal.map((c) => [cardKey(c), 0]));
-  const solver = sampledSolver ?? bitSolver;
+  const solver = solverFor ?? sampledSolver ?? bitSolver;
   for (const [a, b] of fitting) {
     const held: Record<string, Card[]> = {};
     for (const [seat, cards] of Object.entries(known)) held[seat] = [...cards];

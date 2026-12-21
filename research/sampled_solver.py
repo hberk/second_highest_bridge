@@ -23,11 +23,13 @@ def _text(card) -> str:
     return f"{card.rank}{card.suit}"
 
 
-def solve(hands, trick, leader, trump, legal):
+def solve(hands, trick, leader, trump, legal, ruleset=None):
     """N/S tricks from the start of this trick, for each legal card."""
     payload = {'hands': {seat: ' '.join(_text(c) for c in cards) for seat, cards in hands.items()},
                'strain': trump if trump else 'NT', 'leader': leader,
                'plays': [_text(c) for _, c in trick] + [_text(legal[0])]}
+    if ruleset:
+        payload['ruleset'] = ruleset
     start = time.perf_counter()
     proc = subprocess.run([str(EXE)], input=json.dumps(payload), capture_output=True, text=True)
     STATS['solves'] += 1
@@ -51,5 +53,19 @@ def use_rust_if_built() -> bool:
     import ai
     if EXE.exists():
         ai.SAMPLED_SOLVER = solve
+        return True
+    return False
+
+
+def solve_belt(hands, trick, leader, trump, legal):
+    """`solve` under BELT's rule, the highest card wins: belt.SAMPLED_SOLVER."""
+    return solve(hands, trick, leader, trump, legal, ruleset='belt')
+
+
+def use_rust_for_belt_if_built() -> bool:
+    """The Rust solver for the Belt robots' sampled play, when it is built."""
+    import belt
+    if EXE.exists():
+        belt.SAMPLED_SOLVER = solve_belt
         return True
     return False

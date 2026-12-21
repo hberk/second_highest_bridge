@@ -1,0 +1,301 @@
+// Port of belt.py, line for line: the robots for BELT, "buy it or belt it"
+// (rulesets.ts): ordinary bridge, the highest card wins, and every contract
+// ends doubled. Bidding is GIB's, with the forced double handled here; card
+// play is bridge habits for the first tricks, then the sampled solver.
+import { BELT, SECOND_HIGHEST } from './rulesets';
+import {
+  AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
+} from './auction';
+import { RANKS, SUITS, card, cardKey, maxBy, minBy, sameCard, value, type Card, type Seat,
+  type Suit } from './card';
+import { aiBidExplained, aiPlay, sampledTotals, type SampledSolver, type Shown } from './ai';
+
+type AnyPlay = Play<string>;
+type Decision = [string, string];
+
+/** The alert on a forced double: it says what the call shows, which is nothing. */
+export const FORCED_ALERT = 'Belt it: forced double, shows nothing.';
+
+/** Sampled double dummy play from this many cards in hand (trick 4 on). */
+export let SAMPLED_CARDS = 10;
+export function setSampledCards(n: number): void {
+  SAMPLED_CARDS = n;
+}
+
+/** BELT's solver for the sampled play (the WebAssembly one with BELT's rule).
+ *  Null: no sampled play, the habits all the way (the Python default is its
+ *  own slow solver; the app always plugs in WebAssembly). */
+let beltSolver: SampledSolver | null = null;
+export function setBeltSolver(solver: SampledSolver | null): void {
+  beltSolver = solver;
+}
+
+const RANKS_HIGH = ['A', 'K', 'Q', 'J', '10'];
+const FULL_DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
+const has = (cards: Card[], c: Card): boolean => cards.some((x) => sameCard(x, c));
+
+// ── Bidding ─────────────────────────────────────────────────────────────────
+
+const said = new WeakMap<AuctionState, Map<number, Decision>>();
+
+function robotAlerts(auction: AuctionState): Record<number, string> {
+  const out: Record<number, string> = {};
+  for (const [i, [call, why]] of said.get(auction) ?? new Map<number, Decision>()) {
+    if (i < auction.calls.length && auction.calls[i][1] === call) out[i] = why;
+  }
+  return out;
+}
+
+/** Indexes of the doubles made by a seat that could not pass. */
+export function forcedDoubles(auction: AuctionState): Set<number> {
+  const replay = new AuctionState(auction.dealer, auction.vulnerability, BELT);
+  const forced = new Set<number>();
+  auction.calls.forEach(([seat, call], i) => {
+    if (call === 'X' && replay.mustBelt()) forced.add(i);
+    replay.applyCall(seat, call);
+  });
+  return forced;
+}
+
+function standsForced(auction: AuctionState): boolean {
+  for (let i = auction.calls.length - 1; i >= 0; i--) {
+    if (auction.calls[i][1] !== 'Pass') return forcedDoubles(auction).has(i);
+  }
+  return false;
+}
+
+export function beltBidExplained(player: Seat, hand: Card[], auction: AuctionState,
+  alerts?: Record<number, string>): Decision {
+  const known = alerts ?? robotAlerts(auction);
+  let decision: Decision;
+  if (standsForced(auction)) {
+    decision = ['Pass', 'Leaving the forced double in.'];
+  } else {
+    const view = new AuctionState(auction.dealer, auction.vulnerability, SECOND_HIGHEST);
+    for (const [seat, call] of auction.calls) view.applyCall(seat, call);
+    const [call, why] = aiBidExplained(player, hand, view, { ...known });
+    decision = auction.mustBelt() && (call === 'Pass' || call === 'X') ? ['X', FORCED_ALERT] : [call, why];
+  }
+  if (!said.has(auction)) said.set(auction, new Map());
+  said.get(auction)!.set(auction.calls.length, decision);
+  return decision;
+}
+
+// ── Card play ───────────────────────────────────────────────────────────────
+
+export function beltPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
+  played: Card[], visible: Partial<Record<Seat, Card[]>> = {},
+  history: AnyPlay[][] | null = null, shown: Shown | null = null): Card {
+  const led = trick.length ? trick[0][1].suit : null;
+  const legal = legalPlays(hand, led);
+  if (legal.length === 1) return legal[0];
+  if (!trick.length && !played.length) visible = {};
+  const hist = history ?? [];
+  if (hand.length <= SAMPLED_CARDS && Object.keys(visible).length && beltSolver) {
+    const totals = sampledTotals(player, hand, trick, trump, played, visible, hist, legal,
+      shown, null, beltSolver);
+    if (totals) {
+      const best = Math.max(...legal.map((c) => totals.get(cardKey(c))!));
+      return minBy(legal.filter((c) => totals.get(cardKey(c)) === best), (c) => [value(c)]);
+    }
+  }
+  const k = new Known(player, hand, trick, trump, played, visible, hist);
+  if (!trick.length) return lead(k, legal, shown);
+  return follow(k, legal);
+}
+
+class Known {
+  readonly partner: Seat;
+  readonly trump: Suit | null;
+  readonly visible: Partial<Record<Seat, Card[]>> = {};
+  readonly unseen: Card[];
+  readonly live: Card[];
+  readonly out: Record<string, Set<string>> = {};
+
+  constructor(readonly player: Seat, readonly hand: Card[], readonly trick: AnyPlay[],
+    trump: string | null, played: Card[], visible: Partial<Record<Seat, Card[]>>,
+    history: AnyPlay[][]) {
+    this.partner = PARTNERS[player];
+    this.trump = (SUITS as readonly string[]).includes(trump ?? '') ? trump as Suit : null;
+    for (const [s, c] of Object.entries(visible) as [Seat, Card[]][]) {
+      if (s !== player) this.visible[s] = [...c];
+    }
+    const gone = [...played, ...trick.map(([, c]) => c)];
+    const seen = [...hand, ...gone];
+    for (const cards of Object.values(this.visible)) seen.push(...cards!);
+    this.unseen = FULL_DECK.filter((c) => !has(seen, c));
+    this.live = FULL_DECK.filter((c) => !has(gone, c));
+    for (const p of PLAYERS) this.out[p] = new Set();
+    for (const plays of [...history, trick]) {
+      if (!plays.length) continue;
+      const suit = plays[0][1].suit;
+      for (const [p, c] of plays.slice(1)) if (c.suit !== suit) this.out[p].add(suit);
+    }
+  }
+
+  ourCards(): Card[] {
+    return [...this.hand, ...(this.visible[this.partner] ?? [])];
+  }
+
+  isTop(c: Card): boolean {
+    const ours = this.ourCards();
+    return !this.live.some((x) => x.suit === c.suit && value(x) > value(c) && !has(ours, x));
+  }
+
+  theirTrumps(): number {
+    if (this.trump === null) return 0;
+    const ours = this.ourCards();
+    const onTrick = this.trick.map(([, c]) => c);
+    return this.live.filter((c) => c.suit === this.trump && !has(ours, c) && !has(onTrick, c)).length;
+  }
+
+  ruffDanger(suit: Suit): boolean {
+    if (this.trump === null || suit === this.trump || this.theirTrumps() === 0) return false;
+    const opponents = PLAYERS.filter((p) => PARTNERSHIP[p] !== PARTNERSHIP[this.player]);
+    return opponents.some((p) => this.out[p].has(suit) && !this.out[p].has(this.trump!));
+  }
+}
+
+function sequenceTop(cards: Card[]): Card | null {
+  const ranks = [...cards].sort((a, b) => value(b) - value(a)).map((c) => c.rank);
+  for (let i = 0; i + 1 < RANKS_HIGH.length; i++) {
+    const [hi, lo] = [RANKS_HIGH[i], RANKS_HIGH[i + 1]];
+    if (ranks.includes(hi) && ranks.includes(lo)) return cards.find((c) => c.rank === hi)!;
+  }
+  return null;
+}
+
+function bySuit(cards: Card[]): Record<Suit, Card[]> {
+  const out = { C: [], D: [], H: [], S: [] } as Record<Suit, Card[]>;
+  for (const c of cards) out[c.suit].push(c);
+  for (const s of SUITS) out[s].sort((a, b) => value(b) - value(a));
+  return out;
+}
+
+function lead(k: Known, legal: Card[], shown: Shown | null): Card {
+  const suits = bySuit(legal);
+  const sideTrumps = k.trump ? k.ourCards().filter((c) => c.suit === k.trump) : [];
+  const declaring = k.partner in k.visible;
+  if (declaring && k.trump && suits[k.trump].length && sideTrumps.length >= 8 && k.theirTrumps()) {
+    const top = suits[k.trump][0];
+    return k.isTop(top) ? top : suits[k.trump][suits[k.trump].length - 1];
+  }
+  for (const s of SUITS) {
+    if (suits[s].length && k.isTop(suits[s][0]) && !k.ruffDanger(s) && s !== k.trump) return suits[s][0];
+  }
+  if (shown && !declaring) {
+    const theirs = (shown[k.partner] ?? {}) as Partial<Record<Suit, number>>;
+    const withCards = SUITS.filter((s) => suits[s].length);
+    if (withCards.length) {
+      const best = maxBy(withCards, (s) => [theirs[s] ?? 0]);
+      if ((theirs[best] ?? 0) >= 4) {
+        const cards = suits[best];
+        return sequenceTop(cards) ?? (cards.length === 2 ? cards[0] : cards[cards.length - 1]);
+      }
+    }
+  }
+  let sides = SUITS.filter((s) => suits[s].length && s !== k.trump);
+  if (!sides.length) sides = SUITS.filter((s) => suits[s].length);
+  const seqs = sides.filter((s) => sequenceTop(suits[s])).map((s) => [suits[s].length, sequenceTop(suits[s])!] as const);
+  if (seqs.length) return maxBy(seqs, (t) => [t[0], value(t[1])])[1];
+  if (k.trump === null) {
+    const longest = maxBy(sides, (s) => [suits[s].length, suits[s].reduce((n, c) => n + value(c), 0)]);
+    const cards = suits[longest];
+    return cards.length >= 4 ? cards[3] : cards[cards.length - 1];
+  }
+  let noAce = sides.filter((s) => suits[s][0].rank !== 'A');
+  if (!noAce.length) noAce = sides;
+  const longest = maxBy(noAce, (s) => [suits[s].length, -value(suits[s][0])]);
+  return suits[longest][suits[longest].length - 1];
+}
+
+function beats(c: Card, best: Card, trump: Suit | null): boolean {
+  if (c.suit === best.suit) return value(c) > value(best);
+  return trump !== null && c.suit === trump;
+}
+
+function sureNow(k: Known, best: Card): boolean {
+  const led = k.trick[0][1].suit;
+  const trump = k.trump;
+  const i = PLAYERS.indexOf(k.player);
+  const later = Array.from({ length: 3 - k.trick.length }, (_, n) => PLAYERS[(i + n + 1) % 4]);
+  for (const seat of later) {
+    if (PARTNERSHIP[seat] === PARTNERSHIP[k.player]) continue;
+    const cards = k.visible[seat];
+    let isVoid: boolean;
+    let pool: Card[];
+    if (cards !== undefined) {
+      isVoid = !cards.some((c) => c.suit === led);
+      pool = cards;
+    } else {
+      isVoid = k.out[seat].has(led);
+      pool = k.out[seat].has(best.suit) && best.suit !== led ? [] : k.unseen;
+    }
+    for (const c of pool) {
+      if (c.suit === best.suit && value(c) > value(best) && (c.suit === led || isVoid)) return false;
+      if (trump && best.suit !== trump && c.suit === trump && isVoid && !k.out[seat].has(trump)) return false;
+    }
+  }
+  return true;
+}
+
+function topOfRun(k: Known, winners: Card[]): Card {
+  const sorted = [...winners].sort((a, b) => value(b) - value(a));
+  let pick = sorted[0];
+  const outside = k.live.filter((c) => !has(k.hand, c));
+  for (const c of sorted.slice(1)) {
+    if (c.suit !== pick.suit || outside.some((x) => x.suit === c.suit && value(c) < value(x) && value(x) < value(pick))) break;
+    pick = c;
+  }
+  return pick;
+}
+
+function follow(k: Known, legal: Card[]): Card {
+  const led = k.trick[0][1].suit;
+  const trump = k.trump;
+  const seat = resolveTrick(k.trick, trump, BELT);
+  const best = k.trick.find(([p]) => p === seat)![1];
+  const ours = PARTNERSHIP[seat as Seat] === PARTNERSHIP[k.player];
+  const low = minBy(legal, (c) => [c.suit === trump ? 1 : 0, value(c)]);
+  const winners = legal.filter((c) => beats(c, best, trump)).sort((a, b) => value(a) - value(b));
+  const position = k.trick.length;
+  const following = legal[0].suit === led;
+  if (ours && (position === 3 || sureNow(k, best))) return following ? low : discard(k, legal);
+  if (following) {
+    if (!winners.length) return low;
+    if (position === 1) {
+      const ledCard = k.trick[0][1];
+      if (RANKS_HIGH.slice(0, 4).includes(ledCard.rank) && RANKS_HIGH.includes(winners[0].rank)) return winners[0];
+      return low;
+    }
+    if (position === 2) return topOfRun(k, winners);
+    return winners[0];
+  }
+  const trumps = winners.filter((c) => c.suit === trump);
+  if (trumps.length) return trumps[0];
+  return discard(k, legal);
+}
+
+function discard(k: Known, legal: Card[]): Card {
+  const suits = bySuit(legal);
+  let side = SUITS.filter((s) => suits[s].length && s !== k.trump);
+  if (!side.length) side = SUITS.filter((s) => suits[s].length);
+  let plain = side.filter((s) => !k.isTop(suits[s][0]));
+  if (!plain.length) plain = side;
+  const s = maxBy(plain, (x) => [suits[x].length, -value(suits[x][0])]);
+  return suits[s][suits[s].length - 1];
+}
+
+// ── Dispatch ────────────────────────────────────────────────────────────────
+
+/** The robot's call for whichever ruleset the auction is played under. */
+export function robotBidExplained(player: Seat, hand: Card[], auction: AuctionState,
+  alerts?: Record<number, string>): Decision {
+  return auction.ruleset === BELT ? beltBidExplained(player, hand, auction, alerts)
+    : aiBidExplained(player, hand, auction, alerts) as Decision;
+}
+
+/** The robot's card under `ruleset`, with aiPlay's arguments. */
+export function robotPlay(ruleset: string | null | undefined, ...args: Parameters<typeof aiPlay>): Card {
+  return ruleset === BELT ? beltPlay(...args) : aiPlay(...args);
+}

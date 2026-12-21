@@ -11,10 +11,10 @@ export const SAMPLED_TABLE_LIMIT = 65_536;
 
 const key = (c: Card): string => `${c.rank}${c.suit}`;
 
-export function wasmSampledSolver(dd: DdSolver): SampledSolver {
+export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): SampledSolver {
   return (hands, trick, leader, trump, legal) => {
     const plays = [...trick.map(([, c]) => c), legal[0]];
-    dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays },
+    dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays, ruleset },
       SAMPLED_TABLE_LIMIT);
     const values = dd.analyse(trick.length);
     const out = new Map<string, number>();

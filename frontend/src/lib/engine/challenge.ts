@@ -4,6 +4,7 @@
 //     par - actual = bidding_loss + play_loss
 //
 // Par is duplicate par: both sides bid perfectly (challenge.py's `par_from_tricks`).
+import { forcedDouble } from './rulesets';
 import library from '$root/data/solved_deals.json';
 import { STRAINS, parseHand, removeCard, type Card, type Seat, type Side, type Strain,
   type Vulnerability } from './card';
@@ -62,7 +63,7 @@ export interface Par {
   strain: Strain | null;
   /** The declaring side, or null when the deal is passed out. */
   side: Side | null;
-  doubled: 'None' | 'X';
+  doubled: 'None' | 'X' | 'XX';
   /** The declaring side's tricks. */
   tricks: number;
 }
@@ -78,7 +79,9 @@ const GAME_LEVEL: Record<Strain, number> = { C: 5, D: 5, H: 4, S: 4, NT: 3 };
  *  line for line. A side passes the contract standing or bids a higher one of
  *  its own; a failing contract is doubled, a making one isn't. N/S speak first. */
 export function parFromTricks(tricks: (strain: Strain, side: Side) => number, side: Side,
-  vulnerability: Vulnerability = 'None'): Par {
+  vulnerability: Vulnerability = 'None', ruleset: string | null = null): Par {
+  // Under BELT no contract stands undoubled: failing is doubled, making redoubled.
+  const belt = forcedDouble(ruleset);
   const sides: Side[] = ['N/S', 'E/W'];
   const table = new Map<string, number>();
   for (const strain of STRAINS) for (const s of sides) table.set(`${strain}:${s}`, tricks(strain, s));
@@ -88,7 +91,7 @@ export function parFromTricks(tricks: (strain: Strain, side: Side) => number, si
   const played = (k: number, owner: Side): Par => {
     const [level, strain] = CONTRACT_LADDER[k];
     const taken = table.get(`${strain}:${owner}`)!;
-    const doubled = taken < level + 6 ? 'X' : 'None';
+    const doubled = taken < level + 6 ? 'X' : belt ? 'XX' : 'None';
     const score = scoreFor('N/S', {
       level, strain, side: owner, tricks_needed: level + 6, doubled, vulnerability,
     }, taken);
@@ -126,7 +129,7 @@ export function parFromTricks(tricks: (strain: Strain, side: Side) => number, si
   // up to the level its tricks make (the score is the same at every level up
   // to there); games, slams and doubled sacrifices stay. See challenge.py.
   const result = { ...opening('N/S', false) };
-  if (result.strain !== null && result.doubled === 'None' && result.level < GAME_LEVEL[result.strain]) {
+  if (!belt && result.strain !== null && result.doubled === 'None' && result.level < GAME_LEVEL[result.strain]) {
     result.level = Math.min(result.tricks - 6, GAME_LEVEL[result.strain] - 1);
   }
   if (side === 'E/W') result.score = -result.score;
