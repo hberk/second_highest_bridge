@@ -21,14 +21,19 @@
   import DdTricks from '../components/DdTricks.svelte';
   import { viewport } from '../viewport.svelte';
 
-  let { trainer }: { trainer: Trainer } = $props();
+  let { trainer, history = $bindable(false) }: { trainer: Trainer; history?: boolean } = $props();
 
   const JP: Record<string, number> = { K: 3, Q: 3, A: 1, J: 1, '10': 1, '9': 1 };
   const ORDER: Suit[] = ['S', 'H', 'D', 'C'];
   const COLUMNS: Seat[] = ['West', 'North', 'East', 'South'];
 
   const auction = $derived(trainer.auction);
-  const recap = $derived(trainer.recap);
+  /** The board on the recap: one from the history, or the one just bid. */
+  const past = $derived(trainer.viewing);
+  const recap = $derived(past?.recap ?? trainer.recap);
+  const shownCalls = $derived(past ? past.calls ?? [] : trainer.calls);
+  const shownHands = $derived(past?.hands ?? trainer.hands);
+  const shownDealer = $derived(past?.dealer ?? trainer.dealer);
   const mine = $derived(new Hand(trainer.hands.South));
   const shape = (h: Hand) => ORDER.map((s) => h.len[s]).join('-');
   let showEW = $state(false);
@@ -49,25 +54,25 @@
   /** The auction under its seats, West first, with your calls looked at. */
   /** An auction under its seats, West first. */
   function gridOf(calls: [Seat, string][]) {
-    const blanks = (COLUMNS.indexOf(trainer.dealer) + 4) % 4;
+    const blanks = (COLUMNS.indexOf(shownDealer) + 4) % 4;
     return [...Array.from({ length: blanks }, () => null),
       ...calls.map(([who, call], i) => ({ who, call, i }))];
   }
-  const cells = $derived(gridOf(trainer.calls));
+  const cells = $derived(gridOf(shownCalls));
   const robotCells = $derived(recap ? gridOf(recap.robotCalls) : []);
   /** Where the two auctions part: the seat, your table's call, the robots'. */
   const parting = $derived.by(() => {
     if (!recap || recap.parting === null) return null;
     const i = recap.parting;
-    const mine = trainer.calls[i];
+    const mine = shownCalls[i];
     const theirs = recap.robotCalls[i];
     return { i, who: (mine ?? theirs)![0], mine: mine?.[1] ?? null, theirs: theirs?.[1] ?? null,
       why: recap.robotAlerts[i] ?? null };
   });
   /** Your record: every board, and the latest RECENT once there are more. */
   const RECENT = 20;
-  const all = $derived(recap ? trainer.tally() : null);
-  const recent = $derived(recap && trainer.log.length - trainer.scoreFrom > RECENT ? trainer.tally(RECENT) : null);
+  const all = $derived(recap && !past ? trainer.tally() : null);
+  const recent = $derived(recap && !past && trainer.log.length - trainer.scoreFrom > RECENT ? trainer.tally(RECENT) : null);
   const checkAt = (i: number) => recap?.checks.find((c) => c.index === i) ?? null;
   const notes = $derived(recap ? recap.checks.filter((c) => c.robot !== c.call || c.misfits.length) : []);
 
@@ -79,6 +84,20 @@
     if (t >= GAME_MAJOR) return `a major game, with a fit (${GAME_MAJOR}+)`;
     return `short of game (a major game needs ${GAME_MAJOR})`;
   });
+
+  /** The history: newest first, each with its place in the log. */
+  type Filter = 'all' | 'par' | 'robots';
+  let filter = $state<Filter>('all');
+  const rows = $derived.by(() => {
+    if (!history) return [];
+    return trainer.log.map((e, i) => ({ e, i, contract: trainer.contractOf(e), robots: trainer.robotScoreOf(e) }))
+      .filter((r) => filter === 'all' || (filter === 'par' ? r.e.diff < 0 : r.e.score < r.robots))
+      .reverse();
+  });
+  function openPast(i: number): void {
+    trainer.open(i);
+    showEW = false;
+  }
 
   function callShort(call: string): string {
     return call === 'X' ? 'Dbl' : call === 'XX' ? 'Rdbl' : call;
@@ -109,10 +128,38 @@
 {/snippet}
 
 <div class="table-screen bt">
-  {#if !recap}
+  {#if history && !past}
+    <!-- ── History: every board trained, newest first ──────────────────────── -->
+    <div class="table-body scroll bt-recap">
+      <div class="bh-head">
+        <b>Bidding history</b>
+        <button class="link-btn" onclick={() => (history = false)}>{trainer.recap ? 'Back' : `Back to board ${trainer.boardNum}`}</button>
+      </div>
+      <div class="bh-chips" role="group" aria-label="Show">
+        <button class:on={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
+        <button class:on={filter === 'par'} onclick={() => (filter = 'par')}>Below par</button>
+        <button class:on={filter === 'robots'} onclick={() => (filter = 'robots')}>Below robots</button>
+      </div>
+      {#if !rows.length}
+        <p class="bt-note bh-empty">{trainer.log.length ? 'No boards here.' : 'Boards you bid show up here.'}</p>
+      {/if}
+      {#each rows as r (r.i)}
+        <button class="bh-row" onclick={() => openPast(r.i)}>
+          <span class="bh-n">{r.e.board_num}</span>
+          <span class="bh-c">
+            {#if r.contract === undefined}<span class="dim">{signed(r.e.score)}</span>
+            {:else}{@render contractText(r.contract)}{#if r.contract}{" "}<span class="dim">{r.contract.declarer[0]}</span>{/if} <span class="dim">{signed(r.e.score)}</span>{/if}
+          </span>
+          <span class="bh-d" class:bad={r.e.diff < 0}>{signed(r.e.diff)}<small>par</small></span>
+          <span class="bh-d" class:bad={r.e.score < r.robots}>{signed(r.e.score - r.robots)}<small>robots</small></span>
+          <span class="bh-go" aria-hidden="true">›</span>
+        </button>
+      {/each}
+    </div>
+  {:else if !recap}
     <!-- ── Bidding ─────────────────────────────────────────────────────────── -->
     {#snippet felt()}
-      <AuctionFelt calls={trainer.calls} alerts={trainer.liveAlerts} dealer={trainer.dealer}
+      <AuctionFelt vulnerability={trainer.vulnerability} calls={trainer.calls} alerts={trainer.liveAlerts} dealer={trainer.dealer}
         turn={auction.isComplete ? null : auction.currentPlayer()} />
       <section class="hand-zone bt-hand-zone">
         <div class="hand-head">
@@ -175,11 +222,18 @@
   {:else}
     <!-- ── Recap: the same screen, the auction over ────────────────────────── -->
     <div class="table-body scroll bt-recap">
+      {#if past}
+        <div class="bh-head">
+          <b>Board {past.boardNum} <span class="dim">· {past.dealer} deals · {VUL[past.vulnerability]}</span></b>
+          <button class="link-btn" onclick={() => trainer.open(null)}>Back to history</button>
+        </div>
+      {/if}
       <section class="bt-card bt-result">
         <div>
           <div class="bt-contract">
-            {@render contractText(recap.contract)}{#if recap.contract}{" "}<span class="dim">by {recap.contract.declarer}</span>{/if}
-            · {signed(recap.score)}
+            {#if past && !past.calls}You scored {signed(recap.score)}
+            {:else}{@render contractText(recap.contract)}{#if recap.contract}{" "}<span class="dim">by {recap.contract.declarer}</span>{/if}
+            · {signed(recap.score)}{/if}
           </div>
           <div class="bt-sub">
             <b class="bt-par">par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'X' ? 'X' : ''} {parBy(recap.par, recap.dd)}{:else}pass{/if} {signed(recap.par.score)}</b>
@@ -212,18 +266,18 @@
             {/if}
           </div>
         </section>
-      {:else if trainer.log.length}
+      {:else if trainer.log.length && !past}
         <p class="bt-note">Score reset. It counts from the next board.</p>
       {/if}
 
       <div class="bt-hands">
-        {@render handPanel('North', 'North · partner', trainer.hands.North)}
-        {@render handPanel('South', 'South · you', trainer.hands.South)}
+        {@render handPanel('North', 'North · partner', shownHands.North)}
+        {@render handPanel('South', 'South · you', shownHands.South)}
       </div>
       {#if showEW}
         <div class="bt-hands">
-          {@render handPanel('West', 'West', trainer.hands.West)}
-          {@render handPanel('East', 'East', trainer.hands.East)}
+          {@render handPanel('West', 'West', shownHands.West)}
+          {@render handPanel('East', 'East', shownHands.East)}
         </div>
       {/if}
       <div class="bt-links">
@@ -249,6 +303,9 @@
       </section>
 
       <section class="bt-card">
+        {#if past && !past.calls}
+        <p class="bt-note">Your auction wasn't saved: boards bid before this update keep only the score.</p>
+        {:else}
         <div class="bt-auction-title"><span class="eyebrow">Your auction</span>
           <span>{@render contractText(recap.contract)} {signed(recap.score)}</span></div>
         <div class="bt-auction">
@@ -265,6 +322,7 @@
             {/if}
           {/each}
         </div>
+        {/if}
         {#each notes as n (n.index)}
           <p class="bt-note">
             <b>{@render callText(n.call)}</b>{#if n.meaning}{" "}showed: {n.meaning}{:else if n.call !== 'Pass'}{" "}has no agreed meaning here.{:else}.{/if}
@@ -284,6 +342,7 @@
             {/if}
           {/each}
         </div>
+        {#if !past || past.calls}
         <p class="bt-note">
           {#if parting === null}The robots bid it exactly as you did.
           {:else}
@@ -293,6 +352,7 @@
             {#if parting.theirs && parting.why}The robots' {@render callText(parting.theirs)}: {parting.why}{/if}
           {/if}
         </p>
+        {/if}
       </section>
 
       <section class="bt-card">
@@ -300,12 +360,16 @@
         <p class="bt-note">Tricks double dummy by declarer{#if recap.par.strain}; par is bold{/if}{#if recap.contract}{recap.par.strain ? ',' : ';'} your contract is boxed{/if}.</p>
       </section>
 
-      <button class="btn primary full big bt-next" onclick={() => { showEW = false; resetAsk = false; trainer.newBoard(); }}>Next board</button>
+      {#if past}
+        <button class="btn primary full big bt-next" onclick={() => trainer.open(null)}>Back to history</button>
+      {:else}
+        <button class="btn primary full big bt-next" onclick={() => { showEW = false; resetAsk = false; trainer.newBoard(); }}>Next board</button>
+      {/if}
     </div>
   {/if}
 </div>
 
-<Sheet open={auctionOpen && !recap && !viewport.wide} title="Auction · board {trainer.boardNum}" onclose={() => (auctionOpen = false)}>
+<Sheet open={auctionOpen && !recap && !history && !viewport.wide} title="Auction · board {trainer.boardNum}" onclose={() => (auctionOpen = false)}>
   <p class="caption">{trainer.dealer} dealt · {VUL[trainer.vulnerability]}. Calls marked ! were alerted: tap one to read it.</p>
   <AuctionGrid dealer={trainer.dealer} calls={trainer.calls} alerts={trainer.liveAlerts} />
 </Sheet>

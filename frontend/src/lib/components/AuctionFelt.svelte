@@ -4,12 +4,12 @@
      is spelled out in the middle; tap another alerted card to read its alert
      instead. The whole auction is a tap away in the top bar. -->
 <script lang="ts">
-  import { parseBid, type Seat } from '../engine/card';
+  import { parseBid, type Seat, type Vulnerability } from '../engine/card';
   import type { CallRecord } from '../engine/auction';
   import Strain from './Strain.svelte';
   import { POSITION_CLASS, partnerOf, seatAt, type Position } from '../seats';
 
-  let { calls, alerts, dealer, turn = null, me = 'South', names = {} }: {
+  let { calls, alerts, dealer, turn = null, me = 'South', names = {}, vulnerability = null }: {
     calls: CallRecord[];
     alerts: Record<number, string>;
     dealer: Seat;
@@ -18,7 +18,12 @@
     me?: Seat;
     /** People's names by seat, at a multiplayer table. */
     names?: Partial<Record<Seat, string>>;
+    /** Each seat's name tag is red when its side is vulnerable, white when
+     *  not, as on a bridge board. */
+    vulnerability?: Vulnerability | null;
   } = $props();
+  const vul = (p: Seat) => vulnerability === 'Both'
+    || vulnerability === ((p === 'North' || p === 'South') ? 'N/S' : 'E/W');
 
   const POSITIONS: Position[] = ['top', 'left', 'right', 'bottom'];
   const SEATS: Seat[] = ['North', 'West', 'East', 'South'];
@@ -71,7 +76,7 @@
     {@const mine = all.slice(-(SHOWN[pos] - (waiting ? 1 : 0)))}
     {@const folded = all.length - mine.length}
     <div class="af-seat af-{POSITION_CLASS[pos]}">
-      {#if p !== me}<span class="af-who">{role(p)}</span>{/if}
+      {#if p !== me}<span class="af-who" class:af-vul={vulnerability && vul(p)} class:af-nv={vulnerability && !vul(p)}>{role(p)}</span>{/if}
       <div class="bc-stack" role="group" aria-label="{p}'s calls">
         {#if folded}<span class="bc bc-more" aria-label="{folded} earlier call{folded === 1 ? '' : 's'}"><span class="bc-label">+{folded}</span></span>{/if}
         {#each mine as c, k (c.i)}
@@ -93,7 +98,7 @@
           <span class="bc bc-none bc-top" aria-label="{p} has not bid"><span class="bc-label">—</span></span>
         {/if}
       </div>
-      {#if p === me}<span class="af-who">You</span>{/if}
+      {#if p === me}<span class="af-who" class:af-vul={vulnerability && vul(p)} class:af-nv={vulnerability && !vul(p)}>You</span>{/if}
     </div>
   {/each}
   <div class="af-center" aria-live="polite">

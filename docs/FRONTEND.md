@@ -59,7 +59,9 @@ remains the reference.
   felt (`AuctionFelt`, each seat's latest call where it sits and the newest
   alert spelled out; a seat shows its last few calls, North 4, South 3, West
   and East 2, and folds earlier ones into a "+n" card, so a long auction
-  stays on the felt; the whole auction is a button away, in Play and in
+  stays on the felt; each seat's name tag is red when its side is
+  vulnerable and white when not, as on a bridge board (2026-12-21, the
+  user's ask); the whole auction is a button away, in Play and in
   Bidding training; on a wide screen Bidding training shows it in a panel on
   the right with the bidding box under it, as the desktop table does, and
   drops the button: the user's call, 2026-11-28), the trick on the felt (`TrickFelt`) with a line under it
@@ -154,6 +156,16 @@ remains the reference.
   past 319 calls, the longest legal auction (a stop at 60, as in
   `challenge.ts`, froze a board a person had bid long). `trainer.test.ts` bids
   boards to the end, checks the recap's arithmetic and renders it.
+- **Training history (2026-12-21, the user's ask).** A History button beside
+  the Bidding | Suit play switch lists what you trained, newest first. Bidding:
+  board, contract, vs par, vs robots (filters: below par, below robots); a tap
+  opens the board's full recap again (`Trainer.open`, rebuilt from the log),
+  with the board being bid waiting underneath. Each log entry now keeps the
+  board's calls and alerts; entries saved before have only the score, so
+  their recap shows the deal, par and the robots' auction but says your
+  auction wasn't saved. Suit play keeps every try (`tries` in `shb-suit-v1`,
+  the latest 500: puzzle, layout, your cards; the defenders' cards follow
+  from them) and replays one to its result card (`SuitTrainer.open`).
 - **Suit play (2026-12-06, the user's idea).** The Training tab's second
   mode (`TrainingView`: a Bidding | Suit play switch, kept in
   `shb-training-mode`). One suit in North and South, no trump, a target; you
