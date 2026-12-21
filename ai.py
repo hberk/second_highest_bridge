@@ -3095,7 +3095,7 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
         if choice is not None:
             return choice
     if not trick:
-        sure = None
+        sure = ruffed = None
         draw = (_draw_plan(player, hand, trump, played, visible, history, shown, count=count)
                 if DRAW_TRUMPS else None)
         choice = ((draw if isinstance(draw, Card) else None)
@@ -3109,7 +3109,8 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
                   or (_run_long_suit(player, hand, trump, played, visible, history, shown,
                                      max_losers=float('inf'), count=count)
                       if NT_SET_UP_SUIT and trump not in SUITS else None)
-                  or (_ruff_return(player, hand, trump, history, visible, shown, count=count)
+                  or ((ruffed := _ruff_return(player, hand, trump, history, visible, shown,
+                                              count=count))
                       if RUFF_RETURN and PARTNERS[player] not in (visible or {}) else None)
                   or ((sure := _sure_lead(player, hand, trump, played, visible, history,
                                          count=count))
@@ -3156,6 +3157,9 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
                                              choice.suit, count=count) or choice
             if FORCE_DUMMY and choice.suit == trump:
                 choice = _force_dummy(player, hand, trump, visible, played, count=count) or choice
+        if TENACE_LEAD and played and choice not in (sure, ruffed):
+            choice = _away_from_tenace(player, hand, trump, played, visible, history,
+                                       shown, choice, count=count)
     elif len(trick) == 3:
         choice = _play_last(legal, trick, trump, hand, played, count=count)
         if LAST_SUIT_PLAN and visible and PARTNERS[player] in visible:
@@ -3644,6 +3648,13 @@ def _discard_suit_plan(player: str, hand: list[Card], trick: list[tuple[str, Car
 #: +0.041 tricks a board seated (library, fresh deals); playing the suit out
 #: picks the ace on the user's board and measured +0.081 and +0.059.
 SECOND_HAND_COVER = True
+#: Of the cards the suit plan scores within COVER_PARTNER_SIGHT_SHARE of its
+#: best, second hand plays the one with partner's best one-trick chances, the
+#: lowest of those: the plan lets partner see every card of the suit, and
+#: partner can't, so the cover that lets partner's honour win can beat the low
+#: card a sighted partner would play round (measurement switch).
+COVER_PARTNER_SIGHT = False
+COVER_PARTNER_SIGHT_SHARE = 0.15
 #: ...and also when dummy led, declarer third and partner last, both unseen
 #: (measurement switch; seated +0.045 and +0.051 tricks a board, library and
 #: fresh deals, gross defence mistakes 2.41 -> 2.29): the suit is played out over the layouts of its unseen
@@ -3738,9 +3749,21 @@ def _cover_unseen_partner(player: str, hand: list[Card], legal: list[Card],
         scores = _partner_chances(player, hand, legal, trick, trump, played, visible, history,
                                   count=count)
     best = max(scores.values())
-    if scores[choice] >= best - 1e-9:
+    tied = [c for c in legal if scores[c] >= best - 1e-9]
+    if COVER_PARTNER_SIGHT:
+        tied = [c for c in legal if scores[c] >= best * (1 - COVER_PARTNER_SIGHT_SHARE) - 1e-9]
+    if (COVER_PARTNER_SIGHT and len(tied) > 1
+            and PLAYERS[(PLAYERS.index(player) + 1) % 4] in visible):
+        # The user's 9♥ board: North's 4♥ scored best for a partner who sees
+        # every heart, but South can't, and after the 10♥ South's A♥ or K♥
+        # pushes it into second place.
+        chances = _partner_chances(player, hand, tied, trick, trump, played, visible,
+                                   history, count=count)
+        top = max(chances.values())
+        tied = [c for c in tied if chances[c] >= top - 1e-9]
+    if choice in tied:
         return choice
-    return min((c for c in legal if scores[c] >= best - 1e-9), key=lambda c: c.value())
+    return min(tied, key=lambda c: c.value())
 
 
 def _partner_chances(player: str, hand: list[Card], legal: list[Card],
@@ -3822,6 +3845,71 @@ PARTNER_HONOUR_JUDGE = 4
 #: A defender on lead leads a suit partner bid naturally when holding this
 #: many of it: the partnership's fit (the user's rule, board 17).
 FIT_LEAD_MIN = 3
+
+# ── Leading into dummy's choice ──────────────────────────────────────────────
+#
+# In this game the fourth hand often decides the trick: holding two cards of
+# the suit with another card between them, it waits to see the other three and
+# picks whichever makes its side's card second-highest. A defender leading a
+# suit dummy plays last in hands dummy that choice (the user's 2♠ board: South
+# led the 5♦ from K543 into dummy's Q6, and dummy's Q made West's 8 win). It's
+# the old "don't lead Kx into AQ" with second-highest's meaning of a tenace.
+
+#: A defender after the opening lead doesn't lead a suit where dummy plays last
+#: with a choice while another suit is safe (measurement switch).
+TENACE_LEAD = False
+#: 1: only when my best card of the suit is above dummy's lowest (the honour
+#: dummy's choice traps); 0: whatever I hold.
+TENACE_LEAD_MINE = 1
+#: How many unseen cards may outrank dummy's best: 0 means dummy's top card is
+#: above everything I can't see, so dummy can always go over or under.
+TENACE_LEAD_ABOVE = 0
+
+
+def _dummy_choice_last(player: str, hand: list[Card], suit: str,
+                       visible: dict[str, list[Card]] | None, count: TableCount) -> bool:
+    """Dummy plays fourth to my lead in `suit` holding two of its cards with an
+    unseen card between them, its best above all but TENACE_LEAD_ABOVE of the
+    unseen cards."""
+    dummy = PLAYERS[(PLAYERS.index(player) + 3) % 4]
+    cards = sorted(c.value() for c in (visible or {}).get(dummy, []) if c.suit == suit)
+    if len(cards) < 2:
+        return False
+    unseen = count.unseen_in(suit)
+    if not any(a < u < b for a, b in zip(cards, cards[1:]) for u in unseen):
+        return False
+    if sum(u > cards[-1] for u in unseen) > TENACE_LEAD_ABOVE:
+        return False                    # dummy's top card doesn't rule the suit
+    if TENACE_LEAD_MINE:
+        mine = [c.value() for c in hand if c.suit == suit]
+        return bool(mine) and max(mine) > cards[0]
+    return True
+
+
+def _away_from_tenace(player: str, hand: list[Card], trump: str | None, played: list[Card],
+                      visible: dict[str, list[Card]] | None, history: list | None,
+                      shown: dict | None, choice: Card, count: TableCount) -> Card:
+    """`choice`, or a lead in another suit when `choice` leads into dummy's
+    choice and a safe suit is left: not trumps, not dummy's choice, and not one
+    dummy can ruff."""
+    partner = PARTNERS[player]
+    dummy = PLAYERS[(PLAYERS.index(player) + 3) % 4]
+    if partner in (visible or {}) or dummy not in (visible or {}):
+        return choice
+    if not _dummy_choice_last(player, hand, choice.suit, visible, count):
+        return choice
+    dummy_suits = {c.suit for c in visible[dummy]}
+    safe = [c for c in hand
+            if c.suit != trump and c.suit != choice.suit
+            and not _dummy_choice_last(player, hand, c.suit, visible, count)
+            and (trump not in dummy_suits or c.suit in dummy_suits)]
+    if not safe:
+        return choice
+    pick = _fallback_lead(player, safe, trump, played, visible, count)
+    if DEFENDER_SUIT_PLAN:
+        pick = _defender_suit_plan(player, hand, trump, played, visible, history,
+                                   shown, pick, count=count) or pick
+    return pick
 #: The opening lead in a suit contract is a side-suit singleton when I hold a
 #: trump to ruff with (the lead study: +0.43 tricks double dummy, but the gap
 #: rule ranked singletons last). Measurement switch.
