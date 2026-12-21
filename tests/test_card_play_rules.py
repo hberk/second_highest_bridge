@@ -958,6 +958,7 @@ def test_hand_145_auction_replay_ducks_the_diamond():
     # East's plays find the duck too, but only with every play asked; the
     # shipped replay asks East's discards alone, which leave it to the auction.
     saved = ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY, ai.PARTNER_REPLAY_DISCARDS
+    cover = ai.COVER_PARTNER_SIGHT
     try:
         ai.PARTNER_PLAY_REPLAY = False
         ai.AUCTION_REPLAY = False
@@ -966,11 +967,16 @@ def test_hand_145_auction_replay_ducks_the_diamond():
         assert _west_145() == C('3D')       # only six diamonds rebid 2D
         ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY = False, True
         ai.PARTNER_REPLAY_DISCARDS = False
+        # East's plays as East's robot made them before COVER_PARTNER_SIGHT:
+        # with it on, the replayed East plays differently and the duck is lost.
+        ai.COVER_PARTNER_SIGHT = False
         assert _west_145() == C('3D')       # or every one of East's plays
+        ai.COVER_PARTNER_SIGHT = cover
         ai.PARTNER_REPLAY_DISCARDS = True
         assert _west_145() == C('9D')       # East's discards alone don't tell
     finally:
         ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY, ai.PARTNER_REPLAY_DISCARDS = saved
+        ai.COVER_PARTNER_SIGHT = cover
 
 
 def test_shipped_rules_together_on_the_users_deals():
