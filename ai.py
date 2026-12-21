@@ -4430,6 +4430,9 @@ def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
 #: The endgame search keeps the layouts in which partner (hidden) plays the
 #: most of its cards as it did, from the first (measurement switch).
 PARTNER_PLAY_REPLAY = True
+#: Only partner's discards are asked (leads and cards that follow suit run the
+#: robots' suit plans, which made the replay cost 2.7x the play time).
+PARTNER_REPLAY_DISCARDS = True
 _IN_PLAY_REPLAY = False
 #: (seat, thirteen cards, the plays so far) -> the card the robots play.
 _PLAY_REPLAY_MEMO: dict = {}
@@ -4439,7 +4442,8 @@ _PLAY_REPLAY_MEMO_MAX = 200_000
 def _plays_alike(seat: str, cards: list[Card], history: list, trick: list,
                  trump: str | None, visible: dict[str, list[Card]],
                  shown: dict | None) -> int:
-    """How many of `seat`'s plays, from the first, the robots' card play makes
+    """How many of `seat`'s plays (discards only with PARTNER_REPLAY_DISCARDS),
+    from the first, the robots' card play makes
     holding these thirteen `cards`. `visible` is what is in view now; a hand
     in view held then its cards now and those it played after that moment."""
     global _IN_PLAY_REPLAY
@@ -4453,6 +4457,9 @@ def _plays_alike(seat: str, cards: list[Card], history: list, trick: list,
         for i, plays in enumerate(tricks):
             for j, (who, card) in enumerate(plays):
                 if who != seat:
+                    continue
+                if PARTNER_REPLAY_DISCARDS and (j == 0 or card.suit == plays[0][1].suit):
+                    hand.remove(card)         # a lead or a card that follows: not asked
                     continue
                 view = {}
                 for other, now in visible.items():

@@ -3355,14 +3355,18 @@ function callsAlike(seat: Seat, cards: Card[], auction: ShownAuction): number {
 /** The endgame search keeps the layouts in which partner (hidden) plays the
  *  most of its cards as it did, from the first (measurement switch). */
 export const PARTNER_PLAY_REPLAY = true;
+/** Only partner's discards are asked (leads and cards that follow suit run the
+ *  robots' suit plans, which made the replay cost 2.7x the play time). */
+export const PARTNER_REPLAY_DISCARDS = true;
 let inPlayReplay = false;
 /** seat, thirteen cards, the plays so far -> the card the robots play. */
 const PLAY_REPLAY_MEMO = new Map<string, Card>();
 const PLAY_REPLAY_MEMO_MAX = 200_000;
 
-/** How many of `seat`'s plays, from the first, the robots' card play makes
- *  holding these thirteen `cards`. A hand in view held then its cards now and
- *  those it played after that moment. */
+/** How many of `seat`'s plays (discards only with PARTNER_REPLAY_DISCARDS),
+ *  from the first, the robots' card play makes holding these thirteen
+ *  `cards`. A hand in view held then its cards now and those it played after
+ *  that moment. */
 function playsAlike(seat: Seat, cards: Card[], history: AnyPlay[][], trick: AnyPlay[],
   trump: string | null, visible: Partial<Record<Seat, Card[]>>, shown: Shown | null): number {
   const tricks: AnyPlay[][] = [...history, ...(trick.length ? [[...trick]] : [])];
@@ -3380,6 +3384,10 @@ function playsAlike(seat: Seat, cards: Card[], history: AnyPlay[][], trick: AnyP
       for (let j = 0; j < plays.length; j++) {
         const [who, c] = plays[j];
         if (who !== seat) continue;
+        if (PARTNER_REPLAY_DISCARDS && (j === 0 || c.suit === plays[0][1].suit)) {
+          hand = hand.filter((x) => cardKey(x) !== cardKey(c));   // a lead or a card that follows: not asked
+          continue;
+        }
         const view: Partial<Record<Seat, Card[]>> = {};
         for (const [other, now] of Object.entries(visible) as [Seat, Card[]][]) {
           if (other === seat) continue;

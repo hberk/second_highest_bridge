@@ -953,9 +953,9 @@ def _west_145(vulnerability='None'):
 
 
 def test_hand_145_auction_replay_ducks_the_diamond():
-    # PARTNER_PLAY_REPLAY finds the duck too (East's plays rule out the same
-    # layouts), so it is held off to show what the auction alone does.
-    saved = ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY
+    # East's plays find the duck too, but only with every play asked; the
+    # shipped replay asks East's discards alone, which leave it to the auction.
+    saved = ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY, ai.PARTNER_REPLAY_DISCARDS
     try:
         ai.PARTNER_PLAY_REPLAY = False
         ai.AUCTION_REPLAY = False
@@ -963,9 +963,12 @@ def test_hand_145_auction_replay_ducks_the_diamond():
         ai.AUCTION_REPLAY = True
         assert _west_145() == C('3D')       # only six diamonds rebid 2D
         ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY = False, True
-        assert _west_145() == C('3D')       # or East's plays alone
+        ai.PARTNER_REPLAY_DISCARDS = False
+        assert _west_145() == C('3D')       # or every one of East's plays
+        ai.PARTNER_REPLAY_DISCARDS = True
+        assert _west_145() == C('9D')       # East's discards alone don't tell
     finally:
-        ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY = saved
+        ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY, ai.PARTNER_REPLAY_DISCARDS = saved
 
 
 def test_shipped_rules_together_on_the_users_deals():
@@ -1247,9 +1250,9 @@ def _east_trick_10():
 
 def test_partner_play_replay_reads_wests_discards():
     # Over all six diamond splits the AS discard takes more tricks. But West's
-    # robot, given a low diamond pair, throws the 2D at trick 3 (not the 3C)
-    # or wins trick 8 with the AC: only West 9D 7D or 9D 6D plays as West did,
-    # and over those the KD is the discard.
+    # robot, given a low diamond pair, throws the 2D at trick 3 (not the 3C):
+    # only West 9D 7D, 9D 6D or 7D 6D discards as West did, and over those the
+    # KD is the discard (3 tricks to 2).
     saved = ai.PARTNER_PLAY_REPLAY
     try:
         ai.PARTNER_PLAY_REPLAY = False
