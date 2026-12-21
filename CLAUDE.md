@@ -35,6 +35,7 @@ python tests/test_play_information.py     # what robots may know in play: no pee
 python tests/test_belt.py                 # Buy it or belt it: highest-card tricks, the forced double, Belt par, the solver's rule
 python tests/test_belt_robots.py          # the Belt robots (belt.py): forced double, habits, whole boards
 python tests/test_belt_challenge.py       # Belt's own Challenge and training deals, the Belt robot table
+python tests/test_tenace_lead.py          # no lead into dummy's tenace; cover so partner can see
 ```
 
 The solver suites (`test_solver_*.py`, `test_dd_dataset.py`) are listed in

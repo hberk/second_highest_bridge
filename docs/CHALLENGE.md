@@ -293,6 +293,14 @@ user's boards behind most of them; the deal numbers are challenge deals.
   card isn't useless: under partner's lead it pushes partner's card into second
   place.
 - `SAMPLED_DEFENCE_LEAD`, above.
+- `TENACE_LEAD` (2026-12-21, `_away_from_tenace`, `_dummy_choice_last`): after
+  the opening lead, a defender doesn't lead a suit dummy plays last in holding
+  a choice: two cards with an unseen card between them, its best above every
+  unseen card (`TENACE_LEAD_ABOVE = 0`), and my best above dummy's lowest
+  (`TENACE_LEAD_MINE`). Dummy waits for the other three and picks the card
+  that makes its side's second-highest. It leads a safe suit instead (not
+  trumps, not one dummy can ruff), by `_fallback_lead`. The user's 2♠: South's
+  5♦ from K543 into dummy's Q6. It is this game's "don't lead Kx into AQ".
 - **Off**: `RUFF_LEAD`, `FORCE_DUMMY`, `SINGLETON_LEAD`; measured and dropped
   with no code kept: a trump switch against dummy's short suit, not leading into
   dummy's void.
@@ -303,6 +311,12 @@ user's boards behind most of them; the deal numbers are challenge deals.
   partner unseen, plays the suit out over the layouts between partner and
   declarer (`_unseen_partner_plan`), falling back to `_partner_chances`.
   `SECOND_HAND_COVER_DUMMY_LED`: the same with dummy leading, declarer third.
+  `COVER_PARTNER_SIGHT` (2026-12-21, `COVER_PARTNER_SIGHT_SHARE = 0.15`): the
+  plan lets partner see every card of the suit, so of the cards within 15% of
+  its best, second hand plays the one with partner's best `_partner_chances`,
+  the lowest of those. The user's 2♠: West's 9♥ through Q♥ 10♥ 4♥, where the
+  10 lets South's A♥ or K♥ win and the 4 left South to guess. At 0.10 it
+  covers with the Q.
 - `_cover_for_partner`: second hand with partner last and in view covers to
   promote partner's card. `COVER_SUIT_PLAN` (`_cover_suit_plan`,
   `COVER_PLAN_LOW`, `COVER_KEEP_MASTER`): ties broken by playing the suit out,

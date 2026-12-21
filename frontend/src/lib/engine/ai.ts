@@ -3,7 +3,7 @@
 // ai.py and docs/BIDDING.md -- read those before changing anything. engine.test.ts
 // holds this file to the Python engine's exact calls, alerts and cards.
 import {
-  RANKS, RANK_VALUE, SUITS, maxBy, minBy, parseBid, value, cardKey, card, sortHand,
+  RANKS, RANK_VALUE, SUITS, maxBy, minBy, parseBid, value, cardKey, card, sameCard, sortHand,
   type Card, type Seat, type Suit, type Vulnerability,
 } from './card';
 import {
@@ -2345,12 +2345,13 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   let choice: Card;
   if (!trick.length) {
     let sure: Card | null = null;
+    let ruffed: Card | null = null;
     const draw = DRAW_TRUMPS ? drawPlan(player, hand, trump, played, visible, history, shown, count) : null;
     const chosen = (draw === FUTILE_DRAW ? null : draw)
       ?? (ENTRY_TO_DRAW ? entryToDraw(player, hand, trump, played, visible, history, shown, count) : null)
       ?? (RUFF_LEAD ? ruffLead(player, hand, trump, played, visible, count) : null)
       ?? (RUN_LONG_SUIT ? runLongSuit(player, hand, trump, played, visible, history, shown, count) : null)
-      ?? (RUFF_RETURN && !(PARTNERS[player] in visible) ? ruffReturn(player, hand, trump, history, visible, shown, count) : null)
+      ?? (RUFF_RETURN && !(PARTNERS[player] in visible) ? (ruffed = ruffReturn(player, hand, trump, history, visible, shown, count)) : null)
       ?? (SURE_LEAD ? (sure = sureLead(player, hand, trump, played, visible, history, count)) : null)
       ?? (shown && !(PARTNERS[player] in visible) ? fitLead(player, hand, trump, shown, history, visible, count) : null)
       ?? (NT_DEFENCE_SUIT ? ntDefenceSuit(player, hand, trump, history, visible, count) : null)
@@ -2384,6 +2385,10 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
         choice = sureLeadDeclarer(player, hand, trump, played, visible, history, choice.suit, count) ?? choice;
       }
       if (FORCE_DUMMY && choice.suit === trump) choice = forceDummy(player, hand, trump, visible, played, count) ?? choice;
+    }
+    if (TENACE_LEAD && played.length && !(sure !== null && sameCard(choice, sure))
+        && !(ruffed !== null && sameCard(choice, ruffed))) {
+      choice = awayFromTenace(player, hand, trump, played, visible, history, shown, choice, count);
     }
   }
   else if (trick.length === 3) {
@@ -2720,6 +2725,10 @@ function discardSuitPlan(player: Seat, hand: Card[], trick: AnyPlay[], trump: st
 // ── Second hand, dummy third and partner last, unseen (see ai.py) ───────────
 
 export const SECOND_HAND_COVER = true;
+/** Of the cards the suit plan scores within COVER_PARTNER_SIGHT_SHARE of its
+ *  best, second hand plays the one with partner's best one-trick chances (see ai.py). */
+export const COVER_PARTNER_SIGHT = true;
+export const COVER_PARTNER_SIGHT_SHARE = 0.15;
 /** ...and also when dummy led, declarer third and partner last (see ai.py). */
 export const SECOND_HAND_COVER_DUMMY_LED = true;
 
@@ -2872,8 +2881,17 @@ function coverUnseenPartner(player: Seat, hand: Card[], legal: Card[], trick: An
     scores = partnerChances(player, hand, legal, trick, trump, played, visible, history, count);
   }
   const best = Math.max(...scores.values());
-  if (scores.get(cardKey(choice))! >= best - 1e-9) return choice;
-  return minBy(legal.filter((c) => scores!.get(cardKey(c))! >= best - 1e-9), (c) => [value(c)]);
+  let tied = COVER_PARTNER_SIGHT
+    ? legal.filter((c) => scores!.get(cardKey(c))! >= best * (1 - COVER_PARTNER_SIGHT_SHARE) - 1e-9)
+    : legal.filter((c) => scores!.get(cardKey(c))! >= best - 1e-9);
+  if (COVER_PARTNER_SIGHT && tied.length > 1 && PLAYERS[(PLAYERS.indexOf(player) + 1) % 4] in visible) {
+    // Partner can't see my cards: the cover that lets partner's honour win (see ai.py).
+    const chances = partnerChances(player, hand, tied, trick, trump, played, visible, history, count);
+    const top = Math.max(...chances.values());
+    tied = tied.filter((c) => chances.get(cardKey(c))! >= top - 1e-9);
+  }
+  if (tied.some((c) => sameCard(c, choice))) return choice;
+  return minBy(tied, (c) => [value(c)]);
 }
 
 /** After dummy's best reply to each card, the chance partner holds a card that
@@ -2946,6 +2964,54 @@ export const PARTNER_LEAD_MIN = 5;
 export const PARTNER_HONOUR_LEAD = true;
 export const PARTNER_HONOUR_JUDGE = 4;
 export const FIT_LEAD_MIN = 3;
+
+/** A defender after the opening lead doesn't lead a suit where dummy plays last
+ *  with a choice while another suit is safe (see ai.py, "Leading into dummy's choice"). */
+export const TENACE_LEAD = true;
+export const TENACE_LEAD_MINE = 1;
+export const TENACE_LEAD_ABOVE = 0;
+
+/** Dummy plays fourth to my lead in `suit` holding two of its cards with an
+ *  unseen card between them, its best above all but TENACE_LEAD_ABOVE unseen. */
+export function dummyChoiceLast(player: Seat, hand: Card[], suit: string,
+  visible: Partial<Record<Seat, Card[]>>, count: TableCount): boolean {
+  const dummy = PLAYERS[(PLAYERS.indexOf(player) + 3) % 4];
+  const cards = (visible[dummy] ?? []).filter((c) => c.suit === suit).map(value).sort((a, b) => a - b);
+  if (cards.length < 2) return false;
+  const unseen = count.unseenIn(suit);
+  let gap = false;
+  for (let k = 0; k + 1 < cards.length && !gap; k++) {
+    gap = unseen.some((u) => cards[k] < u && u < cards[k + 1]);
+  }
+  if (!gap) return false;
+  if (unseen.filter((u) => u > cards[cards.length - 1]).length > TENACE_LEAD_ABOVE) return false;
+  if (TENACE_LEAD_MINE) {
+    const mine = hand.filter((c) => c.suit === suit).map(value);
+    return mine.length > 0 && Math.max(...mine) > cards[0];
+  }
+  return true;
+}
+
+/** `choice`, or a lead in another suit when `choice` leads into dummy's choice
+ *  and a safe suit is left: not trumps, not dummy's choice, not one dummy can ruff. */
+function awayFromTenace(player: Seat, hand: Card[], trump: string | null, played: Card[],
+  visible: Partial<Record<Seat, Card[]>>, history: AnyPlay[][] | null, shown: Shown | null,
+  choice: Card, count: TableCount): Card {
+  const partner = PARTNERS[player];
+  const dummy = PLAYERS[(PLAYERS.indexOf(player) + 3) % 4];
+  if (partner in visible || !(dummy in visible)) return choice;
+  if (!dummyChoiceLast(player, hand, choice.suit, visible, count)) return choice;
+  const dummySuits = new Set<string>(visible[dummy]!.map((c) => c.suit));
+  const safe = hand.filter((c) => c.suit !== trump && c.suit !== choice.suit
+    && !dummyChoiceLast(player, hand, c.suit, visible, count)
+    && (trump === null || !dummySuits.has(trump) || dummySuits.has(c.suit)));
+  if (!safe.length) return choice;
+  let pick = fallbackLead(player, safe, trump, played, visible, count);
+  if (DEFENDER_SUIT_PLAN) {
+    pick = defenderSuitPlan(player, hand, trump, played, visible, history, shown, pick, count) ?? pick;
+  }
+  return pick;
+}
 export const RUFF_RETURN = true;
 export const SHORT_LEAD_RETURN = true;
 export const SHORT_LEAD_PCT = 20;
