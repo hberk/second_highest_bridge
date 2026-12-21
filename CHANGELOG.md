@@ -8,7 +8,49 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
-## v0.1.15-alpha (2026-12-15)
+## v0.1.16-alpha (2026-12-21)
+
+A second game, Buy it or belt it: plain bridge where every contract ends
+doubled. A history of your training boards, and defenders who don't lead
+into dummy's tenace.
+
+**Buy it or belt it (new)**
+- Home asks which game first: Second highest or Buy it or belt it
+  (remembered). Play, Bidding training and Challenge then deal that game.
+- Belt is ordinary bridge (the highest card wins the trick) with one
+  auction rule: the last seat may not pass an undoubled bid, it must
+  double or bid on. A redoubled contract may be passed. Duplicate scoring,
+  so a doubled part score that makes can be worth a game.
+- Its own robots, its own 400 Challenge deals and 400 Bidding training
+  deals, solved under the highest-card rule, and its own par (every failing
+  contract doubled, every making one redoubled).
+- History, the double dummy table and the claim check follow the game the
+  board was played in. Belt boards are shared labelled as Belt. Suit play
+  and Play with friends are second highest only for now.
+
+**Training**
+- A History button beside Bidding | Suit play lists the boards you trained,
+  newest first, with filters for boards below par or below the robots; tap
+  one to see its recap again. Suit play keeps every try and replays it.
+- Seat name tags on the felt are red when that side is vulnerable, white
+  when not.
+- A long bid explanation no longer runs over North's or your cards on a
+  phone: the felt grows instead.
+
+**The robots' bidding**
+- A six-card major overcalls their 1NT from 8 judgement points, not 10 HCP
+  (`CAPPELLETTI_SIX_JP`).
+
+**The robots' card play**
+- A defender doesn't lead a suit into a dummy that plays last with a
+  tenace over it (`TENACE_LEAD`), and second hand covers when that lets
+  partner's honour win (`COVER_PARTNER_SIGHT`).
+- A defender's switch in notrump is picked by the sampled search too, so
+  the defence no longer blocks partner's long suit (`SAMPLED_DEFENCE_LEAD_NT`).
+- The defender's endgame search keeps only layouts in which partner's
+  discards make sense (`PARTNER_PLAY_REPLAY`).
+
+## v0.1.15-alpha (2026-12-19)
 
 Penalty doubles of a slam bid out of nowhere and of their 3NT, and two
 rules from the USBC experts' calls.

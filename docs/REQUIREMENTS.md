@@ -71,7 +71,11 @@ In v0.1.13-alpha (PR #86): declarer's sampled search from trick 6 (**K7**,
 partly), Lebensohl after our 1NT overcall (**B2**, partly) and passed-out
 boards in History (**P8**). In v0.1.14-alpha (PR #88): the defence's sampled
 leads (**K7**, partly), the board in play kept across a reload (**P11**), the
-Hint (**T8**) and the picks from the 2026-12-12 UI review.
+Hint (**T8**) and the picks from the 2026-12-12 UI review. In v0.1.15-alpha
+(PR #89): penalty doubles of a slam out of nowhere and of their 3NT. In
+v0.1.16-alpha: Buy it or belt it, a second game on ordinary bridge rules
+where every contract ends doubled (solo, Belt Challenge and Belt Bidding
+training), and the training history.
 
 ## 1. Rules and scoring
 

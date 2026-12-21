@@ -8,6 +8,11 @@ suit takes the trick**, not the highest.
 Nothing to install, no account. Solo play runs entirely in the page, and your
 finished boards are saved in your browser.
 
+**A second game, Buy it or belt it:** plain bridge (the highest card wins
+the trick) where every contract ends doubled: the last seat may not pass an
+undoubled bid. Pick the game on Home; Play, Bidding training and Challenge
+each have a Belt version with its own robots and solved deals.
+
 **Play with friends (beta):** on the same site, two to four people at one
 table, robots in the empty seats, by invite link and a name, no account.
 Everyone sees the table from their own seat at the bottom, a dropped
@@ -39,6 +44,7 @@ and many of bridge's instincts point the wrong way.
   the board ends with the auction and is scored against par, with partner's
   hand, the robots' auction on the same deal and what every contract makes.
   A Hint shows the call the robot would make in your seat, and what it means.
+  History lists the boards you trained and opens any one's recap again.
 - **Suit play training.** Puzzles of one suit in notrump with a goal ("make
   N tricks"), easy to hard: you play both hands, and your line is graded by
   the share of layouts it makes on, against the best line, solved exactly
