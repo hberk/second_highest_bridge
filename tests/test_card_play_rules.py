@@ -1210,6 +1210,50 @@ def test_sampled_bit_solver_matches_the_rust_solver():
                 == sampled_solver.solve(held, [], 'West', 'S', legal)), held
 
 
+
+# A user's board, 2H by South (E 1NT, S 2C one suit, N 2D relay, S 2H). At
+# trick 10 West leads the AC, dummy throws the 5S and East holds AS 3S KD TD;
+# 9D 7D 6D 2D are unseen between West and South.
+BOARD_2H = {'West': '10S 8S 6S JH QD 9D 7D 5D AC QC 7C 6C 3C',
+            'North': '7S 5S 4S 2S 9H 6H 3H JD 8D 3D KC JC 8C',
+            'East': 'AS KS QS JS 3S AH 7H 4H KD 10D 4D 10C 5C',
+            'South': '9S KH QH 10H 8H 5H 2H AD 6D 2D 9C 4C 2C'}
+BOARD_2H_PLAY = ['W:QC N:JC E:5C S:2C', 'N:9H E:AH S:QH W:JH', 'S:5H W:3C N:6H E:4H',
+                 'S:2H W:5D N:3H E:7H', 'N:2S E:JS S:9S W:10S', 'W:6C N:8C E:10C S:9C',
+                 'S:4C W:7C N:KC E:QS', 'W:8S N:4S E:KS S:8H', 'S:AD W:QD N:3D E:4D']
+
+
+def _east_trick_10():
+    hands = {seat: [C(c) for c in cards.split()] for seat, cards in BOARD_2H.items()}
+    seats = {'N': 'North', 'E': 'East', 'S': 'South', 'W': 'West'}
+    played, history = [], []
+    for line in BOARD_2H_PLAY + ['W:AC N:5S']:
+        trick = []
+        for token in line.split():
+            seat, card = token.split(':')
+            hands[seats[seat]].remove(C(card))
+            trick.append((seats[seat], C(card)))
+        if len(trick) == 4:
+            history.append(trick)
+            played += [c for _, c in trick]
+    return ai.ai_play('East', hands['East'], trick, 'H', played,
+                      {'North': hands['North']}, history)
+
+
+def test_partner_play_replay_reads_wests_discards():
+    # Over all six diamond splits the AS discard takes more tricks. But West's
+    # robot, given a low diamond pair, throws the 2D at trick 3 (not the 3C)
+    # or wins trick 8 with the AC: only West 9D 7D or 9D 6D plays as West did,
+    # and over those the KD is the discard.
+    saved = ai.PARTNER_PLAY_REPLAY
+    try:
+        ai.PARTNER_PLAY_REPLAY = False
+        assert _east_trick_10() == C('AS')
+        ai.PARTNER_PLAY_REPLAY = True
+        assert _east_trick_10() == C('KD')
+    finally:
+        ai.PARTNER_PLAY_REPLAY = saved
+
 if __name__ == '__main__':
     failed = 0
     for name, fn in list(globals().items()):

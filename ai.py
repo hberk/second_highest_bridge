@@ -4412,6 +4412,75 @@ def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
     return alike
 
 
+# ── The endgame search reads partner's plays ────────────────────────────────
+#
+# AUCTION_REPLAY asks the bidder which layouts bid as the hidden hands did;
+# nothing asked the same of the play. On a user's board (2H by South, trick
+# 10) West led the AC, dummy threw a spade and East held AS 3S KD TD, with
+# 9D 7D 6D 2D unseen between West and South. Each of the six diamond splits
+# counted once, and over them the AS discard took 5 tricks to the KD's 4. But
+# West had already shown which split it was: with a low diamond pair West's
+# robot throws the 2D at trick 3, not the 3C, and holding 7D 6D it wins
+# trick 8 with the AC. Only two splits play as West played, and over those
+# the KD is the discard (3 tricks to 2; on the real one, 2 to 1). Partner is
+# a robot, so a defender rebuilds partner's hand for every layout and asks
+# the robots' card play for each card partner played; the layouts kept are
+# those that play the most of them from the first, as AUCTION_REPLAY does.
+
+#: The endgame search keeps the layouts in which partner (hidden) plays the
+#: most of its cards as it did, from the first (measurement switch).
+PARTNER_PLAY_REPLAY = False
+_IN_PLAY_REPLAY = False
+#: (seat, thirteen cards, the plays so far) -> the card the robots play.
+_PLAY_REPLAY_MEMO: dict = {}
+_PLAY_REPLAY_MEMO_MAX = 200_000
+
+
+def _plays_alike(seat: str, cards: list[Card], history: list, trick: list,
+                 trump: str | None, visible: dict[str, list[Card]],
+                 shown: dict | None) -> int:
+    """How many of `seat`'s plays, from the first, the robots' card play makes
+    holding these thirteen `cards`. `visible` is what is in view now; a hand
+    in view held then its cards now and those it has played since."""
+    global _IN_PLAY_REPLAY
+    tricks = list(history) + ([list(trick)] if trick else [])
+    hand = list(cards)
+    played: list[Card] = []
+    alike = 0
+    saved, _IN_PLAY_REPLAY = _IN_PLAY_REPLAY, True
+    try:
+        for i, plays in enumerate(tricks):
+            for j, (who, card) in enumerate(plays):
+                if who != seat:
+                    continue
+                view = {}
+                for other, now in visible.items():
+                    if other == seat:
+                        continue
+                    later = [c for t in tricks[i:] for p, c in t if p == other]
+                    view[other] = list(now) + later
+                key = (seat, trump, tuple(sorted(cards, key=_card_order)),
+                       tuple((p, c) for t in tricks[:i] for p, c in t), tuple(plays[:j]),
+                       tuple((o, tuple(sorted(v, key=_card_order))) for o, v in sorted(view.items())),
+                       repr(shown))
+                got = _PLAY_REPLAY_MEMO.get(key)
+                if got is None:
+                    got = ai_play(seat, list(hand), list(plays[:j]), trump, list(played),
+                                  visible=view, history=[list(t) for t in tricks[:i]],
+                                  shown=shown)
+                    if len(_PLAY_REPLAY_MEMO) >= _PLAY_REPLAY_MEMO_MAX:
+                        _PLAY_REPLAY_MEMO.clear()
+                    _PLAY_REPLAY_MEMO[key] = got
+                if got != card:
+                    return alike
+                alike += 1
+                hand.remove(card)
+            played.extend(c for _, c in plays)
+    finally:
+        _IN_PLAY_REPLAY = saved
+    return alike
+
+
 def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]],
                     trump: str | None, played: list[Card],
                     visible: dict[str, list[Card]], history: list,
@@ -4454,6 +4523,16 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
             best = max(alike)
             if best:
                 fitting = [lay for lay, n in zip(fitting, alike) if n == best]
+    partner = PARTNERS[player]
+    if (PARTNER_PLAY_REPLAY and not _IN_PLAY_REPLAY and partner in (first, second)
+            and len(fitting) > 1):
+        k = (first, second).index(partner)
+        gone = [c for plays in history + [trick] for p, c in plays if p == partner]
+        alike = [_plays_alike(partner, lay[k] + gone, history, trick, trump, visible, shown)
+                 for lay in fitting]
+        best = max(alike)
+        if best:
+            fitting = [lay for lay, n in zip(fitting, alike) if n == best]
     for a, b in fitting:
         layouts += 1
         held = {seat: list(cards) for seat, cards in known.items()}
