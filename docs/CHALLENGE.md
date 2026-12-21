@@ -182,6 +182,12 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
     lead in a suit contract is chosen the same way, from
     `SAMPLED_DEFENCE_CARDS = 8` cards. From 9 cards it measured slightly better
     but its slowest card took 11.2 s on the table server.
+  - `SAMPLED_DEFENCE_LEAD_NT` (2026-12-21): the same in notrump. The suit
+    plan (`_defender_suit_plan`) gives the defence its entries for free, so
+    it never sees a blocked suit: North led the 9♥ from 9-6 into South's
+    K-10-8-5 and had no heart left to put South in. Seated +0.005 tricks
+    (t 0.57); defence after the lead 1.62 → 1.60 a board; table-server
+    timing unchanged (slowest card 5.3 s, 5.7 s without it).
   - The solver is injected (`ai.SAMPLED_SOLVER`, TS `setSampledSolver`); every
     exact solver gives the same values, so it changes the speed, never the
     card. The page (`main.ts`) and the Cloudflare tables (`table-object.ts`)

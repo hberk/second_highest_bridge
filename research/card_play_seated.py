@@ -78,6 +78,8 @@ def main(argv=None) -> int:
         current = getattr(ai, name, None)
         if eq and isinstance(current, int) and not isinstance(current, bool) and raw.isdigit():
             values[name] = (current, int(raw))          # (everyone else, switched side)
+        elif eq and isinstance(current, float) and raw.replace('.', '', 1).isdigit():
+            values[name] = (current, float(raw))
         elif not eq and isinstance(current, bool):
             values[name] = (False, True)
         else:

@@ -7,7 +7,7 @@ SECOND_HAND_COVER_DUMMY_LED, PARTNER_WINS_NO_RUFF, LOCATED_SUIT_PLAN, THIRD_SEES
 THIRD_HAND_PLAN, SURE_LEAD_UNRUFFED, ENTRY_TO_DRAW, RUFF_KEEPS_DRAW, DECLARER_THIRD_PLAN,
 DISCARD_SUIT_PLAN, COUNT_LEAD, COUNT_DISCARD, FOURTH_HAND_PLAN, NO_FUTILE_DRAW, RUFF_NOT_DRAW,
 FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST, DRAW_PARTNER_SEES, RUFF_TIE_DISCARD,
-LAST_TRUMP_CONTROL, SAMPLED_SEARCH).
+LAST_TRUMP_CONTROL, SAMPLED_SEARCH, SAMPLED_DEFENCE_LEAD_NT).
 Every test sets the switches it needs and puts them back, so
 the result doesn't depend on which rules are adopted.
 """
@@ -1208,6 +1208,43 @@ def test_sampled_bit_solver_matches_the_rust_solver():
         legal = list(held['West'])
         assert (ai._bit_solver(held, [], 'West', 'S', legal)
                 == sampled_solver.solve(held, [], 'West', 'S', legal)), held
+
+
+# A user's board (2026-12-21), notrump by East, West dummy. South led the Q♥
+# from K Q 10 8 5 2. At trick 6 North, with 9♥ 6♥, led the 9♥ and won the
+# next heart with the 6♥, so no heart was left to put South in: the suit
+# plan gives the defence its entries for free. Leading the 6♥ keeps the 9♥
+# to go under East's A♥ later for South's 10♥ to win.
+def _pbn_hand(text: str) -> list[Card]:
+    return [Card(suit, '10' if r == 'T' else r)
+            for part, suit in zip(text.split('.'), 'SHDC') for r in part]
+
+
+def test_sampled_defence_lead_in_notrump_keeps_partner_s_entry():
+    hands = {'North': _pbn_hand('7542.963.J83.KJ8'), 'East': _pbn_hand('AKQJ3.A74.KT4.T5'),
+             'South': _pbn_hand('9.KQT852.A62.942'), 'West': _pbn_hand('T86.J.Q975.AQ763')}
+    tricks = ['S:QH W:JH N:3H E:4H', 'W:10S N:4S E:JS S:9S', 'W:8S N:2S E:QS S:2H',
+              'W:QD N:3D E:KD S:2D', 'W:9D N:JD E:10D S:AD']
+    played, history = [], []
+    for line in tricks:
+        trick = []
+        for token in line.split():
+            seat, card = token.split(':')
+            seat = {'N': 'North', 'E': 'East', 'S': 'South', 'W': 'West'}[seat]
+            hands[seat].remove(C(card))
+            played.append(C(card))
+            trick.append((seat, C(card)))
+        history.append(trick)
+    saved = ai.SAMPLED_DEFENCE_LEAD, ai.SAMPLED_DEFENCE_LEAD_NT
+    try:
+        for nt, card in ((False, '9H'), (True, '6H')):
+            ai.SAMPLED_DEFENCE_LEAD, ai.SAMPLED_DEFENCE_LEAD_NT = True, nt
+            with rules(SAMPLED_SEARCH=True, NT_DEFENCE_SUIT=True, DEFENDER_SUIT_PLAN=True):
+                got = ai.ai_play('North', hands['North'], [], 'NT', played,
+                                 visible={'West': hands['West']}, history=history)
+            assert got == C(card), (nt, str(got))
+    finally:
+        ai.SAMPLED_DEFENCE_LEAD, ai.SAMPLED_DEFENCE_LEAD_NT = saved
 
 
 if __name__ == '__main__':

@@ -2444,7 +2444,8 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   if (!searched && SAMPLED_SEARCH && history !== null && Object.keys(visible).length > 0
       && legal.length > 1
       && (PARTNERS[player] in visible ? hand.length <= SAMPLED_SEARCH_CARDS
-        : SAMPLED_DEFENCE_LEAD && !trick.length && trump !== null && (SUITS as readonly string[]).includes(trump)
+        : SAMPLED_DEFENCE_LEAD && !trick.length
+          && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT)
           && hand.length <= SAMPLED_DEFENCE_CARDS)) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, history, legal, shown, count);
     if (totals) {
@@ -3431,6 +3432,9 @@ export const SAMPLED_SEARCH_CARDS = 8;
 /** A defender's lead in a suit contract after the opening lead is chosen the
  *  same way (ai.py SAMPLED_DEFENCE_LEAD), from SAMPLED_DEFENCE_CARDS in hand. */
 export const SAMPLED_DEFENCE_LEAD = true;
+/** ...and in notrump too (ai.py SAMPLED_DEFENCE_LEAD_NT): the suit plan hands
+ *  out entries for free, so it never sees a blocked suit; solved layouts do. */
+export const SAMPLED_DEFENCE_LEAD_NT = true;
 export const SAMPLED_DEFENCE_CARDS = 8;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;
