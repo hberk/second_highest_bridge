@@ -50,17 +50,16 @@
   const shareStorage = (() => { try { return localStorage; } catch { return null; } })();
   if (SHARING) {
     game.onBoardDone = (record, graded) => {
-      // Belt boards aren't shared yet: the boards report reads every board as second highest.
-      if (settings.shareResults && !record.imported && !record.ruleset) shareBoard(shareStorage, playedShare(record, graded));
+      if (settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
     };
-    // Only second highest's training is shared (beltTrainer has no onRecap):
-    // the report scores the boards on second highest's deals.
-    trainer.onRecap = (recap, board) => {
-      if (settings.shareResults) {
-        shareBoard(shareStorage, trainingShare(board.dealId, board.boardNum, board.calls,
-          { score: recap.score, par: recap.par.score, robotScore: recap.robotScore }));
-      }
-    };
+    for (const t of [trainer, beltTrainer]) {
+      t.onRecap = (recap, board) => {
+        if (settings.shareResults) {
+          shareBoard(shareStorage, trainingShare(board.dealId, board.boardNum, board.calls,
+            { score: recap.score, par: recap.par.score, robotScore: recap.robotScore }, t.ruleset));
+        }
+      };
+    }
     suit.onFinish = (play) => {
       if (settings.shareResults) shareBoard(shareStorage, suitShare(play.puzzle.id, play.west, play.tricks, play.kept));
     };

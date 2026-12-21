@@ -29,7 +29,11 @@ A record (`shareRecord.ts`, `SharedBoard`) holds:
 | training | the deal's id in `data/training_deals.json`, the board number (dealer and vulnerability), the calls, and your score, the robots' and par |
 | suit | a Suit play puzzle (since 2026-12-06): the puzzle's id in `data/suit_puzzles.json`, West's cards (East holds the rest), every card of the play, and the share of the best line's chance your cards kept |
 
-and the app's version. **Never**: a name, a player or device id, a cookie, an
+and the app's version. A Buy it or belt it board (since 2026-12-21) also
+carries `ruleset: 'belt'`, and its challenge and training ids are Belt's own
+libraries' (`data/belt_challenge_deals.json`, `data/belt_training_deals.json`);
+LIN has no word for the game, so the label travels beside it. Suit play is
+second highest only. **Never**: a name, a player or device id, a cookie, an
 address, the alert text (a self-alert is typed text) or a board's label. The
 LIN's player names are the seat names.
 
@@ -71,6 +75,7 @@ which `boards.ts` creates on first use:
 | `your_bidding_loss`, `your_play_loss`, `robot_bidding_loss`, `robot_play_loss` | challenge: each side's loss against par |
 | `par` | training: par on the board |
 | `lin` | solo and challenge: the whole board as LIN, to replay in History or research/ |
+| `ruleset` | the game: `second_highest` or `belt` (Buy it or belt it). The Worker replays and grades the board under that game's rules, deals and par, so a Belt board sent without its label is refused. Added 2026-12-21: older rows are empty (second highest), and an older table gets the column on first use |
 | `claimed` | solo and challenge: 1 when declarer claimed before trick 13, 0 when every card was played, empty with no play. The app checks a claim before it ends the board; the Worker takes the LIN's claim as sent, so leave claimed boards out of a play study. Added 2026-12-07: older rows are empty, and an older table gets the column on first use |
 
 **Suit play puzzles** go to their own table, **`suit_plays`**, made with
@@ -117,8 +122,13 @@ bridge_boards**. **Tables** shows the rows; **Console** runs any SQL, and
 these are the useful ones (paste one, press **Execute**):
 
 ```sql
--- How many boards came in, per day and mode
-SELECT day, mode, COUNT(*) AS boards FROM boards GROUP BY day, mode ORDER BY day DESC;
+-- How many boards came in, per day, mode and game (empty ruleset: second highest)
+SELECT day, mode, COALESCE(ruleset, 'second_highest') AS game, COUNT(*) AS boards
+FROM boards GROUP BY day, mode, game ORDER BY day DESC;
+
+-- Every query below mixes the two games: add
+--   AND COALESCE(ruleset, 'second_highest') = 'second_highest'   (or ruleset = 'belt')
+-- to keep to one. The daily report (npm run boards) splits them.
 
 -- Challenge: do players beat the robot, and where does the robot lose?
 SELECT COUNT(*) AS boards, SUM(margin > 0) AS players_won, SUM(margin < 0) AS robot_won,

@@ -15,6 +15,8 @@ import HistoryView from './views/HistoryView.svelte';
 import HomeView from './views/HomeView.svelte';
 import { settings } from './settings.svelte';
 import { Trainer } from './trainer.svelte';
+import { fromLin, toLin } from './lin';
+import { playedShare } from './shareRecord';
 import { handsFor, dealIds } from './engine/challenge';
 import { trainingDealIds, trainingHands } from './trainingDeals';
 import ChallengeView from './views/ChallengeView.svelte';
@@ -179,5 +181,18 @@ describe('Buy it or belt it at the solo table', () => {
     expect(r.par.strain === null || r.par.doubled !== 'None').toBe(true);
     expect(storage.getItem('shb-training-belt-v1')).not.toBeNull();
     expect(storage.getItem('shb-training-v1')).toBeNull();
+  });
+
+  it('shares a Belt board labelled, and its LIN replays under Belt rules', () => {
+    const game = new Game(null, prng(9), 'South', BELT);
+    playBoard(game);
+    const rec = game.history[game.history.length - 1];
+    const shared = playedShare(rec, null);
+    expect(shared.ruleset).toBe(BELT);
+    expect(playedShare({ ...rec, ruleset: undefined }, null).ruleset).toBeUndefined();
+    const back = fromLin(toLin(rec), BELT);
+    expect(back.ruleset).toBe(BELT);
+    expect(back.tricks_taken).toEqual(rec.tricks_taken);
+    expect(back.contract).toEqual(rec.contract);
   });
 });

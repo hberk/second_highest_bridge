@@ -60,46 +60,73 @@ try {
   }
   throw e;
 }
-const [challenge, deals, training, trainingDeals, downs] = await Promise.all([
-  sql(`SELECT COUNT(*) AS n, AVG(margin) AS margin, SUM(margin > 0) AS won, SUM(margin < 0) AS lost,
-       AVG(your_bidding_loss) AS ybl, AVG(your_play_loss) AS ypl, AVG(robot_bidding_loss) AS rbl, AVG(robot_play_loss) AS rpl
-       FROM boards WHERE mode = 'challenge' AND ${since}`),
-  sql(`SELECT deal_id, COUNT(*) AS n, AVG(margin) AS margin, AVG(robot_bidding_loss) AS rbl, AVG(robot_play_loss) AS rpl
-       FROM boards WHERE mode = 'challenge' AND ${since} GROUP BY deal_id ORDER BY AVG(margin) DESC LIMIT 15`),
-  sql(`SELECT COUNT(*) AS n, AVG(you) AS you, AVG(robot) AS robot, AVG(par) AS par, SUM(margin > 0) AS won, SUM(margin < 0) AS lost
-       FROM boards WHERE mode = 'training' AND ${since}`),
-  sql(`SELECT deal_id, COUNT(*) AS n, AVG(margin) AS margin, AVG(par - robot) AS robot_short
-       FROM boards WHERE mode = 'training' AND ${since} GROUP BY deal_id ORDER BY AVG(margin) DESC LIMIT 15`),
-  sql(`SELECT contract, COUNT(*) AS played, SUM(tricks < CAST(substr(contract, 1, 1) AS INTEGER) + 6) AS down
-       FROM boards WHERE mode IN ('solo', 'challenge') AND declarer IN ('North', 'East', 'West') AND ${since}
-       GROUP BY contract HAVING played >= 3 ORDER BY 1.0 * down / played DESC, played DESC LIMIT 15`),
-]);
-
-const byDay = new Map();
-for (const r of perDay) {
-  const d = byDay.get(r.day) ?? byDay.set(r.day, { solo: 0, challenge: 0, training: 0 }).get(r.day);
-  d[r.mode] = r.n;
+// The game (src/boards.ts `ruleset`): rows from before 2026-12-21 have none
+// and are second highest. A table from before then has no such column until
+// the first board shared after it arrives.
+let hasGame = true;
+try {
+  await sql('SELECT ruleset FROM boards LIMIT 1');
+} catch {
+  hasGame = false;
 }
-const c = challenge[0], t = training[0];
+const GAMES = [
+  { key: 'second_highest', name: 'Second highest', where: hasGame ? "COALESCE(ruleset, 'second_highest') = 'second_highest'" : '1 = 1',
+    challengeIds: 'data/solved_deals.json', trainingIds: 'data/training_deals.json' },
+  { key: 'belt', name: 'Buy it or belt it', where: hasGame ? "ruleset = 'belt'" : '1 = 0',
+    challengeIds: 'data/belt_challenge_deals.json', trainingIds: 'data/belt_training_deals.json' },
+];
+const byDay = new Map();
+const zero = () => ({ solo: 0, challenge: 0, training: 0, belt: 0 });
+for (const r of perDay) {
+  const d = byDay.get(r.day) ?? byDay.set(r.day, zero()).get(r.day);
+  if (r.mode in d) d[r.mode] = r.n;
+}
+if (hasGame) {
+  for (const r of await sql(`SELECT day, COUNT(*) AS n FROM boards WHERE ruleset = 'belt' AND ${since} GROUP BY day`)) {
+    (byDay.get(r.day) ?? byDay.set(r.day, zero()).get(r.day)).belt = r.n;
+  }
+}
 const lines = [`## Shared boards, ${span} (UTC)`, '',
   'Every finished board played at https://bridge.second-highest.workers.dev with sharing on, anonymously:',
   'the cards, calls, play and scores, with no name or id. What is collected and why: docs/SHARED_BOARDS.md.', ''];
-const tot = { solo: 0, challenge: 0, training: 0 };
+const tot = zero();
 for (const d of byDay.values()) for (const k of Object.keys(tot)) tot[k] += d[k];
-lines.push(`${tot.solo + tot.challenge + tot.training} boards: ${tot.solo} solo, ${tot.challenge} challenge, ${tot.training} bidding training.`, '');
-lines.push(...table(['day', 'solo', 'challenge', 'training'], [...byDay].slice(0, 31).map(([day, d]) => [day, d.solo, d.challenge, d.training])), '');
-lines.push('### Challenge: players against the robot', '',
-  `${c.n} boards: players beat the robot on ${c.won ?? 0}, lost on ${c.lost ?? 0}; average margin ${n(c.margin, 1)} (positive: the player did better).`, '',
-  ...table(['loss against par (average)', 'bidding', 'play'], c.n ? [['players', n(c.ybl, 1), n(c.ypl, 1)], ['robot', n(c.rbl, 1), n(c.rpl, 1)]] : []), '');
-lines.push('Deals where players beat the robot most (data/solved_deals.json ids):', '',
-  ...table(['deal', 'boards', 'avg margin', 'robot bidding loss', 'robot play loss'],
-    deals.map((r) => [r.deal_id, r.n, n(r.margin), n(r.rbl), n(r.rpl)])), '');
-lines.push('### Bidding training', '',
-  `${t.n} boards: players' average ${n(t.you)}, the robots' ${n(t.robot)}, par ${n(t.par)}; players beat the robots on ${t.won ?? 0}, lost on ${t.lost ?? 0}.`, '',
-  'Deals where players out-bid the robots most (data/training_deals.json ids):', '',
-  ...table(['deal', 'boards', 'avg margin', 'robots short of par'], trainingDeals.map((r) => [r.deal_id, r.n, n(r.margin), n(r.robot_short)])), '');
-lines.push('### Robot declarers: contracts that go down most (3 or more boards)', '',
-  ...table(['contract', 'played', 'down', 'share'], downs.map((r) => [r.contract, r.played, r.down, `${n(100 * r.down / r.played)}%`])), '');
+lines.push(`${tot.solo + tot.challenge + tot.training} boards: ${tot.solo} solo, ${tot.challenge} challenge, ${tot.training} bidding training`
+  + ` (${tot.belt} of them Buy it or belt it).`, '');
+lines.push(...table(['day', 'solo', 'challenge', 'training', 'of them Belt'],
+  [...byDay].slice(0, 31).map(([day, d]) => [day, d.solo, d.challenge, d.training, d.belt])), '');
+
+for (const game of GAMES) {
+  const w = `${game.where} AND ${since}`;
+  const [challenge, deals, training, trainingDeals, downs] = await Promise.all([
+    sql(`SELECT COUNT(*) AS n, AVG(margin) AS margin, SUM(margin > 0) AS won, SUM(margin < 0) AS lost,
+         AVG(your_bidding_loss) AS ybl, AVG(your_play_loss) AS ypl, AVG(robot_bidding_loss) AS rbl, AVG(robot_play_loss) AS rpl
+         FROM boards WHERE mode = 'challenge' AND ${w}`),
+    sql(`SELECT deal_id, COUNT(*) AS n, AVG(margin) AS margin, AVG(robot_bidding_loss) AS rbl, AVG(robot_play_loss) AS rpl
+         FROM boards WHERE mode = 'challenge' AND ${w} GROUP BY deal_id ORDER BY AVG(margin) DESC LIMIT 15`),
+    sql(`SELECT COUNT(*) AS n, AVG(you) AS you, AVG(robot) AS robot, AVG(par) AS par, SUM(margin > 0) AS won, SUM(margin < 0) AS lost
+         FROM boards WHERE mode = 'training' AND ${w}`),
+    sql(`SELECT deal_id, COUNT(*) AS n, AVG(margin) AS margin, AVG(par - robot) AS robot_short
+         FROM boards WHERE mode = 'training' AND ${w} GROUP BY deal_id ORDER BY AVG(margin) DESC LIMIT 15`),
+    sql(`SELECT contract, COUNT(*) AS played, SUM(tricks < CAST(substr(contract, 1, 1) AS INTEGER) + 6) AS down
+         FROM boards WHERE mode IN ('solo', 'challenge') AND declarer IN ('North', 'East', 'West') AND ${w}
+         GROUP BY contract HAVING played >= 3 ORDER BY 1.0 * down / played DESC, played DESC LIMIT 15`),
+  ]);
+  const c = challenge[0], t = training[0];
+  lines.push(`## ${game.name}`, '');
+  lines.push('### Challenge: players against the robot', '',
+    `${c.n} boards: players beat the robot on ${c.won ?? 0}, lost on ${c.lost ?? 0}; average margin ${n(c.margin, 1)} (positive: the player did better).`, '',
+    ...table(['loss against par (average)', 'bidding', 'play'], c.n ? [['players', n(c.ybl, 1), n(c.ypl, 1)], ['robot', n(c.rbl, 1), n(c.rpl, 1)]] : []), '');
+  lines.push(`Deals where players beat the robot most (${game.challengeIds} ids):`, '',
+    ...table(['deal', 'boards', 'avg margin', 'robot bidding loss', 'robot play loss'],
+      deals.map((r) => [r.deal_id, r.n, n(r.margin), n(r.rbl), n(r.rpl)])), '');
+  lines.push('### Bidding training', '',
+    `${t.n} boards: players' average ${n(t.you)}, the robots' ${n(t.robot)}, par ${n(t.par)}; players beat the robots on ${t.won ?? 0}, lost on ${t.lost ?? 0}.`, '',
+    `Deals where players out-bid the robots most (${game.trainingIds} ids):`, '',
+    ...table(['deal', 'boards', 'avg margin', 'robots short of par'], trainingDeals.map((r) => [r.deal_id, r.n, n(r.margin), n(r.robot_short)])), '');
+  lines.push('### Robot declarers: contracts that go down most (3 or more boards)', '',
+    ...table(['contract', 'played', 'down', 'share'], downs.map((r) => [r.contract, r.played, r.down, `${n(100 * r.down / r.played)}%`])), '');
+}
 // Suit play: its own table, made when the first puzzle arrives.
 let suitLevels = [], suitPuzzles = [];
 try {
@@ -112,7 +139,7 @@ try {
 } catch (e) {
   if (!/no such table/.test(String(e))) throw e;
 }
-lines.push('### Suit play', '',
+lines.push('## Suit play (second highest)', '',
   'Per level: how often players made the target, found the best line (every card kept its chance), and the share of the best chance their cards kept.', '',
   ...table(['level', 'puzzles played', 'made', 'best line', 'chance kept', 'avg difficulty'],
     suitLevels.map((r) => [r.level, r.n, `${n(100 * r.made)}%`, `${n(100 * r.best)}%`, `${n(100 * r.kept)}%`, n(r.difficulty, 2)])), '',

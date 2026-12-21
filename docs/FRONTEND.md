@@ -60,8 +60,9 @@ remains the reference.
   (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
   `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on
   `data/belt_training_deals.json`, and Suit play stays second highest (the
-  switch hides under Belt). Belt boards aren't shared to the boards report
-  yet. Friends' tables are second highest only. Tests: `beltGame.test.ts`.
+  switch hides under Belt). Shared Belt boards carry `ruleset: 'belt'`
+  (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
+  tables are second highest only. Tests: `beltGame.test.ts`.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are
