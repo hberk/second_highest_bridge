@@ -3213,7 +3213,8 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
     if (not searched and SAMPLED_SEARCH
             and history is not None and visible and len(legal) > 1
             and (len(hand) <= SAMPLED_SEARCH_CARDS if PARTNERS[player] in visible
-                 else (SAMPLED_DEFENCE_LEAD and not trick and trump in SUITS
+                 else (SAMPLED_DEFENCE_LEAD and not trick
+                       and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT)
                        and len(hand) <= SAMPLED_DEFENCE_CARDS))):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
@@ -4504,6 +4505,10 @@ SAMPLED_SEARCH = True
 #: two cards and never looks at dummy: it led into a void dummy and declarer,
 #: and was most of what the defence lost to the sampler's new declarer lines.
 SAMPLED_DEFENCE_LEAD = True
+#: ...and in notrump too (Dec 21 board, NT by East: North's 9♥ from 9-6
+#: blocked South's K-T-8-5; the suit plan hands out entries for free, the
+#: solved layouts don't) (measurement switch).
+SAMPLED_DEFENCE_LEAD_NT = False
 #: ...from this many cards in hand.
 SAMPLED_DEFENCE_CARDS = 8
 #: The most cards a hand at which the sampled search starts.
@@ -5755,6 +5760,17 @@ SUIT_PLAN_MAX_UNSEEN = 9
 _RUFF = 'ruff'
 _SUIT_PLAN_MEMO: dict = {}
 
+#: A block costs tricks in the defender's suit plan (Dec 21 board, NT by
+#: East: North led the 9♥ from 9-6 into South's K-T-8-5, won the next heart
+#: too and stranded South). The plan used to hand out entries for free:
+#: when declarer won a trick the defence led the suit again from either
+#: hand, and a defender out of the suit passed the lead to partner. Below 1,
+#: either way back to the suit is worth only this share of the tricks taken
+#: after it: partner may have no entry, and tricks not taken now may never
+#: be taken. 1.0 is the old plan.
+SUIT_PLAN_ENTRY = 1.0
+_PLAN_ENTRY = 1.0
+
 
 def _plan_options(seat: int, hands: tuple, ruffs: tuple) -> list:
     cards = hands[seat]
@@ -5777,6 +5793,8 @@ def _plan_trick(hands: tuple, ruffs: tuple, plays: list, order: list, memo: dict
         left = tuple(tuple(v for v in hands[k] if v != put[k]) for k in range(4))
         if winner in (0, 2):
             return 1 + _plan_suit(left, ruffs, winner, memo)
+        if _PLAN_ENTRY != 1.0:
+            return _PLAN_ENTRY * _plan_suit(left, ruffs, None, memo)
         return _plan_suit(left, ruffs, None, memo)
     seat = order[len(plays)]
     values = [_plan_trick(hands, ruffs, plays + [(seat, c)], order, memo)
@@ -5790,9 +5808,11 @@ def _plan_suit(hands: tuple, ruffs: tuple, leader: int | None, memo: dict) -> in
     if not hands[0] and not hands[2]:
         return 0
     if leader is not None and not hands[leader]:
+        if _PLAN_ENTRY != 1.0:
+            return _PLAN_ENTRY * _plan_suit(hands, ruffs, 2 - leader, memo)
         leader = 2 - leader
     order = {v: i for i, v in enumerate(sorted(v for h in hands for v in h))}
-    key = (tuple(tuple(order[v] for v in h) for h in hands), ruffs, leader)
+    key = (tuple(tuple(order[v] for v in h) for h in hands), ruffs, leader, _PLAN_ENTRY)
     if key in memo:
         return memo[key]
     leaders = [leader] if leader is not None else [k for k in (0, 2) if hands[k]]
@@ -5841,29 +5861,35 @@ def _defender_suit_plan(player: str, hand: list[Card], trump: str | None,
     memo = _SUIT_PLAN_MEMO
     if len(memo) > _TRUMP_MEMO_MAX:
         memo.clear()
+    global _PLAN_ENTRY
     totals = {c: 0 for c in mine}
     weights = 0
-    for n in range(len(unseen_suit) + 1):
-        for picked in combinations(unseen_suit, n):
-            to_partner = tuple(picked)
-            to_declarer = tuple(v for v in unseen_suit if v not in picked)
-            if (to_partner and suit in out[partner]) or (to_declarer and suit in out[declarer]):
-                continue
-            if len(to_partner) > slots or len(to_declarer) > slots:
-                continue
-            if len(to_partner) < floor[partner] or len(to_declarer) < floor[declarer]:
-                continue
-            weight = _choose(others, slots - len(to_partner))
-            if not weight:
-                continue
-            hands = [None] * 4
-            hands[0], hands[2] = own, to_partner
-            hands[seat_of[dummy]], hands[seat_of[declarer]] = dummy_cards, to_declarer
-            hands = tuple(hands)
-            weights += weight
-            for c in mine:
-                totals[c] += weight * _plan_trick(hands, ruffs, [(0, c.value())],
-                                                  [0, 1, 2, 3], memo)
+    _PLAN_ENTRY = SUIT_PLAN_ENTRY
+    try:
+        for n in range(len(unseen_suit) + 1):
+            for picked in combinations(unseen_suit, n):
+                to_partner = tuple(picked)
+                to_declarer = tuple(v for v in unseen_suit if v not in picked)
+                if ((to_partner and suit in out[partner])
+                        or (to_declarer and suit in out[declarer])):
+                    continue
+                if len(to_partner) > slots or len(to_declarer) > slots:
+                    continue
+                if len(to_partner) < floor[partner] or len(to_declarer) < floor[declarer]:
+                    continue
+                weight = _choose(others, slots - len(to_partner))
+                if not weight:
+                    continue
+                hands = [None] * 4
+                hands[0], hands[2] = own, to_partner
+                hands[seat_of[dummy]], hands[seat_of[declarer]] = dummy_cards, to_declarer
+                hands = tuple(hands)
+                weights += weight
+                for c in mine:
+                    totals[c] += weight * _plan_trick(hands, ruffs, [(0, c.value())],
+                                                      [0, 1, 2, 3], memo)
+    finally:
+        _PLAN_ENTRY = 1.0
     if not weights:
         return None
     best = max(totals.values())
