@@ -3350,6 +3350,68 @@ function callsAlike(seat: Seat, cards: Card[], auction: ShownAuction): number {
   return alike;
 }
 
+// ── The endgame search reads partner's plays (see ai.py) ─────────────────────
+
+/** The endgame search keeps the layouts in which partner (hidden) plays the
+ *  most of its cards as it did, from the first (measurement switch). */
+export const PARTNER_PLAY_REPLAY = true;
+let inPlayReplay = false;
+/** seat, thirteen cards, the plays so far -> the card the robots play. */
+const PLAY_REPLAY_MEMO = new Map<string, Card>();
+const PLAY_REPLAY_MEMO_MAX = 200_000;
+
+/** How many of `seat`'s plays, from the first, the robots' card play makes
+ *  holding these thirteen `cards`. A hand in view held then its cards now and
+ *  those it played after that moment. */
+function playsAlike(seat: Seat, cards: Card[], history: AnyPlay[][], trick: AnyPlay[],
+  trump: string | null, visible: Partial<Record<Seat, Card[]>>, shown: Shown | null): number {
+  const tricks: AnyPlay[][] = [...history, ...(trick.length ? [[...trick]] : [])];
+  // Sorted as a dealt hand is: the rules break some ties by the hand's order.
+  let hand = sortHand(cards);
+  const played: Card[] = [];
+  let alike = 0;
+  const handKey = sortHand(cards).map(cardKey).join(',');
+  const shownKey = JSON.stringify(shown ?? null);
+  const saved = inPlayReplay;
+  inPlayReplay = true;
+  try {
+    for (let i = 0; i < tricks.length; i++) {
+      const plays = tricks[i];
+      for (let j = 0; j < plays.length; j++) {
+        const [who, c] = plays[j];
+        if (who !== seat) continue;
+        const view: Partial<Record<Seat, Card[]>> = {};
+        for (const [other, now] of Object.entries(visible) as [Seat, Card[]][]) {
+          if (other === seat) continue;
+          const later = [plays.slice(j), ...tricks.slice(i + 1)]
+            .flatMap((t) => t.filter(([p]) => p === other).map(([, x]) => x));
+          view[other] = [...now, ...later];
+        }
+        const key = [seat, trump, handKey,
+          tricks.slice(0, i).flat().map(([p, x]) => p + cardKey(x)).join(','),
+          plays.slice(0, j).map(([p, x]) => p + cardKey(x)).join(','),
+          (Object.entries(view) as [Seat, Card[]][]).sort((x, y) => (x[0] < y[0] ? -1 : 1))
+            .map(([o, v]) => o + ':' + sortHand(v).map(cardKey).join(',')).join(';'),
+          shownKey].join('|');
+        let got = PLAY_REPLAY_MEMO.get(key);
+        if (got === undefined) {
+          got = aiPlay(seat, [...hand], plays.slice(0, j), trump, [...played], view,
+            tricks.slice(0, i).map((t) => [...t]), shown);
+          if (PLAY_REPLAY_MEMO.size >= PLAY_REPLAY_MEMO_MAX) PLAY_REPLAY_MEMO.clear();
+          PLAY_REPLAY_MEMO.set(key, got);
+        }
+        if (cardKey(got) !== cardKey(c)) return alike;
+        alike++;
+        hand = hand.filter((x) => cardKey(x) !== cardKey(c));
+      }
+      for (const [, x] of plays) played.push(x);
+    }
+  } finally {
+    inPlayReplay = saved;
+  }
+  return alike;
+}
+
 function endgameTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>>, history: AnyPlay[][],
   legal: Card[], shown: Shown | null = null, count: TableCount | null = null): Map<string, number> | null {
@@ -3390,8 +3452,8 @@ function endgameTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
       if (best) fitting = fitting.filter((_, i) => alike[i] === best);
     });
   }
+  const values: Map<string, number>[] = [];
   for (const [a, b] of fitting) {
-    layouts++;
     const hands: Record<string, Card[]> = {};
     for (const [seat, cards] of Object.entries(known)) hands[seat] = [...cards];
     hands[first] = a;
@@ -3407,14 +3469,36 @@ function endgameTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
     let cardsLeft = trick.length;
     for (const p of PLAYERS) cardsLeft += hands[p].length;
     const left = cardsLeft / 4;
+    const tricks = new Map<string, number>();
     for (const c of legal) {
       const at = 4 * me + suitIndex(c.suit);
       masks[at] ^= 1 << value(c);
       const ns = bitSearch(masks, [...bitsTrick, me * 64 + 13 * suitIndex(c.suit) + value(c)],
         PLAYERS.indexOf(leader), trumpBit, bounds);
-      totals.set(cardKey(c), totals.get(cardKey(c))! + (side === 'N/S' ? ns : left - ns));
+      tricks.set(cardKey(c), side === 'N/S' ? ns : left - ns);
       masks[at] ^= 1 << value(c);
     }
+    values.push(tricks);
+  }
+  // Partner's plays only matter when the layouts disagree on the best cards:
+  // if every layout has the same best cards, so does every sum over them.
+  const partner = PARTNERS[player];
+  const tops = new Set(values.map((v) => {
+    const top = Math.max(...v.values());
+    return [...v].filter(([, n]) => n === top).map(([c]) => c).sort().join(',');
+  }));
+  let kept = values;
+  if (PARTNER_PLAY_REPLAY && !inPlayReplay && (partner === first || partner === second)
+    && tops.size > 1) {
+    const k = partner === first ? 0 : 1;
+    const gone = [...history, trick].flatMap((plays) => plays.filter(([p]) => p === partner).map(([, c]) => c));
+    const alike = fitting.map((lay) => playsAlike(partner, [...lay[k], ...gone], history, trick, trump, visible, shown));
+    const best = Math.max(...alike);
+    if (best) kept = values.filter((_, i) => alike[i] === best);
+  }
+  for (const tricks of kept) {
+    layouts++;
+    for (const c of legal) totals.set(cardKey(c), totals.get(cardKey(c))! + tricks.get(cardKey(c))!);
   }
   return layouts ? totals : null;
 }

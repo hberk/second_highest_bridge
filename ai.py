@@ -4429,7 +4429,7 @@ def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
 
 #: The endgame search keeps the layouts in which partner (hidden) plays the
 #: most of its cards as it did, from the first (measurement switch).
-PARTNER_PLAY_REPLAY = False
+PARTNER_PLAY_REPLAY = True
 _IN_PLAY_REPLAY = False
 #: (seat, thirteen cards, the plays so far) -> the card the robots play.
 _PLAY_REPLAY_MEMO: dict = {}
@@ -4441,10 +4441,11 @@ def _plays_alike(seat: str, cards: list[Card], history: list, trick: list,
                  shown: dict | None) -> int:
     """How many of `seat`'s plays, from the first, the robots' card play makes
     holding these thirteen `cards`. `visible` is what is in view now; a hand
-    in view held then its cards now and those it has played since."""
+    in view held then its cards now and those it played after that moment."""
     global _IN_PLAY_REPLAY
     tricks = list(history) + ([list(trick)] if trick else [])
-    hand = list(cards)
+    # Sorted as a dealt hand is: the rules break some ties by the hand's order.
+    hand = sorted(cards, key=lambda c: (SUITS.index(c.suit), c.value()), reverse=True)
     played: list[Card] = []
     alike = 0
     saved, _IN_PLAY_REPLAY = _IN_PLAY_REPLAY, True
@@ -4457,7 +4458,7 @@ def _plays_alike(seat: str, cards: list[Card], history: list, trick: list,
                 for other, now in visible.items():
                     if other == seat:
                         continue
-                    later = [c for t in tricks[i:] for p, c in t if p == other]
+                    later = [c for t in [plays[j:]] + tricks[i + 1:] for p, c in t if p == other]
                     view[other] = list(now) + later
                 key = (seat, trump, tuple(sorted(cards, key=_card_order)),
                        tuple((p, c) for t in tricks[:i] for p, c in t), tuple(plays[:j]),
@@ -4523,18 +4524,8 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
             best = max(alike)
             if best:
                 fitting = [lay for lay, n in zip(fitting, alike) if n == best]
-    partner = PARTNERS[player]
-    if (PARTNER_PLAY_REPLAY and not _IN_PLAY_REPLAY and partner in (first, second)
-            and len(fitting) > 1):
-        k = (first, second).index(partner)
-        gone = [c for plays in history + [trick] for p, c in plays if p == partner]
-        alike = [_plays_alike(partner, lay[k] + gone, history, trick, trump, visible, shown)
-                 for lay in fitting]
-        best = max(alike)
-        if best:
-            fitting = [lay for lay, n in zip(fitting, alike) if n == best]
+    values = []
     for a, b in fitting:
-        layouts += 1
         held = {seat: list(cards) for seat, cards in known.items()}
         held[first], held[second] = a, b
         masks = [sum(1 << _bit(c) for c in held[p]) for p in PLAYERS]
@@ -4543,12 +4534,31 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
         memo = _position_memo(trump_bit) if SHARED_POSITIONS else {}
         me = PLAYERS.index(player)
         left = (sum(bin(m).count('1') for m in masks) + len(trick)) // 4
+        tricks = {}
         for card in legal:
             masks[me] ^= 1 << _bit(card)
             ns = _bit_search(masks, bits_trick + ((me, _bit(card)),),
                              PLAYERS.index(leader), trump_bit, True, memo)
-            totals[card] += ns if side == 'N/S' else left - ns
+            tricks[card] = ns if side == 'N/S' else left - ns
             masks[me] ^= 1 << _bit(card)
+        values.append(tricks)
+    # Partner's plays only matter when the layouts disagree on the best cards:
+    # if every layout has the same best cards, so does every sum over them.
+    partner = PARTNERS[player]
+    tops = {frozenset(c for c in v if v[c] == max(v.values())) for v in values}
+    if (PARTNER_PLAY_REPLAY and not _IN_PLAY_REPLAY and partner in (first, second)
+            and len(tops) > 1):
+        k = (first, second).index(partner)
+        gone = [c for plays in history + [trick] for p, c in plays if p == partner]
+        alike = [_plays_alike(partner, lay[k] + gone, history, trick, trump, visible, shown)
+                 for lay in fitting]
+        best = max(alike)
+        if best:
+            values = [v for v, n in zip(values, alike) if n == best]
+    for tricks in values:
+        layouts += 1
+        for card in legal:
+            totals[card] += tricks[card]
     return totals if layouts else None
 
 

@@ -110,6 +110,10 @@ card (from 2.81 / 0.40 / 2.48 at v0.1.1-alpha).
 - **The auction filters layouts** (`AUCTION_REPLAY`): the endgame and sampled
   searches keep only layouts whose hidden hands the robots' bidder would have
   bid the same (`_calls_alike`).
+- **Partner's plays filter layouts** (`PARTNER_PLAY_REPLAY`): a defender's
+  endgame search keeps only layouts in which partner's robot plays the most
+  of partner's cards as partner played them, from the first (`_plays_alike`).
+  A person's plays are read as a robot's, as their calls are.
 
 These information rules measured within noise; they are kept because a robot
 should play only on what it could know (the user's call, 2026-10-20).

@@ -953,14 +953,19 @@ def _west_145(vulnerability='None'):
 
 
 def test_hand_145_auction_replay_ducks_the_diamond():
-    saved = ai.AUCTION_REPLAY
+    # PARTNER_PLAY_REPLAY finds the duck too (East's plays rule out the same
+    # layouts), so it is held off to show what the auction alone does.
+    saved = ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY
     try:
+        ai.PARTNER_PLAY_REPLAY = False
         ai.AUCTION_REPLAY = False
         assert _west_145() == C('9D')       # the floor alone: nine layouts to one
         ai.AUCTION_REPLAY = True
         assert _west_145() == C('3D')       # only six diamonds rebid 2D
+        ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY = False, True
+        assert _west_145() == C('3D')       # or East's plays alone
     finally:
-        ai.AUCTION_REPLAY = saved
+        ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY = saved
 
 
 def test_shipped_rules_together_on_the_users_deals():
