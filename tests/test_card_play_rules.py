@@ -8,7 +8,7 @@ THIRD_HAND_PLAN, SURE_LEAD_UNRUFFED, ENTRY_TO_DRAW, RUFF_KEEPS_DRAW, DECLARER_TH
 DISCARD_SUIT_PLAN, COUNT_LEAD, COUNT_DISCARD, FOURTH_HAND_PLAN, NO_FUTILE_DRAW, RUFF_NOT_DRAW,
 FALSE_PROMISE_DROPPED, DRAW_WIN_FIRST, DRAW_PARTNER_SEES, RUFF_TIE_DISCARD,
 LAST_TRUMP_CONTROL, SAMPLED_SEARCH, SAMPLED_DEFENCE_LEAD_NT, TENACE_LEAD,
-COVER_PARTNER_SIGHT).
+COVER_PARTNER_SIGHT, PARTNER_PLAY_REPLAY).
 Every test sets the switches it needs and puts them back, so
 the result doesn't depend on which rules are adopted.
 """
@@ -955,14 +955,22 @@ def _west_145(vulnerability='None'):
 
 
 def test_hand_145_auction_replay_ducks_the_diamond():
-    saved = ai.AUCTION_REPLAY
+    # East's plays find the duck too, but only with every play asked; the
+    # shipped replay asks East's discards alone, which leave it to the auction.
+    saved = ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY, ai.PARTNER_REPLAY_DISCARDS
     try:
+        ai.PARTNER_PLAY_REPLAY = False
         ai.AUCTION_REPLAY = False
         assert _west_145() == C('9D')       # the floor alone: nine layouts to one
         ai.AUCTION_REPLAY = True
         assert _west_145() == C('3D')       # only six diamonds rebid 2D
+        ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY = False, True
+        ai.PARTNER_REPLAY_DISCARDS = False
+        assert _west_145() == C('3D')       # or every one of East's plays
+        ai.PARTNER_REPLAY_DISCARDS = True
+        assert _west_145() == C('9D')       # East's discards alone don't tell
     finally:
-        ai.AUCTION_REPLAY = saved
+        ai.AUCTION_REPLAY, ai.PARTNER_PLAY_REPLAY, ai.PARTNER_REPLAY_DISCARDS = saved
 
 
 def test_shipped_rules_together_on_the_users_deals():
@@ -1248,6 +1256,49 @@ def test_sampled_defence_lead_in_notrump_keeps_partner_s_entry():
     finally:
         ai.SAMPLED_DEFENCE_LEAD, ai.SAMPLED_DEFENCE_LEAD_NT = saved
 
+
+# A user's board, 2H by South (E 1NT, S 2C one suit, N 2D relay, S 2H). At
+# trick 10 West leads the AC, dummy throws the 5S and East holds AS 3S KD TD;
+# 9D 7D 6D 2D are unseen between West and South.
+BOARD_2H = {'West': '10S 8S 6S JH QD 9D 7D 5D AC QC 7C 6C 3C',
+            'North': '7S 5S 4S 2S 9H 6H 3H JD 8D 3D KC JC 8C',
+            'East': 'AS KS QS JS 3S AH 7H 4H KD 10D 4D 10C 5C',
+            'South': '9S KH QH 10H 8H 5H 2H AD 6D 2D 9C 4C 2C'}
+BOARD_2H_PLAY = ['W:QC N:JC E:5C S:2C', 'N:9H E:AH S:QH W:JH', 'S:5H W:3C N:6H E:4H',
+                 'S:2H W:5D N:3H E:7H', 'N:2S E:JS S:9S W:10S', 'W:6C N:8C E:10C S:9C',
+                 'S:4C W:7C N:KC E:QS', 'W:8S N:4S E:KS S:8H', 'S:AD W:QD N:3D E:4D']
+
+
+def _east_trick_10():
+    hands = {seat: [C(c) for c in cards.split()] for seat, cards in BOARD_2H.items()}
+    seats = {'N': 'North', 'E': 'East', 'S': 'South', 'W': 'West'}
+    played, history = [], []
+    for line in BOARD_2H_PLAY + ['W:AC N:5S']:
+        trick = []
+        for token in line.split():
+            seat, card = token.split(':')
+            hands[seats[seat]].remove(C(card))
+            trick.append((seats[seat], C(card)))
+        if len(trick) == 4:
+            history.append(trick)
+            played += [c for _, c in trick]
+    return ai.ai_play('East', hands['East'], trick, 'H', played,
+                      {'North': hands['North']}, history)
+
+
+def test_partner_play_replay_reads_wests_discards():
+    # Over all six diamond splits the AS discard takes more tricks. But West's
+    # robot, given a low diamond pair, throws the 2D at trick 3 (not the 3C):
+    # only West 9D 7D, 9D 6D or 7D 6D discards as West did, and over those the
+    # KD is the discard (3 tricks to 2).
+    saved = ai.PARTNER_PLAY_REPLAY
+    try:
+        ai.PARTNER_PLAY_REPLAY = False
+        assert _east_trick_10() == C('AS')
+        ai.PARTNER_PLAY_REPLAY = True
+        assert _east_trick_10() == C('KD')
+    finally:
+        ai.PARTNER_PLAY_REPLAY = saved
 
 if __name__ == '__main__':
     failed = 0
