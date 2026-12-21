@@ -3652,8 +3652,10 @@ SECOND_HAND_COVER = True
 #: best, second hand plays the one with partner's best one-trick chances, the
 #: lowest of those: the plan lets partner see every card of the suit, and
 #: partner can't, so the cover that lets partner's honour win can beat the low
-#: card a sighted partner would play round (measurement switch).
-COVER_PARTNER_SIGHT = False
+#: card a sighted partner would play round (measurement switch). Head to head
+#: on the library: -0.028 declarer tricks a board (t -0.81, 1,631 boards
+#: changed), on by the user's choice. A share of 0.10 covers with the Q♥ there.
+COVER_PARTNER_SIGHT = True
 COVER_PARTNER_SIGHT_SHARE = 0.15
 #: ...and also when dummy led, declarer third and partner last, both unseen
 #: (measurement switch; seated +0.045 and +0.051 tricks a board, library and
@@ -3856,8 +3858,10 @@ FIT_LEAD_MIN = 3
 # the old "don't lead Kx into AQ" with second-highest's meaning of a tenace.
 
 #: A defender after the opening lead doesn't lead a suit where dummy plays last
-#: with a choice while another suit is safe (measurement switch).
-TENACE_LEAD = False
+#: with a choice while another suit is safe (measurement switch). Head to head
+#: on the library: -0.018 declarer tricks a board (t -0.95, 549 boards
+#: changed), on by the user's choice.
+TENACE_LEAD = True
 #: 1: only when my best card of the suit is above dummy's lowest (the honour
 #: dummy's choice traps); 0: whatever I hold.
 TENACE_LEAD_MINE = 1

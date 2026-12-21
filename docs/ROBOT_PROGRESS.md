@@ -119,6 +119,8 @@ or more is a real effect); **points** a board.
 | date | change | for | tricks | t | points | status |
 |---|---|---|---|---|---|---|
 | | *every row is from October or November: see the archive* | | | | | |
+| 12-21 | Don't lead into dummy's tenace: a defender doesn't lead a suit dummy plays last in with a choice above every unseen card (`TENACE_LEAD`; your 2♠ board, South's 5♦ into dummy's Q6). Run with `/mnt/project-files/tenace-lead/h2h_fast.py`, which replays only boards where the rule changes a card; 549 of 6,367 boards changed | defence | +0.018 | +0.95 | +2.2 | on (your call, 12-21; noise, the defence's way) |
+| 12-21 | Cover so partner can see: second hand plays partner's best one-trick chance among the cards the suit plan scores within 15% of its best (`COVER_PARTNER_SIGHT`; the same board, North's 10♥ over declarer's 9♥). Same run; 1,631 boards changed | defence | +0.028 | +0.81 | -1.3 | on (your call, 12-21; noise, the defence's way) |
 
 The two 2026-10-19 rules together: **+0.183 tricks, +20.5 points a board**
 (t = +3.37).
