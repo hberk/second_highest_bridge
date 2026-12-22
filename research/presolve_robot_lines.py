@@ -17,13 +17,32 @@ Every record carries `robot_version`, a hash of the code that decides the
 robots' play. A change to ai.py or gib.py changes the robots' lines, so rerun
 after any such change: --out keeps one version's lines at a time.
 
+Playing the boards is the slow part before any solving: about 40 seconds of
+robot play a deal, half an hour for 200 deals on four workers. Each deal's
+lines are saved as soon as its 16 boards are played (beside --out, in
+`<out>.plan.jsonl`, not committed), so a stopped run replays only the deals
+it hadn't reached, and a second run of the same robots replays nothing.
+
+`--set ai.NAME=VALUE` (repeatable) runs the robots with a switch in ai.py or
+gib.py changed, without editing the file; the switch goes into the robot
+version (`<hash>+ai.NAME=VALUE`). `research/rule_play_check.py` uses it to
+check one card play rule.
+
 A line's values depend only on the deal and its cards, never on the code that
 chose them. So every solved line also goes into a shared value cache
 (research/data/robot_line_values.jsonl, committed), and a line found there,
 from any robot version, is copied rather than solved again. A robot change
 that alters a few dozen lines only solves those. The cache is tied to a hash
-of the Rust solver's source (`solver_version`); change the solver and nothing
-in it is reused. A copied line is checked like a solved one (`check`).
+of the Rust solver's source (`solver_version`). When that source changes, the
+run first re-solves a fixed sample of cached lines (`PROBES`) with the new
+binary: if every value and every node count comes out the same, the new
+solver is recorded as the same as the old one for second-highest
+(research/data/robot_line_values_solvers.json) and the whole cache carries
+over. That is what an edit to Belt's part of the solver looks like: the
+highest-card code never runs on a second-highest line, so the search visits
+the same nodes. Any difference and nothing is reused (`--no-carry` skips the
+check and reuses nothing). A copied line is checked like a solved one
+(`check`).
 
 Lines still to solve start slowest first, by the solve times stored for the
 same deal and contract, so one slow deal doesn't run alone at the end while
@@ -32,12 +51,15 @@ the other workers sit idle.
     python research/presolve_robot_lines.py --deals 10       # first 10 deals
     python research/presolve_robot_lines.py                  # all 400
     python research/presolve_robot_lines.py --no-cache       # solve every line afresh
+    python research/presolve_robot_lines.py --set ai.SOME_RULE=True --out on.jsonl
 
 Build the binary first: `cargo build --release` in research/solver-rs/.
 """
 from __future__ import annotations
 
 import argparse
+import ast
+import datetime
 import hashlib
 import json
 import multiprocessing
@@ -53,7 +75,9 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import ai
 import challenge
+import gib
 from bridge.solver.convert import card_to_index, cards_to_mask, index_to_text, mask_to_text
 from game import DEALER_ROTATION, VUL_ROTATION
 from research.dd_dataset import free_memory_gb
@@ -91,6 +115,43 @@ def robot_version() -> str:
     return digest.hexdigest()[:12]
 
 
+#: The modules whose switches --set may change.
+SWITCH_MODULES = {'ai': ai, 'gib': gib}
+
+
+def parse_sets(sets: Sequence[str]) -> Dict[str, object]:
+    """`ai.NAME=VALUE` strings to {'ai.NAME': value}; the switch must exist."""
+    out: Dict[str, object] = {}
+    for item in sets:
+        name, sep, raw = item.partition('=')
+        module, _, attr = name.partition('.')
+        if not sep or module not in SWITCH_MODULES or not attr:
+            raise SystemExit(f"--set {item!r}: expected ai.NAME=VALUE or gib.NAME=VALUE")
+        if not hasattr(SWITCH_MODULES[module], attr):
+            raise SystemExit(f"--set {item!r}: {module}.py has no {attr}")
+        try:
+            value = ast.literal_eval(raw)
+        except (ValueError, SyntaxError):
+            raise SystemExit(f"--set {item!r}: {raw!r} is not a Python literal (True, 8, 'x')")
+        out[name] = value
+    return out
+
+
+def apply_sets(sets: Dict[str, object]) -> None:
+    """Set the switches in this process (every pool worker runs it too)."""
+    for name, value in sets.items():
+        module, _, attr = name.partition('.')
+        setattr(SWITCH_MODULES[module], attr, value)
+
+
+def version_with(sets: Dict[str, object]) -> str:
+    """The robot version, with any switch changed by --set after a '+'."""
+    base = robot_version()
+    if not sets:
+        return base
+    return base + '+' + ','.join(f"{k}={sets[k]!r}" for k in sorted(sets))
+
+
 def solver_version() -> str:
     """A hash of the Rust solver's source: the cache's values are only reused
     under the solver that computed them."""
@@ -103,6 +164,51 @@ def solver_version() -> str:
 
 def text(card) -> str:
     return index_to_text(card_to_index(card))
+
+
+def plan_path(out: Path) -> Path:
+    """Where a run's played boards are saved, deal by deal: beside --out."""
+    return out.with_name(out.stem + '.plan.jsonl')
+
+
+def planned_deals(path: Path, version: str) -> Dict[int, List[dict]]:
+    """Deals already played by these robots, with their lines."""
+    return {r['deal_id']: r['lines'] for r in read_jsonl(path) if r.get('robot_version') == version}
+
+
+def _plan_one(deal_id: int) -> Tuple[int, List[dict]]:
+    return deal_id, plan([deal_id])
+
+
+def plan_all(deal_ids: Sequence[int], path: Path, version: str, workers: int,
+             sets: Dict[str, object]) -> Tuple[List[dict], int]:
+    """Every distinct line on these deals, playing only the deals the plan
+    file doesn't hold for this robot version; each one is saved as soon as
+    it's played. Returns the lines in deal order and how many deals were
+    played."""
+    done = planned_deals(path, version)
+    todo = [d for d in deal_ids if d not in done]
+    if todo:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        end_with_newline(path)
+        pool = (multiprocessing.Pool(workers, initializer=apply_sets, initargs=(sets,))
+                if workers > 1 and len(todo) > 1 else None)
+        found = pool.imap_unordered(_plan_one, todo, chunksize=1) if pool else map(_plan_one, todo)
+        started = time.perf_counter()
+        try:
+            with path.open('a', encoding='utf-8') as sink:
+                for n, (deal_id, lines) in enumerate(found, 1):
+                    append_line(sink, {'robot_version': version, 'deal_id': deal_id, 'lines': lines})
+                    done[deal_id] = lines
+                    if n % 10 == 0 or n == len(todo):
+                        elapsed = time.perf_counter() - started
+                        print(f"  played {n}/{len(todo)} deals, {elapsed / 60:.1f}m, "
+                              f"eta {elapsed / n * (len(todo) - n) / 60:.1f}m", flush=True)
+        finally:
+            if pool is not None:
+                pool.close()
+                pool.join()
+    return [line for d in deal_ids for line in done[d]], len(todo)
 
 
 def plan(deal_ids: Sequence[int]) -> List[dict]:
@@ -155,9 +261,114 @@ def read_jsonl(path: Path) -> List[dict]:
     return records
 
 
+def solvers_path(cache_path: Path) -> Path:
+    """Which solver versions give the same second-highest values: beside the cache."""
+    return cache_path.with_name(cache_path.stem + '_solvers.json')
+
+
+def read_solvers(cache_path: Path) -> Dict[str, dict]:
+    path = solvers_path(cache_path)
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+
+
+def same_solvers(cache_path: Path, solver: str) -> set:
+    """`solver` and every version recorded as giving the same values."""
+    links = read_solvers(cache_path)
+
+    def root(version: str) -> str:
+        seen = set()
+        while version in links and version not in seen:
+            seen.add(version)
+            version = links[version]['same_as']
+        return version
+
+    mine = root(solver)
+    return {solver, mine} | {v for v in links if root(v) == mine}
+
+
 def load_cache(path: Path, solver: str) -> Dict[str, dict]:
-    """The cache's lines solved by this solver, by key."""
-    return {r['key']: r for r in read_jsonl(path) if r.get('solver_version') == solver}
+    """The cache's lines solved by this solver, or one recorded as the same, by key."""
+    versions = same_solvers(path, solver)
+    return {r['key']: r for r in read_jsonl(path) if r.get('solver_version') in versions}
+
+
+#: Cached lines the solver check re-solves: this many, notrump and suit
+#: contracts alike, each between these solve times (seconds), so the check
+#: takes a minute or two and still searches real positions.
+PROBES = 16
+PROBE_SECONDS = (1.0, 30.0)
+#: A probe more than this many times slower than its stored solve counts as changed.
+PROBE_SLOWER = 4
+
+
+def probe_lines(entries: Sequence[dict], count: int = PROBES) -> List[dict]:
+    """A fixed sample of cache entries: the same ones every run, by key."""
+    low, high = PROBE_SECONDS
+    fit = sorted((e for e in entries if low <= e['seconds'] <= high), key=lambda e: e['key'])
+    nt = [e for e in fit if e['strain'] == 'NT']
+    suit = [e for e in fit if e['strain'] != 'NT']
+    half = count // 2
+    picked = nt[:half] + suit[:count - min(half, len(nt))]
+    return picked[:count]
+
+
+def resolve_values(entry: dict) -> dict:
+    """line_values on a cache entry: its decisions and nodes, nothing checked."""
+    payload = {'hands': entry['hands'], 'strain': entry['strain'],
+               'leader': entry['leader'], 'plays': entry['plays']}
+    # The same search takes about the same time: far slower already means it
+    # searches differently, so the check stops there rather than wait.
+    try:
+        proc = subprocess.run([str(LINE_EXE)], input=json.dumps(payload), capture_output=True,
+                              text=True, timeout=PROBE_SLOWER * entry['seconds'] + 30)
+    except subprocess.TimeoutExpired:
+        return {'key': entry['key'], 'decisions': None, 'nodes': None}
+    if proc.returncode != 0:
+        raise RuntimeError(f"line_values failed on deal {entry['deal_id']}: {proc.stderr.strip()}")
+    out = json.loads(proc.stdout)
+    return {'key': entry['key'], 'decisions': out['decisions'], 'nodes': out['nodes']}
+
+
+def carry_over(cache_path: Path, solver: str, workers: int, run=None) -> bool:
+    """With a new solver source and a cache from an older one: re-solve the
+    probe lines and, if values and node counts all match, record the new
+    solver as the same as the old. True when the cache can be used."""
+    entries = read_jsonl(cache_path)
+    versions = same_solvers(cache_path, solver)
+    if any(e.get('solver_version') in versions for e in entries):
+        return True
+    by_version: Dict[str, List[dict]] = {}
+    for e in entries:
+        by_version.setdefault(e.get('solver_version'), []).append(e)
+    if not by_version:
+        return True
+    old = max(by_version, key=lambda v: len(by_version[v]))
+    probes = probe_lines(by_version[old])
+    if not probes:
+        print(f"solver {solver} is new and the cache has no line to check it on: nothing reused")
+        return False
+    print(f"solver {solver} is new: re-solving {len(probes)} cached lines from {old} to see "
+          f"if second-highest values changed", flush=True)
+    run = run or resolve_values
+    if workers > 1:
+        with multiprocessing.Pool(min(workers, len(probes))) as pool:
+            fresh = pool.map(run, probes, chunksize=1)
+    else:
+        fresh = [run(e) for e in probes]
+    differ = [e['key'] for e, f in zip(probes, fresh)
+              if f['decisions'] != e['decisions'] or f['nodes'] != e['nodes']]
+    if differ:
+        print(f"  {len(differ)} of {len(probes)} differ ({', '.join(differ[:5])}): the solver changed "
+              f"second-highest play, nothing in the cache is reused")
+        return False
+    links = read_solvers(cache_path)
+    links[solver] = {'same_as': old, 'probes': len(probes),
+                     'checked': datetime.date.today().isoformat()}
+    solvers_path(cache_path).write_text(json.dumps(links, indent=2, sort_keys=True) + '\n',
+                                        encoding='utf-8')
+    print(f"  all {len(probes)} identical, values and nodes: {solver} recorded as the same as "
+          f"{old} in {solvers_path(cache_path).name}; {len(by_version[old])} cached lines carry over")
+    return True
 
 
 def cache_entry(record: dict, solver: str) -> dict:
@@ -289,6 +500,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="add the lines in these presolve outputs to the cache, then stop. Lines "
                              "written before the cache existed carry no solver version and are taken "
                              "as this solver's (the solver hasn't changed since 2026-10-22)")
+    parser.add_argument('--also-read', type=Path, nargs='+', default=(), metavar='JSONL',
+                        help="more value caches to copy from, never written to (a rule check keeps "
+                             "its own solves apart from the committed cache this way)")
+    parser.add_argument('--no-carry', action='store_true',
+                        help="with a new solver source, don't re-solve cached lines to check that "
+                             "second-highest values are unchanged: reuse nothing")
+    parser.add_argument('--set', dest='sets', action='append', default=[], metavar='MODULE.NAME=VALUE',
+                        help="run the robots with a switch in ai.py or gib.py changed (repeatable)")
     args = parser.parse_args(argv)
 
     if args.adopt:
@@ -298,30 +517,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"{LINE_EXE} is missing: run `cargo build --release` in research/solver-rs/")
         return 1
 
+    sets = parse_sets(args.sets)
+    apply_sets(sets)
     deal_ids = challenge.deal_ids()[:args.deals] if args.deals else challenge.deal_ids()
-    version = robot_version()
+    version = version_with(sets)
     started = time.perf_counter()
     workers = args.workers or safe_workers()
-    if workers > 1:
-        # Playing 16 boards a deal is a few seconds of Python; spread it too.
-        with multiprocessing.Pool(workers) as pool:
-            lines = [line for found in pool.map(plan, [[d] for d in deal_ids], chunksize=1)
-                     for line in found]
-    else:
-        lines = plan(deal_ids)
+    plan_file = plan_path(args.out)
+    lines, played = plan_all(deal_ids, plan_file, version, workers, sets)
+    print(f"boards played on {played} deals, {len(deal_ids) - played} read from {plan_file.name}, "
+          f"{time.perf_counter() - started:.0f}s", flush=True)
     previous = read_jsonl(args.out)
     done = completed(previous, version)
     todo = [line for line in lines if line['key'] not in done]
     solver = solver_version()
-    stored = load_cache(args.cache, solver)
+    stored: Dict[str, dict] = {}
+    for path in [p for p in (*args.also_read, args.cache)]:
+        if not args.no_cache and not args.no_carry and todo:
+            carry_over(path, solver, workers)
+        stored.update(load_cache(path, solver))
     cache = {} if args.no_cache else stored
     hits = [line for line in todo if line['key'] in cache and same_position(line, cache[line['key']])]
     hit_keys = {line['key'] for line in hits}
     todo = [line for line in todo if line['key'] not in hit_keys]
     timings = timings_from(list(stored.values()) + previous)   # times only, even with --no-cache
     todo.sort(key=lambda line: -estimate(line, timings))
-    print(f"{len(deal_ids)} deals, {len(lines)} distinct robot lines "
-          f"(planned in {time.perf_counter() - started:.0f}s), "
+    print(f"{len(deal_ids)} deals, {len(lines)} distinct robot lines, "
           f"{len(lines) - len(todo) - len(hits)} already done, {len(hits)} copied from the cache, "
           f"{len(todo)} to solve, {workers} worker(s), robot version {version}, "
           f"solver {solver}", flush=True)
@@ -344,6 +565,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         with args.out.open('a', encoding='utf-8') as sink:
             for n, record in enumerate(results, 1):
+                record['robot_version'] = version
                 append_line(sink, record)
                 if not args.no_cache:
                     with args.cache.open('a', encoding='utf-8') as store:

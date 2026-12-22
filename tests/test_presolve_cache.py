@@ -5,7 +5,10 @@ A robot line's values depend only on the deal and its cards, so
 solving it. These tests run the script's main() with the planner and the
 solver replaced: a cached line is copied and never solved, a line that isn't
 cached is solved and goes into the cache, lines start slowest first, and a
-different solver version reuses nothing. No Rust binary is needed.
+different solver version reuses nothing unless re-solved sample lines show the
+same values and nodes. Played deals are saved and not replayed, --set changes
+a switch and the version, and the rule check values the first changed card.
+No Rust binary is needed.
 """
 from __future__ import annotations
 
@@ -47,7 +50,7 @@ class _Patched:
         self.lines, self.order = lines, solved_order
 
     def __enter__(self):
-        self.saved = (pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids)
+        self.saved = (pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids, pre.resolve_values)
         record = _real_record()
 
         def fake_solve(line):
@@ -58,12 +61,14 @@ class _Patched:
 
         pre.plan = lambda deal_ids: self.lines
         pre.solve = fake_solve
+        # The solver check: by default a changed solver re-solves differently.
+        pre.resolve_values = lambda entry: {'key': entry['key'], 'decisions': [], 'nodes': -1}
         pre.LINE_EXE = Path(__file__)          # exists
         pre.challenge.deal_ids = lambda: [1]
         return self
 
     def __exit__(self, *exc):
-        pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids = self.saved
+        (pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids, pre.resolve_values) = self.saved
 
 
 def _read(path: Path):
@@ -196,3 +201,118 @@ def test_versions_ignore_line_endings():
         path = Path(tmp) / 'x.py'
         path.write_bytes(data)
         assert pre._source_bytes(path) == b'a = 1\nb = 2\n'
+
+
+def test_played_deals_are_saved_and_not_replayed():
+    """A stopped run replays only the deals it hadn't reached."""
+    record = _real_record()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        cache, out = tmp / 'cache.jsonl', tmp / 'out.jsonl'
+        calls = []
+        with _Patched([], []):
+            pre.challenge.deal_ids = lambda: [1, 2, 3]
+
+            def plan(deal_ids):
+                calls.append(list(deal_ids))
+                if deal_ids == [3]:
+                    raise KeyboardInterrupt   # the run is stopped on deal 3
+                return [_planned(record, f'k{deal_ids[0]}', deal_ids[0])]
+            pre.plan = plan
+            try:
+                pre.main(['--workers', '1', '--out', str(out), '--cache', str(cache)])
+            except KeyboardInterrupt:
+                pass
+            saved = pre.planned_deals(pre.plan_path(out), pre.robot_version())
+            assert sorted(saved) == [1, 2]
+            calls.clear()
+            pre.plan = lambda deal_ids: (calls.append(list(deal_ids))
+                                         or [_planned(record, f'k{deal_ids[0]}', deal_ids[0])])
+            pre.main(['--workers', '1', '--out', str(out), '--cache', str(cache)])
+            assert calls == [[3]], calls
+            calls.clear()
+            pre.main(['--workers', '1', '--out', str(out), '--cache', str(cache)])
+            assert calls == [], "the same robots replayed a deal"
+
+
+def test_set_changes_the_switch_and_the_version():
+    import ai
+    sets = pre.parse_sets(['ai.TENACE_LEAD=False'])
+    saved = ai.TENACE_LEAD
+    try:
+        pre.apply_sets(sets)
+        assert ai.TENACE_LEAD is False
+    finally:
+        ai.TENACE_LEAD = saved
+    version = pre.version_with(sets)
+    assert version.startswith(pre.robot_version() + '+') and 'ai.TENACE_LEAD=False' in version
+    assert pre.version_with({}) == pre.robot_version()
+    for bad in ('ai.NO_SUCH_SWITCH=1', 'os.sep=1', 'ai.TENACE_LEAD', 'ai.TENACE_LEAD=maybe'):
+        try:
+            pre.parse_sets([bad])
+        except SystemExit:
+            continue
+        raise AssertionError(f"{bad} was accepted")
+
+
+def test_new_solver_with_the_same_values_carries_the_cache_over():
+    """An edit to Belt's part of the solver: the probe lines re-solve to the
+    same values and nodes, so the cache is kept under the new version."""
+    record = _real_record()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        cache, out = tmp / 'cache.jsonl', tmp / 'out.jsonl'
+        entry = dict(pre.cache_entry(record, 'older-solver'), seconds=5.0, nodes=1234)
+        cache.write_text(json.dumps(entry) + '\n', encoding='utf-8')
+        order = []
+        with _Patched([_planned(record, record['key'], 1)], order):
+            pre.resolve_values = lambda e: {'key': e['key'], 'decisions': e['decisions'], 'nodes': e['nodes']}
+            pre.main(['--workers', '1', '--out', str(out), '--cache', str(cache)])
+        assert order == [], "the line was solved again"
+        links = json.loads(pre.solvers_path(cache).read_text(encoding='utf-8'))
+        assert links[pre.solver_version()]['same_as'] == 'older-solver'
+        assert pre.same_solvers(cache, pre.solver_version()) == {pre.solver_version(), 'older-solver'}
+        # --no-carry: a different solver reuses nothing, the check isn't run.
+        pre.solvers_path(cache).unlink()
+        order = []
+        with _Patched([_planned(record, record['key'], 1)], order):
+            pre.resolve_values = lambda e: (_ for _ in ()).throw(AssertionError("checked"))
+            pre.main(['--workers', '1', '--out', str(tmp / 'out2.jsonl'), '--cache', str(cache),
+                      '--no-carry'])
+        assert order == [record['key']]
+
+
+def test_probe_lines_are_fixed_and_mixed():
+    entries = [{'key': f'{i:04x}', 'strain': 'NT' if i % 3 == 0 else 'S', 'seconds': float(i % 40)}
+               for i in range(200)]
+    picked = pre.probe_lines(entries)
+    assert len(picked) == pre.PROBES and picked == pre.probe_lines(list(reversed(entries)))
+    assert sum(e['strain'] == 'NT' for e in picked) == pre.PROBES // 2
+    assert all(pre.PROBE_SECONDS[0] <= e['seconds'] <= pre.PROBE_SECONDS[1] for e in picked)
+
+
+def test_rule_check_first_changed_card():
+    """The rule check values the first card a board plays differently from
+    the shared position, for the side that played it."""
+    from research import rule_play_check as rc
+    record = _real_record()
+    off = dict(record, boards=[{'board': 1}])
+    decisions = record['decisions']
+    # Find a decision with two cards of different value and play the worse one.
+    for i, d in enumerate(decisions):
+        values = dict(d['values'])
+        if len(set(values.values())) > 1:
+            break
+    best = max if d['seat'] in ('North', 'South') else min
+    worst = min if best is max else max
+    good = next(c for c, v in d['values'] if v == best(values.values()))
+    bad = next(c for c, v in d['values'] if v == worst(values.values()))
+    on = dict(record, boards=[{'board': 1}], plays=record['plays'][:i] + [bad] + record['plays'][i + 1:])
+    off = dict(off, plays=record['plays'][:i] + [good] + record['plays'][i + 1:])
+    change = rc.first_change(off, on)
+    assert change['card'] == i and change['played'] == bad and change['instead_of'] == good
+    assert change['gain'] == -abs(values[good] - values[bad]) < 0
+    assert rc.first_change(off, off) is None
+    result = rc.compare([off], [on])
+    side = change['side']
+    assert result['sides'][side]['worse'] == 1 and result['sides'][side]['better'] == 0
