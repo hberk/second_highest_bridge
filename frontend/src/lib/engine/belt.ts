@@ -15,7 +15,7 @@ type AnyPlay = Play<string>;
 type Decision = [string, string];
 
 /** The alert on a forced double: it says what the call shows, which is nothing. */
-export const FORCED_ALERT = 'Belt it: forced double, shows nothing.';
+export const FORCED_ALERT = 'Forced double: no suit to buy here.';   // beltBidding.ts's too
 
 /** Sampled double dummy play from this many cards in hand (trick 4 on). */
 export let SAMPLED_CARDS = 10;
@@ -39,8 +39,8 @@ export const FORCED_AS_PASS = true;
  *  (see belt.py). */
 export const BELT_REPLAY = true;
 /** Belt's own bidding system (beltBidding.ts) in place of GIB and the forced
- *  double: `OWN_SYSTEM` in belt.py. Off until the owner has seen the head to head. */
-export let OWN_SYSTEM = false;
+ *  double: `OWN_SYSTEM` in belt.py. On: the owner saw the head to head (+2.4 IMPs). */
+export let OWN_SYSTEM = true;
 export function setOwnSystem(on: boolean): void { OWN_SYSTEM = on; }
 
 const RANKS_HIGH = ['A', 'K', 'Q', 'J', '10'];

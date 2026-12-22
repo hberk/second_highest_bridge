@@ -44,6 +44,20 @@ def test_every_belt_auction_ends_doubled_or_passed_out():
         assert a.passed_out or contract['doubled'] in ('X', 'XX'), a.calls
 
 
+def previous_system(test):
+    """The tests below are of GIB with the forced double, the Belt robots'
+    bidding before Belt's own system (belt_bidding.py) took over."""
+    def run():
+        belt.OWN_SYSTEM = False
+        try:
+            test()
+        finally:
+            belt.OWN_SYSTEM = True
+    run.__name__ = test.__name__
+    return run
+
+
+@previous_system
 def test_the_pass_out_seat_belts_what_it_would_pass():
     a = AuctionState(dealer='North', ruleset=BELT)
     for call in ('1H', 'Pass', 'Pass'):
@@ -54,6 +68,7 @@ def test_the_pass_out_seat_belts_what_it_would_pass():
     assert belt.forced_doubles(a) == set()
 
 
+@previous_system
 def test_a_forced_double_is_left_in():
     a = AuctionState(dealer='North', ruleset=BELT)
     for call in ('1H', 'Pass', 'Pass', 'X'):
@@ -66,6 +81,7 @@ def test_a_forced_double_is_left_in():
     assert a.is_complete and a.get_contract()['doubled'] == 'X'
 
 
+@previous_system
 def test_a_run_from_a_forced_double_finds_partner_quiet():
     """The double showed nothing, so partner doesn't advance it as takeout."""
     a = AuctionState(dealer='North', ruleset=BELT)

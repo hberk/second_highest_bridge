@@ -28,7 +28,7 @@ from card import Card, SUITS, parse_bid
 from game import AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legal_plays, resolve_trick
 
 #: The alert on a forced double: it says what the call shows, which is nothing.
-FORCED_ALERT = "Belt it: forced double, shows nothing."
+FORCED_ALERT = "Forced double: no suit to buy here."   # belt_bidding.FORCED_ALERT too
 
 #: Sampled double dummy play from this many cards in hand (trick 4 on).
 SAMPLED_CARDS = 10
@@ -49,9 +49,9 @@ FORCED_AS_PASS = True
 BELT_REPLAY = True
 
 #: Bid with Belt's own system (belt_bidding.py) instead of GIB with the
-#: forced double. Off until the owner has seen the head to head
+#: forced double. On since the owner saw the head to head (Dec 22, +2.4 IMPs a board
 #: (research/belt_h2h.py).
-OWN_SYSTEM = False
+OWN_SYSTEM = True
 
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 
