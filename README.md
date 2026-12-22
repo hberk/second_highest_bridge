@@ -62,7 +62,8 @@ How to play in the app has both games' rules.
 - **Suit play training.** Puzzles of one suit in notrump with a goal ("make
   N tricks"), easy to hard: you play both hands, and your line is graded by
   the share of layouts it makes on, against the best line, solved exactly
-  under second-highest rules.
+  under second-highest rules. Buy it or belt it has its own puzzles, solved
+  with the highest card winning.
 - **Challenge the robots.** Deals come from a library of 400 deals solved
   exactly (double dummy) in every strain. You play a board, an all-robot table
   plays the same cards, and the difference is split into what the **auction**

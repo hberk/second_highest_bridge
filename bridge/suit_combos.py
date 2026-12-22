@@ -1,12 +1,14 @@
-"""Suit combinations under second-highest rules: the best line for one suit.
+"""Suit combinations: the best line for one suit, under either game's rules.
 
 North and South hold some cards of one suit; East and West hold the rest, in
 every possible layout, each weighted by its chance (vacant places: with m cards
 out, a layout giving East k of them has chance C(26-m, 13-k) / C(26, 13)).
 Declarer leads every round from either hand (entries elsewhere are assumed), in
-no trump. A trick goes to the second-highest card of the suit, or to the only
-card when just one is played (`bridge/trick.py` is the rules oracle; the test
-suite checks `_winner` against it).
+no trump. Under second-highest rules a trick goes to the second-highest card
+of the suit, or to the only card when just one is played; under Buy it or belt
+it's (`rulesets.BELT`, ordinary bridge) the highest card takes it
+(`bridge/trick.py` is the rules oracle; the test suite checks `_winner`
+against it for both).
 
 Declarer sees his own cards and every card played; the defenders see
 everything and know declarer's line. So the question is: which line, a choice
@@ -30,6 +32,8 @@ behind it can be played out (`Solution.line`) and graded card by card.
 from __future__ import annotations
 
 from math import comb
+
+from bridge import rulesets
 
 RANK_TEXT = '23456789TJQKA'
 SEATS = ('N', 'E', 'S', 'W')
@@ -60,10 +64,11 @@ def ranks(mask: int, high_first: bool = False) -> list[int]:
     return out[::-1] if high_first else out
 
 
-def _winner(plays) -> str:
-    """The seat that takes a trick of one suit: plays is (seat, rank or None)."""
+def _winner(plays, highest: bool = False) -> str:
+    """The seat that takes a trick of one suit: plays is (seat, rank or None).
+    `highest`: the highest card wins (Belt), else the second highest."""
     suit = sorted(((r, s) for s, r in plays if r is not None), reverse=True)
-    return suit[min(1, len(suit) - 1)][1]
+    return suit[0 if highest else min(1, len(suit) - 1)][1]
 
 
 def _popcount(x: int) -> int:
@@ -89,8 +94,10 @@ def layouts(north: int, south: int) -> list[tuple[int, int, float]]:
 class Search:
     """The front search over one deal of the suit and one target."""
 
-    def __init__(self, north: int, south: int, target: int, splits=None):
+    def __init__(self, north: int, south: int, target: int, splits=None, ruleset: str | None = None):
         self.north, self.south, self.target = north, south, target
+        self.ruleset = rulesets.check(ruleset)
+        self.highest = rulesets.highest_wins(self.ruleset)
         self.out = ALL & ~north & ~south
         self.splits = splits if splits is not None else layouts(north, south)
         self.memo: dict = {}
@@ -182,7 +189,7 @@ class Search:
         return {set: (rank, set)}, defender nodes {set: ((card, set), ...)};
         a finished trick returns the next lead's front itself."""
         if pos == 4:
-            w = _winner(plays)
+            w = _winner(plays, self.highest)
             return self.lead(n, s, pe, pw, won + (w in 'NS'), live)
         if live == 0:
             return {0: None}
@@ -284,9 +291,10 @@ class Solution:
     """The best line for a target: its chance, its first card, the layouts it
     makes, and a way to play it out against any layout."""
 
-    def __init__(self, north: int, south: int, target: int):
+    def __init__(self, north: int, south: int, target: int, ruleset: str | None = None):
         self.north, self.south, self.target = north, south, target
-        self.search = Search(north, south, target)
+        self.search = Search(north, south, target, ruleset=ruleset)
+        self.ruleset = self.search.ruleset
         self.splits = self.search.splits
         self.live = (1 << len(self.splits)) - 1
         self.front = self.search.lead(north, south, 0, 0, 0, self.live)
@@ -297,7 +305,7 @@ class Solution:
         self.exact = self.search.exact
         if not self.exact:
             # a line that makes every layout a perfect guess makes is best, cap or not
-            dd = perfect(north, south)
+            dd = perfect(north, south, self.ruleset)
             self.exact = self.value >= sum(p for (_, _, p), d in zip(self.splits, dd) if d >= target) - 1e-12
         self.per_layout = [bool(self.vector >> i & 1) for i in range(len(self.splits))]
 
@@ -370,19 +378,19 @@ class Solution:
                     bit = 0 if r is None else 1 << r
                     pe, pw = (pe | bit, pw) if who == 'E' else (pe, pw | bit)
                 plays = plays + ((who, r),)
-            w = _winner(plays)
+            w = _winner(plays, s.highest)
             won += w in 'NS'
             out.append((plays, w))
         return out
 
 
-def solve(north: str | int, south: str | int, target: int) -> Solution:
+def solve(north: str | int, south: str | int, target: int, ruleset: str | None = None) -> Solution:
     n = parse(north) if isinstance(north, str) else north
     s = parse(south) if isinstance(south, str) else south
-    return Solution(n, s, target)
+    return Solution(n, s, target, ruleset)
 
 
-def perfect(north: str | int, south: str | int) -> list[int]:
+def perfect(north: str | int, south: str | int, ruleset: str | None = None) -> list[int]:
     """Tricks declarer takes on each layout seeing every card (best defence)."""
     n = parse(north) if isinstance(north, str) else north
     s = parse(south) if isinstance(south, str) else south
@@ -390,7 +398,7 @@ def perfect(north: str | int, south: str | int) -> list[int]:
     out = []
     for i in range(len(splits)):
         t = 0
-        while Search(n, s, t + 1, splits).lead(n, s, 0, 0, 0, 1 << i).keys() != {0}:
+        while Search(n, s, t + 1, splits, ruleset).lead(n, s, 0, 0, 0, 1 << i).keys() != {0}:
             t += 1
         out.append(t)
     return out

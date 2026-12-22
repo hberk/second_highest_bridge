@@ -25,7 +25,7 @@ import {
   MAX_SHARE_BATCH, MAX_SHARE_BYTES, SHARE_MODES, type SharedBoard,
 } from '../../../frontend/src/lib/shareRecord';
 import { BELT, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
-import { SUIT_COLUMNS, SUIT_INSERT, SUIT_SCHEMA, suitRowFor, type SuitRow } from './suitPlays';
+import { SUIT_ADD_COLUMNS, SUIT_COLUMNS, SUIT_INSERT, SUIT_SCHEMA, suitRowFor, type SuitRow } from './suitPlays';
 import {
   challengeGrade, isChallengeHands, isTrainingDeal, possibleRobotGrade, possibleTrainingRobot, trainingScores,
 } from './grading';
@@ -134,7 +134,7 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
     robot_bidding_loss: null, robot_play_loss: null, par: null, lin: null, claimed: null, ruleset,
   };
 
-  if (mode === 'suit') return ruleset === BELT ? 'ruleset' : suitRowFor(b, day);
+  if (mode === 'suit') return suitRowFor(b, day, ruleset);
 
   if (mode === 'training') {
     // Bidding only: the deal is data/training_deals.json's `deal_id`, dealt
@@ -226,7 +226,7 @@ const isSuitRow = (row: BoardRow | SuitRow): row is SuitRow => 'puzzle_id' in ro
 export async function insertRows(db: D1Database, rows: (BoardRow | SuitRow)[]): Promise<void> {
   if (!rows.length) return;
   ready ??= db.batch([db.prepare(SCHEMA), db.prepare(SUIT_SCHEMA)])
-    .then(() => Promise.all(ADD_COLUMNS.map((sql) => db.prepare(sql).run().catch((e: unknown) => {
+    .then(() => Promise.all([...ADD_COLUMNS, ...SUIT_ADD_COLUMNS].map((sql) => db.prepare(sql).run().catch((e: unknown) => {
       if (!/duplicate column/i.test(String(e))) throw e;
     }))))
     .catch((e) => { ready = null; throw e; });

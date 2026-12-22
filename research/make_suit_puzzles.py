@@ -10,8 +10,12 @@ gives up to two puzzles: its hardest target and its easiest. The levels are
 thirds of the list by difficulty.
 
     python research/make_suit_puzzles.py --puzzles 150 --workers 4
+    python research/make_suit_puzzles.py --ruleset belt --puzzles 150 --workers 4
 
-Writes data/suit_puzzles.json, easiest first.
+Writes data/suit_puzzles.json, easiest first; with `--ruleset belt`, Buy it or
+belt it's own set (the highest card wins, as in bridge) from its own seed into
+data/belt_suit_puzzles.json. The two sets never share a holding's grading: the
+same cards are another puzzle under the other rule.
 """
 from __future__ import annotations
 
@@ -26,13 +30,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from bridge import rulesets  # noqa: E402
 from bridge.suit_combos import RANK_TEXT, perfect, solve  # noqa: E402
 
 SEED = 20261206
+BELT_SEED = 20261222
 MIN_CHANCE = 0.15
 MIN_DIFFICULTY = 0.1   # below this a trap comes up too seldom to teach
 MAX_NODES = 60_000
-OUT = ROOT / 'data' / 'suit_puzzles.json'
+OUT = {rulesets.SECOND_HIGHEST: ROOT / 'data' / 'suit_puzzles.json',
+       rulesets.BELT: ROOT / 'data' / 'belt_suit_puzzles.json'}
 
 
 def text(mask: int) -> str:
@@ -53,11 +60,11 @@ def draw(rng: random.Random) -> tuple[str, str]:
     return text(n), text(s)
 
 
-def judge(combo: tuple[str, str]) -> list[dict]:
+def judge(combo: tuple[str, str], ruleset: str = rulesets.SECOND_HIGHEST) -> list[dict]:
     n, s = combo
     found = []
-    for target in range(1, max(perfect(n, s)) + 1):
-        sol = solve(n, s, target)
+    for target in range(1, max(perfect(n, s, ruleset)) + 1):
+        sol = solve(n, s, target, ruleset)
         if sol.value < MIN_CHANCE or not sol.exact:
             continue
         d = sol.difficulty()
@@ -76,8 +83,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument('--puzzles', type=int, default=150)
     ap.add_argument('--workers', type=int, default=4)
+    ap.add_argument('--ruleset', default=rulesets.SECOND_HIGHEST, choices=rulesets.RULESETS)
     args = ap.parse_args()
-    rng = random.Random(SEED)
+    rng = random.Random(BELT_SEED if args.ruleset == rulesets.BELT else SEED)
     seen: set = set()
     combos = []
     while len(combos) < args.puzzles * 3:
@@ -88,7 +96,7 @@ def main() -> None:
     kept = []
     pool = ProcessPoolExecutor(args.workers)
     try:
-        for found in pool.map(judge, combos):
+        for found in pool.map(judge, combos, [args.ruleset] * len(combos)):
             for res in found:
                 kept.append(res)
                 print(f"{len(kept):4d} {res['north']}/{res['south']} make {res['target']}: "
@@ -104,8 +112,9 @@ def main() -> None:
         p['id'] = i + 1
         p['level'] = 'easy' if i < third else 'medium' if i < 2 * third else 'hard'
         del p['nodes']
-    OUT.write_text(json.dumps(kept, indent=0) + '\n', encoding='utf-8')
-    print(f"wrote {len(kept)} puzzles to {OUT}")
+    out = OUT[args.ruleset]
+    out.write_text(json.dumps(kept, indent=0) + '\n', encoding='utf-8')
+    print(f"wrote {len(kept)} puzzles to {out}")
 
 
 if __name__ == '__main__':

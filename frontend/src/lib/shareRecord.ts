@@ -37,7 +37,7 @@ export interface SharedBoard {
   calls?: string[];
   challenge?: Pick<ChallengeLogEntry, 'you' | 'robot' | 'your_bidding_loss' | 'your_play_loss' | 'robot_bidding_loss' | 'robot_play_loss'>;
   training?: { score: number; par: number; robot_score: number };
-  /** Suit play: the puzzle (data/suit_puzzles.json), West's cards (East holds
+  /** Suit play: the puzzle (data/suit_puzzles.json, Belt's data/belt_suit_puzzles.json), West's cards (East holds
    *  the rest), every card of the play as `suitPlaysText` writes it, and the
    *  share of the best line's chance your cards kept, as the app graded it. */
   suit?: { puzzle: number; west: string; plays: string; kept: number };
@@ -73,11 +73,14 @@ export function suitPlaysText(tricks: { plays: [string, number | null][] }[]): s
   return tricks.map((t) => t.plays.map(([s, r]) => s + (r === null ? '-' : R[r])).join(' ')).join(' / ');
 }
 
-/** A finished Suit play puzzle: West's cards as a rank mask (2 = bit 0). */
-export function suitShare(puzzle: number, west: number, tricks: { plays: [string, number | null][] }[], kept: number): SharedBoard {
+/** A finished Suit play puzzle: West's cards as a rank mask (2 = bit 0).
+ *  Belt's puzzles (data/belt_suit_puzzles.json) carry the ruleset. */
+export function suitShare(puzzle: number, west: number, tricks: { plays: [string, number | null][] }[], kept: number,
+  ruleset: string | null = null): SharedBoard {
   let w = '';
   for (let r = 12; r >= 0; r--) if (west >> r & 1) w += '23456789TJQKA'[r];
-  return { v: 1, mode: 'suit', app: pkg.version, suit: { puzzle, west: w || '-', plays: suitPlaysText(tricks), kept: Math.round(kept * 1e4) / 1e4 } };
+  const game = ruleset === BELT ? { ruleset: BELT as typeof BELT } : {};
+  return { v: 1, mode: 'suit', app: pkg.version, ...game, suit: { puzzle, west: w || '-', plays: suitPlaysText(tricks), kept: Math.round(kept * 1e4) / 1e4 } };
 }
 
 /** The boards waiting to be sent. Every access is guarded: a full or blocked

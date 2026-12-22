@@ -7,6 +7,7 @@ import {
   ORDER, Search, Solution, rankName, ranks, winner,
   type DSeat, type DefendProv, type Front, type PSeat, type Play, type Trick,
 } from './engine/suitCombos';
+import type { Ruleset } from './engine/rulesets';
 
 export interface SuitPuzzle {
   id: number; north: string; south: string; target: number;
@@ -48,8 +49,9 @@ export class SuitPlay {
   tricks: Trick[] = [];
   steps: Step[] = [];
 
-  constructor(readonly puzzle: SuitPuzzle, layout: number | ((sol: Solution) => number)) {
-    this.sol = new Solution(parseMask(puzzle.north), parseMask(puzzle.south), puzzle.target);
+  /** `ruleset`: Belt's puzzles are played and graded with the highest card winning. */
+  constructor(readonly puzzle: SuitPuzzle, layout: number | ((sol: Solution) => number), ruleset?: Ruleset | null) {
+    this.sol = new Solution(parseMask(puzzle.north), parseMask(puzzle.south), puzzle.target, ruleset);
     this.layout = typeof layout === 'number' ? layout : layout(this.sol);
     this.north = this.sol.north;
     this.south = this.sol.south;
@@ -132,7 +134,7 @@ export class SuitPlay {
     const s = this.sol.search;
     for (;;) {
       if (this.trick.length === 4) {
-        const w = winner(this.trick);
+        const w = winner(this.trick, this.sol.search.highest);
         if (w === 'N' || w === 'S') this.won++;
         this.tricks.push({ plays: this.trick, winner: w });
         this.trick = [];

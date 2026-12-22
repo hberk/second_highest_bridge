@@ -161,7 +161,8 @@ describe('a shared board becomes one anonymous row', () => {
     const row = rowFor(b, DAY) as BoardRow;
     expect(row).toMatchObject({ mode: 'training', ruleset: 'belt', deal_id: 5, you: robot, robot,
       par: trainingPar(5, 'None', BELT).score });
-    expect(rowFor({ ...b, mode: 'suit' } as never, DAY)).toBe('ruleset');
+    // a Belt puzzle is checked as one (suitPlays.test.ts): this one has no puzzle
+    expect(rowFor({ ...b, mode: 'suit' } as never, DAY)).toBe('suit');
   });
 
   it('checks a full batch in a few milliseconds (a Worker request gets 10 ms of CPU)', () => {

@@ -5,17 +5,18 @@
 import { describe, expect, it } from 'vitest';
 import cases from './__fixtures__/suit_combos.json';
 import { layouts, parseHolding, solve, winner, type Play } from './suitCombos';
+import { BELT, type Ruleset } from './rulesets';
 
 interface Case {
   north: string; south: string; target: number; value: number; exact: boolean;
   first: [string, number] | null; per_layout: boolean[]; first_cards: [string, number, number][];
-  difficulty: number; lines: Record<string, (Play | string)[][]>; nodes: number;
+  difficulty: number; lines: Record<string, (Play | string)[][]>; nodes: number; ruleset?: Ruleset;
 }
 
 describe('suit combinations', () => {
   for (const c of cases as unknown as Case[]) {
-    it(`${c.north} opposite ${c.south}, make ${c.target}`, () => {
-      const sol = solve(c.north, c.south, c.target);
+    it(`${c.north} opposite ${c.south}, make ${c.target}${c.ruleset ? ` (${c.ruleset})` : ''}`, () => {
+      const sol = solve(c.north, c.south, c.target, c.ruleset);
       expect(sol.value).toBe(c.value);
       expect(sol.exact).toBe(c.exact);
       expect(sol.first).toEqual(c.first);
@@ -36,5 +37,11 @@ describe('suit combinations', () => {
     expect(winner([['N', 12], ['E', 3], ['S', 11], ['W', 0]])).toBe('S');
     expect(winner([['N', 0], ['E', null], ['S', null], ['W', 10]])).toBe('N');
     expect(winner([['N', 5], ['E', null], ['S', null], ['W', null]])).toBe('N');
+  });
+
+  it("Belt's trick rule is the highest card", () => {
+    expect(winner([['N', 12], ['E', 3], ['S', 11], ['W', 0]], true)).toBe('N');
+    expect(winner([['N', 0], ['E', null], ['S', null], ['W', 10]], true)).toBe('W');
+    expect((cases as unknown as Case[]).filter((c) => c.ruleset === BELT).length).toBeGreaterThan(0);
   });
 });

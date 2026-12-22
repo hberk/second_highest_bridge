@@ -1,8 +1,10 @@
-// Port of bridge/suit_combos.py: the best line for one suit under
-// second-highest rules. Held to the Python by suitCombos.test.ts against
+// Port of bridge/suit_combos.py: the best line for one suit under either
+// game's rules (second highest, or Belt's highest card). Held to the Python by suitCombos.test.ts against
 // fixtures from tests/fixtures/export_ts_fixtures.py, exact equality, floats
 // included. Ranks are 0 (the 2) to 12 (the ace); hands are rank bitmasks.
 // Layout sets reach 128 layouts, so they are BigInts.
+
+import { checkRuleset, highestWins, type Ruleset } from './rulesets';
 
 export type DSeat = 'N' | 'S';
 export type PSeat = 'N' | 'E' | 'S' | 'W';
@@ -32,10 +34,11 @@ export function ranks(mask: number, highFirst = false): number[] {
 export const rankName = (r: number): string => (r === 8 ? '10' : RANK_TEXT[r]);
 export const holdingText = (mask: number): string => ranks(mask, true).map(rankName).join('') || '-';
 
-export function winner(plays: readonly Play[]): PSeat {
+/** Who takes a trick of one suit; `highest`: the highest card wins (Belt), else the second highest. */
+export function winner(plays: readonly Play[], highest = false): PSeat {
   const suit = plays.filter(([, r]) => r !== null).map(([s, r]) => [r as number, s] as const);
   suit.sort((a, b) => b[0] - a[0]);
-  return suit[Math.min(1, suit.length - 1)][1];
+  return suit[highest ? 0 : Math.min(1, suit.length - 1)][1];
 }
 
 function popcount(x: number): number {
@@ -85,8 +88,13 @@ export class Search {
   private memo = new Map<string, Front>();
   private weights = new Map<bigint, number>();
   exact = true;
+  readonly ruleset: Ruleset;
+  readonly highest: boolean;
 
-  constructor(readonly north: number, readonly south: number, readonly target: number, splits?: Layout[]) {
+  constructor(readonly north: number, readonly south: number, readonly target: number, splits?: Layout[],
+    ruleset?: Ruleset | null) {
+    this.ruleset = checkRuleset(ruleset);
+    this.highest = highestWins(this.ruleset);
     this.out = ALL & ~north & ~south;
     this.splits = splits ?? layouts(north, south);
   }
@@ -217,7 +225,7 @@ export class Search {
   play(order: readonly PSeat[], pos: number, plays: readonly Play[], n: number, s: number,
     pe: number, pw: number, won: number, live: bigint): Front {
     if (pos === 4) {
-      const w = winner(plays);
+      const w = winner(plays, this.highest);
       return this.lead(n, s, pe, pw, won + (w === 'N' || w === 'S' ? 1 : 0), live);
     }
     if (live === 0n) return new Map([[0n, null]]);
@@ -310,8 +318,8 @@ export class Solution {
   readonly exact: boolean;
   readonly perLayout: boolean[];
 
-  constructor(readonly north: number, readonly south: number, readonly target: number) {
-    this.search = new Search(north, south, target);
+  constructor(readonly north: number, readonly south: number, readonly target: number, ruleset?: Ruleset | null) {
+    this.search = new Search(north, south, target, undefined, ruleset);
     this.splits = this.search.splits;
     this.live = (1n << BigInt(this.splits.length)) - 1n;
     this.front = this.search.lead(north, south, 0, 0, 0, this.live);
@@ -321,7 +329,7 @@ export class Solution {
     this.first = prov === null ? null : [prov[0], prov[1]];
     let exact = this.search.exact;
     if (!exact) {
-      const dd = perfect(north, south);
+      const dd = perfect(north, south, this.search.ruleset);
       let p = 0;
       this.splits.forEach(([, , c], i) => { if (dd[i] >= target) p += c; });
       exact = this.value >= p - 1e-12;
@@ -399,7 +407,7 @@ export class Solution {
         }
         plays.push([who, r]);
       }
-      const w = winner(plays);
+      const w = winner(plays, s.highest);
       if (w === 'N' || w === 'S') won++;
       out.push({ plays, winner: w });
     }
@@ -407,21 +415,21 @@ export class Solution {
   }
 }
 
-export function solve(north: string | number, south: string | number, target: number): Solution {
+export function solve(north: string | number, south: string | number, target: number, ruleset?: Ruleset | null): Solution {
   const n = typeof north === 'string' ? parseHolding(north) : north;
   const s = typeof south === 'string' ? parseHolding(south) : south;
-  return new Solution(n, s, target);
+  return new Solution(n, s, target, ruleset);
 }
 
 /** Tricks declarer takes on each layout seeing every card (best defence). */
-export function perfect(north: string | number, south: string | number): number[] {
+export function perfect(north: string | number, south: string | number, ruleset?: Ruleset | null): number[] {
   const n = typeof north === 'string' ? parseHolding(north) : north;
   const s = typeof south === 'string' ? parseHolding(south) : south;
   const splits = layouts(n, s);
   return splits.map((_, i) => {
     let t = 0;
     for (;;) {
-      const f = new Search(n, s, t + 1, splits).lead(n, s, 0, 0, 0, 1n << BigInt(i));
+      const f = new Search(n, s, t + 1, splits, ruleset).lead(n, s, 0, 0, 0, 1n << BigInt(i));
       if (f.size === 1 && f.has(0n)) break;
       t++;
     }

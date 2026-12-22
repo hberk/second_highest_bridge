@@ -32,8 +32,9 @@ A record (`shareRecord.ts`, `SharedBoard`) holds:
 and the app's version. A Buy it or belt it board (since 2026-12-21) also
 carries `ruleset: 'belt'`, and its challenge and training ids are Belt's own
 libraries' (`data/belt_challenge_deals.json`, `data/belt_training_deals.json`);
-LIN has no word for the game, so the label travels beside it. Suit play is
-second highest only. **Never**: a name, a player or device id, a cookie, an
+LIN has no word for the game, so the label travels beside it. A Belt Suit
+play puzzle (since 2026-12-22) carries `ruleset: 'belt'` too, and its id is in
+`data/belt_suit_puzzles.json`. **Never**: a name, a player or device id, a cookie, an
 address, the alert text (a self-alert is typed text) or a board's label. The
 LIN's player names are the seat names.
 
@@ -82,7 +83,8 @@ which `boards.ts` creates on first use:
 `boards` (`server/cf/src/suitPlays.ts`). The play is replayed there: the puzzle
 must exist, West's cards must be cards North and South lack, every card must
 come from its seat's hand, a seat discards only when out of the suit, and the
-play runs until North and South are both out. The tricks, and whether the
+play runs until North and South are both out. A Belt puzzle is looked up in
+Belt's own list and replayed with the highest card winning. The tricks, and whether the
 target was made, are counted there. The one number taken from the app is
 `kept`: grading it needs the suit solver, far past a Worker's 10 ms, so it is
 only range-checked (0 to 1), and the stored play can be graded again offline
@@ -97,6 +99,7 @@ with `bridge/suit_combos.py`.
 | `kept` | the share of the best line's chance your cards kept: 1 is the best line |
 | `best`, `difficulty` | the puzzle's best chance and difficulty score, when it was played |
 | `plays` | every card, tricks split by ` / `: `N2 E6 S5 W7 / NA E- SK WT / ...` |
+| `ruleset` | `second_highest` or `belt` (added 2026-12-22: older rows are empty, which means second highest; an older table gets the column on first use). The report shows each game apart |
 
 Free plan: D1 allows 5 GB, 100,000 rows written and 5 million read a day, apart
 from the Durable Object allowance the tables use. A row is under 1 KB.
