@@ -8,6 +8,7 @@ import {
 } from './auction';
 import { RANKS, SUITS, card, cardKey, maxBy, minBy, parseBid, sameCard, value, type Card, type Seat,
   type Suit, type Vulnerability } from './card';
+import { beltSystemBid } from './beltBidding';
 import { aiBidExplained, aiPlay, beltBitSolver, sampledTotals, type SampledSolver, type Shown } from './ai';
 
 type AnyPlay = Play<string>;
@@ -37,6 +38,10 @@ export const FORCED_AS_PASS = true;
 /** The sampled play asks the Belt bidder which hidden hands bid as they did
  *  (see belt.py). */
 export const BELT_REPLAY = true;
+/** Belt's own bidding system (beltBidding.ts) in place of GIB and the forced
+ *  double: `OWN_SYSTEM` in belt.py. Off until the owner has seen the head to head. */
+export let OWN_SYSTEM = false;
+export function setOwnSystem(on: boolean): void { OWN_SYSTEM = on; }
 
 const RANKS_HIGH = ['A', 'K', 'Q', 'J', '10'];
 const FULL_DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
@@ -109,11 +114,13 @@ function standsForced(auction: AuctionState): boolean {
 
 export function beltBidExplained(player: Seat, hand: Card[], auction: AuctionState,
   alerts?: Record<number, string>): Decision {
-  const known = alerts ?? robotAlerts(auction);
   let decision: Decision;
-  if (standsForced(auction)) {
+  if (OWN_SYSTEM) {
+    decision = beltSystemBid(player, hand, auction);
+  } else if (standsForced(auction)) {
     decision = ['Pass', 'Leaving the forced double in.'];
   } else {
+    const known = alerts ?? robotAlerts(auction);
     const view = new View(auction.dealer, auction.vulnerability,
       FORCED_AS_PASS ? forcedDoubles(auction) : new Set());
     for (const [seat, call] of auction.calls) view.applyCall(seat, call);

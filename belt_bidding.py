@@ -831,9 +831,9 @@ def _after_double_of_ours(ctx: Ctx) -> list[Option] | None:
         cheap = ctx.cheapest(s)
         if cheap and int(cheap[0]) <= level + 1:
             opts.append(Option(cheap, _m(f'6+ {S[s]}: runs', min_len={s: 6}),
-                               lambda h, s=s: h.len[s] >= 6 and h.longest() == s
+                               lambda h, s=s, cl=int(cheap[0]): h.len[s] >= 6 and h.longest() == s
                                and tricks(ctx, h, strain, careful=True) <= need - 2
-                               and tricks(ctx, h, s, careful=True) >= int(cheap[0]) + 5))
+                               and tricks(ctx, h, s, careful=True) >= cl + 5))
     return _finish(ctx, opts, PASS())
 
 
