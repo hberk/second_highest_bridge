@@ -183,35 +183,90 @@ def plan_path(out: Path) -> Path:
     return out.with_name(out.stem + '.plan.jsonl')
 
 
+def read_plans(paths: Sequence[Path]) -> List[dict]:
+    """Every saved deal in these plan files, in file order."""
+    return [r for path in paths for r in read_jsonl(path) if 'deal_id' in r and 'lines' in r]
+
+
 def planned_deals(path: Path, version: str) -> Dict[int, List[dict]]:
     """Deals already played by these robots, with their lines."""
     return {r['deal_id']: r['lines'] for r in read_jsonl(path) if r.get('robot_version') == version}
 
 
-def _plan_one(deal_id: int) -> Tuple[int, List[dict]]:
-    return deal_id, plan([deal_id])
+def reusable_deals(records: Sequence[dict], version: str, current=None) -> Dict[int, Tuple[dict, bool]]:
+    """Each deal these records can give this robot version, and whether it
+    came from another version (True) through its fingerprint. A record of
+    this version wins; another version's only if `current` (a
+    play_fingerprint.Current, made before any robot ran) shows that nothing
+    the deal ran has changed."""
+    out: Dict[int, Tuple[dict, bool]] = {}
+    for r in records:
+        if r.get('robot_version') == version:
+            out[r['deal_id']] = (r, False)
+    if current is not None:
+        for r in records:
+            d = r['deal_id']
+            if d not in out and r.get('fingerprint') and current.reusable(r['fingerprint']):
+                out[d] = (r, True)
+    return out
+
+
+_RECORDER = None
+
+
+def _plan_one(deal_id: int) -> Tuple[int, List[dict], Optional[dict], float]:
+    """One deal's lines, the fingerprint of the code it ran, and its seconds."""
+    global _RECORDER
+    if _RECORDER is None:
+        from research.play_fingerprint import Recorder
+        _RECORDER = Recorder()   # after --set: its snapshot is of the switches as set
+    _RECORDER.begin()
+    started = time.perf_counter()
+    try:
+        lines = plan([deal_id])
+    finally:
+        fingerprint = _RECORDER.end()
+    return deal_id, lines, fingerprint, round(time.perf_counter() - started, 1)
 
 
 def plan_all(deal_ids: Sequence[int], path: Path, version: str, workers: int,
-             sets: Dict[str, object]) -> Tuple[List[dict], int]:
-    """Every distinct line on these deals, playing only the deals the plan
-    file doesn't hold for this robot version; each one is saved as soon as
-    it's played. Returns the lines in deal order and how many deals were
-    played."""
-    done = planned_deals(path, version)
+             sets: Dict[str, object], also: Sequence[Path] = (), current=None) -> Tuple[List[dict], dict]:
+    """Every distinct line on these deals, playing only the deals no plan file
+    holds for this robot version, or for another version whose fingerprint
+    shows they can't have changed. A played or carried-over deal is saved to
+    `path` as soon as it's known. Returns the lines in deal order and counts:
+    'played', 'carried' (from another robot version), 'read'."""
+    found_before = reusable_deals(read_plans([path, *also]), version, current)
+    done: Dict[int, List[dict]] = {}
+    counts = {'played': 0, 'carried': 0, 'read': 0}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    end_with_newline(path)
+    with path.open('a', encoding='utf-8') as sink:
+        mine = planned_deals(path, version)
+        for d in deal_ids:
+            if d not in found_before:
+                continue
+            record, carried = found_before[d]
+            done[d] = record['lines']
+            counts['carried' if carried else 'read'] += 1
+            if d not in mine:
+                append_line(sink, {**record, 'robot_version': version})
     todo = [d for d in deal_ids if d not in done]
     if todo:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        end_with_newline(path)
         pool = (multiprocessing.Pool(workers, initializer=apply_sets, initargs=(sets,))
                 if workers > 1 and len(todo) > 1 else None)
         found = pool.imap_unordered(_plan_one, todo, chunksize=1) if pool else map(_plan_one, todo)
         started = time.perf_counter()
         try:
             with path.open('a', encoding='utf-8') as sink:
-                for n, (deal_id, lines) in enumerate(found, 1):
-                    append_line(sink, {'robot_version': version, 'deal_id': deal_id, 'lines': lines})
+                for n, (deal_id, lines, fingerprint, seconds) in enumerate(found, 1):
+                    record = {'robot_version': version, 'deal_id': deal_id, 'seconds': seconds,
+                              'lines': lines}
+                    if fingerprint is not None:
+                        record['fingerprint'] = fingerprint
+                    append_line(sink, record)
                     done[deal_id] = lines
+                    counts['played'] += 1
                     if n % 10 == 0 or n == len(todo):
                         elapsed = time.perf_counter() - started
                         print(f"  played {n}/{len(todo)} deals, {elapsed / 60:.1f}m, "
@@ -220,7 +275,7 @@ def plan_all(deal_ids: Sequence[int], path: Path, version: str, workers: int,
             if pool is not None:
                 pool.close()
                 pool.join()
-    return [line for d in deal_ids for line in done[d]], len(todo)
+    return [line for d in deal_ids for line in done[d]], counts
 
 
 def plan(deal_ids: Sequence[int]) -> List[dict]:
@@ -520,12 +575,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                              "second-highest values are unchanged: reuse nothing")
     parser.add_argument('--set', dest='sets', action='append', default=[], metavar='MODULE.NAME=VALUE',
                         help="run the robots with a switch in ai.py or gib.py changed (repeatable)")
+    parser.add_argument('--shard', default=None, metavar='K/N',
+                        help="play only every Nth deal from the Kth (0-based), to split the boards "
+                             "across machines; with --plan-only on the helpers")
+    parser.add_argument('--plan-only', action='store_true',
+                        help="play the boards and save them, then stop: nothing solved")
+    parser.add_argument('--plans-from', type=Path, nargs='+', default=(), metavar='PLAN_JSONL',
+                        help="other runs' played boards (a helper machine's .plan.jsonl, an earlier "
+                             "robot version's) to take deals from: this version's as they are, "
+                             "another version's where the deal's fingerprint matches")
+    parser.add_argument('--no-fingerprint', action='store_true',
+                        help="take no deal from another robot version, whatever its fingerprint")
     args = parser.parse_args(argv)
 
     if args.adopt:
         return adopt(args.adopt, args.cache)
 
-    if not LINE_EXE.exists():
+    if not args.plan_only and not LINE_EXE.exists():
         print(f"{LINE_EXE} is missing: run `cargo build --release` in research/solver-rs/")
         return 1
     stale = stale_binary()
@@ -537,13 +603,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sets = parse_sets(args.sets)
     apply_sets(sets)
     deal_ids = challenge.deal_ids()[:args.deals] if args.deals else challenge.deal_ids()
+    if args.shard:
+        k, _, n = args.shard.partition('/')
+        k, n = int(k), int(n)
+        if not 0 <= k < n:
+            raise SystemExit(f"--shard {args.shard}: expected K/N with 0 <= K < N")
+        deal_ids = deal_ids[k::n]
     version = version_with(sets)
     started = time.perf_counter()
+    # Playing is pure Python, a few hundred MB a process: one worker a core.
+    # Solving needs memory (GB_PER_WORKER), so it may use fewer.
+    play_workers = args.workers or os.cpu_count() or 1
     workers = args.workers or safe_workers()
+    current = None
+    if not args.no_fingerprint:
+        from research.play_fingerprint import Current
+        current = Current()   # before any robot runs here
     plan_file = plan_path(args.out)
-    lines, played = plan_all(deal_ids, plan_file, version, workers, sets)
-    print(f"boards played on {played} deals, {len(deal_ids) - played} read from {plan_file.name}, "
-          f"{time.perf_counter() - started:.0f}s", flush=True)
+    lines, counts = plan_all(deal_ids, plan_file, version, play_workers, sets,
+                             also=args.plans_from, current=current)
+    print(f"{len(deal_ids)} deals: played {counts['played']}, read {counts['read']} for this robot "
+          f"version, {counts['carried']} carried over from another (nothing they ran changed); "
+          f"{time.perf_counter() - started:.0f}s, {play_workers} worker(s)", flush=True)
+    if args.plan_only:
+        return 0
     previous = read_jsonl(args.out)
     done = completed(previous, version)
     todo = [line for line in lines if line['key'] not in done]

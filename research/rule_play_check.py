@@ -185,7 +185,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         common += ['--set', s]
     for label, value in (('off', off), ('on', on)):
         print(f"\n== {switch} = {value!r} ({label}) ==", flush=True)
-        code = presolve.main([*common, '--set', f"{switch}={value!r}",
+        # The on run takes from the off run every deal on which no line that
+        # reads the switch (or any other changed code) ran: those play the same.
+        other = ['--plans-from', str(presolve.plan_path(folder / 'off.jsonl'))] if label == 'on' else []
+        code = presolve.main([*common, *other, '--set', f"{switch}={value!r}",
                               '--out', str(folder / f'{label}.jsonl')])
         if code:
             return code
