@@ -158,8 +158,9 @@ def stale_binary() -> Optional[Path]:
     recorded under the new source's hash, and the solver carry-over would
     accept it: its probes trivially match the old values."""
     built = LINE_EXE.stat().st_mtime
-    sources = [*SOLVER_SOURCES.rglob('*.rs'), SOLVER_SOURCES.parent / 'Cargo.toml']
-    newer = [p for p in sources if p.exists() and p.stat().st_mtime > built]
+    # The .rs files only: cargo doesn't rewrite the binary when just Cargo.toml
+    # is newer, so checking it would refuse even after a rebuild.
+    newer = [p for p in SOLVER_SOURCES.rglob('*.rs') if p.stat().st_mtime > built]
     return max(newer, key=lambda p: p.stat().st_mtime) if newer else None
 
 
