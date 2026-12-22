@@ -8,6 +8,36 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.18-alpha (2026-12-22)
+
+Buy it or belt it gets its own bidding system, Suit play, a training recap
+in its own terms and tables with friends. The bidding box no longer
+stutters while it reads the calls.
+
+**Buy it or belt it**
+- The robots bid Belt's own system, built for doubled contracts, not
+  second highest's: Belt points (A 5, K 3, Q 1½, J 1, 10 ½), 1M-2M is
+  game, they compete by Belt's law, and after the forced double they
+  redouble, run or sit. +2.4 IMPs a board against the old Belt robots on
+  2,000 fresh deals, with far fewer contracts going down.
+- How to play has the Belt robots' system notes, to study.
+- Bidding training's recap shows what each strain scores doubled and
+  redoubled, with no judgement points.
+- Suit play has its own 150 puzzles, solved with the highest card winning.
+- Play with friends: the host picks the game before board 1, and
+  "Rematch or change game" starts a new match of either game.
+
+**Bidding**
+- The bidding box works out what each call means off the page, so it
+  opens without a pause on a slow phone.
+- No false "again" alert when the overcaller rebids over partner's cuebid.
+
+**Behind the scenes**
+- The card play check replays its boards about three times faster, with
+  the same cards played; a Belt card play figure is now reported with
+  every release.
+- Slow tests no longer fail on a busy machine.
+
 ## v0.1.17-alpha (2026-12-22)
 
 Try another line in the double dummy replayer, a clearer trick count in
