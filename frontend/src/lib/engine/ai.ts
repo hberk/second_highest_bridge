@@ -513,6 +513,9 @@ function rebidAlone(player: Seat, auction: AuctionState, ev: HandEval, groups: G
   return ['Pass', 'Partner has passed; not enough to bid again alone.'];
 }
 
+// The alert for my first suit bid over partner's cuebid when I had bid nothing.
+export const CUEBID_NO_SUIT_ALERT = "My longest suit, over partner's cuebid.";
+
 function response(player: Seat, partner: Seat, auction: AuctionState, ev: HandEval,
   groups: Groups, bestSuit: Suit, bestLen: number, legal: string[]): Decision {
   let theirs = bidsBy(partner, auction);
@@ -535,9 +538,10 @@ function response(player: Seat, partner: Seat, auction: AuctionState, ev: HandEv
     const mineNamed = bidsBy(player, auction);
     const agreed = (mineNamed.length ? mineNamed[0][1] : bestSuit) as Suit;
     const [call, why] = place(agreed, ev.suit_pts[agreed] + PROMISE_CUEBID, legal);
-    return call !== 'Pass'
-      ? [call, `${SUIT_SYM[agreed]} again over the cuebid. Partner showed support, not their suit.`]
-      : [call, why];
+    if (call === 'Pass') return [call, why];
+    // No suit of mine to bid "again": see ai.py CUEBID_NO_SUIT_ALERT.
+    if (!mineNamed.length) return [call, CUEBID_NO_SUIT_ALERT];
+    return [call, `${SUIT_SYM[agreed]} again over the cuebid. Partner showed support, not their suit.`];
   }
 
   if (held >= SUPPORT_LENGTH) {
