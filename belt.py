@@ -48,6 +48,11 @@ FORCED_AS_PASS = True
 #: does, so the doubler's true hand was thrown out of the sample.
 BELT_REPLAY = True
 
+#: Bid with Belt's own system (belt_bidding.py) instead of GIB with the
+#: forced double. Off until the owner has seen the head to head
+#: (research/belt_h2h.py).
+OWN_SYSTEM = False
+
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 
 
@@ -110,6 +115,11 @@ def _stands_forced(auction: AuctionState) -> bool:
 def bid_explained(player: str, hand: list[Card], auction: AuctionState,
                   alerts: dict | None = None) -> tuple:
     """The call and its alert, under BELT."""
+    if OWN_SYSTEM:
+        import belt_bidding
+        decision = belt_bidding.bid_explained(player, hand, auction)
+        auction.__dict__.setdefault('_robot_said', {})[len(auction.calls)] = decision
+        return decision
     if alerts is None:
         alerts = ai._robot_alerts(auction)
     if _stands_forced(auction):
