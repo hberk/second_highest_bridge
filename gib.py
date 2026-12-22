@@ -5770,6 +5770,20 @@ def _passed_responder_raise(ctx: Ctx, x: str) -> tuple | None:
     return None
 
 
+#: Responder's free raise of partner's one-level minor over their overcall
+#: (the user's board, 2026-12-22: 1♦ (2♣) 2♦ on ♠QT7653 ♥KT ♦432 ♣J4, "we
+#: don't have a fit, I only promise 4"). Opener's 1♦ is usually four, 1♣ can
+#: be three, so three of mine is a seven-card fit at best: the raise needs
+#: four, or three with a side singleton or void (ai.MINOR_RAISE_SHORT's
+#: exception). Off, any three cards raise.
+RESPONDER_MINOR_RAISE_FOUR = True
+
+
+def _thin_minor_free_raise(ctx: Ctx, x: str) -> bool:
+    return (RESPONDER_MINOR_RAISE_FOUR and x in MINORS and ctx.h.len[x] == 3
+            and not ctx.h.short(x))
+
+
 def _respond_over_interference(ctx: Ctx, x: str) -> tuple:
     h = ctx.h
     hcp = h.hcp
@@ -5847,7 +5861,7 @@ def _respond_over_interference(ctx: Ctx, x: str) -> tuple:
             rank_of(f"3{x}") > rank_of(ctx.cheapest(x, 1) or '1C'):
         if ctx.cheapest(x, 2) != f"3{x}":
             return f"3{x}", f"{_preempt_support(x)}+ {SYM[x]}, under 10 HCP. Pre-emptive."
-    if sup >= 3 and hcp >= 6:
+    if sup >= 3 and hcp >= 6 and not _thin_minor_free_raise(ctx, x):
         call = ctx.cheapest(x, 2)
         if call and level_of(call) <= 3 and (hcp <= 9 or cue_too_high):
             return call, _raise_alert(x, f"3+ {SYM[x]}, 6+ HCP.")
