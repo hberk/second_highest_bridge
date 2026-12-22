@@ -181,6 +181,16 @@ describe('Buy it or belt it at the solo table', () => {
     expect(r.par.strain === null || r.par.doubled !== 'None').toBe(true);
     expect(storage.getItem('shb-training-belt-v1')).not.toBeNull();
     expect(storage.getItem('shb-training-v1')).toBeNull();
+
+    // The history reopens the board under Belt: same auction, score and par.
+    const again = new Trainer(storage, prng(5), BELT);
+    again.open(0);
+    const v = again.viewing!;
+    expect(v.calls).toEqual(t.log[0].calls);
+    expect(v.recap.contract).toEqual(r.contract);
+    expect([v.recap.score, v.recap.par.score, v.recap.robotScore]).toEqual([r.score, r.par.score, r.robotScore]);
+    expect(v.recap.checks).toEqual(r.checks);
+    expect(again.contractOf(again.log[0])).toEqual(r.contract);
   });
 
   it('shares a Belt board labelled, and its LIN replays under Belt rules', () => {
