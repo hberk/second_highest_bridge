@@ -4,6 +4,7 @@
      the chips switch. Static; nothing here touches the game. -->
 <script lang="ts">
   import FeltTable from '../components/FeltTable.svelte';
+  import BeltSystemNotes from '../components/BeltSystemNotes.svelte';
   import { card, type Seat, type Card } from '../engine/card';
   import type { Play } from '../engine/auction';
   import { STATS_URL } from '../shareRecord';
@@ -11,6 +12,7 @@
   import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
 
   let shown = $state(settings.game === BELT ? BELT : SECOND_HIGHEST);
+  let beltPart = $state<'rules' | 'bidding'>('rules');
 
   type Example = {
     title: string;
@@ -85,6 +87,13 @@
 </div>
 
 {#if shown === BELT}
+<div class="bh-chips howto-games" role="group" aria-label="Part">
+  <button class:on={beltPart === 'rules'} aria-pressed={beltPart === 'rules'} onclick={() => (beltPart = 'rules')}>Rules</button>
+  <button class:on={beltPart === 'bidding'} aria-pressed={beltPart === 'bidding'} onclick={() => (beltPart = 'bidding')}>Robots' bidding</button>
+</div>
+{#if beltPart === 'bidding'}
+<BeltSystemNotes />
+{:else}
 <p>
   This is ordinary Contract Bridge, <strong>the highest card wins the trick</strong>, with one change to
   the auction: <strong>nobody may let an undoubled contract stand.</strong>
@@ -118,6 +127,7 @@
     <FeltTable trick={beltTrick} winner="North" displayNum={1} highest />
   </div>
 </div>
+{/if}
 {:else}
 <p>
   This is Contract Bridge with one change: <strong>the second-highest card in the winning suit takes the

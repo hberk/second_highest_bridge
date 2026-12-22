@@ -38,3 +38,10 @@ forced double: +2.4 IMPs a board (t 12.6), +144 points. ROBOT_PROGRESS has the r
 
 `tests/test_belt_bidding.py`; the TS port is held to the Python by
 `belt_system.json` (`beltBidding.test.ts`), exact.
+
+## In the app
+
+How to play, Buy it or belt it, "Robots' bidding" (`BeltSystemNotes.svelte`,
+approved from mockups 2026-12-22): Belt points, game being low, competing,
+then the meanings of every call in eight common auctions. The tables are read
+from `beltCallMeanings`, so they always say what the robots mean.
