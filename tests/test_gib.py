@@ -91,6 +91,23 @@ def test_minor_preference_needs_four():
     assert bid('4S AH QH JH 10H 5H 5D 4D 3D KC 7C 5C 2C', *calls, dealer='South')[0] == '2D'
 
 
+def test_free_minor_raise_needs_four():
+    # The user's board (2026-12-22): 1♦ (2♣) 2♦ on ♠QT7653 ♥KT ♦432 ♣J4,
+    # "we don't have a fit, I only promise 4". Three flat diamonds pass.
+    calls = ('1D', '2C')
+    north = 'QS 10S 7S 6S 5S 3S KH 10H 4D 3D 2D JC 4C'
+    assert bid(north, *calls, dealer='South') == ('Pass', 'Nothing to show.')
+    # Four diamonds, or three with a side singleton, still raise.
+    assert bid('QS 10S 7S 6S 5S KH 10H 5D 4D 3D 2D JC 4C', *calls, dealer='South')[0] == '2D'
+    assert bid('QS 10S 7S 6S 5S 3S KH 10H 9H 4D 3D 2D JC', *calls, dealer='South')[0] == '2D'
+    saved = gib.RESPONDER_MINOR_RAISE_FOUR
+    try:
+        gib.RESPONDER_MINOR_RAISE_FOUR = False
+        assert bid(north, *calls, dealer='South')[0] == '2D'
+    finally:
+        gib.RESPONDER_MINOR_RAISE_FOUR = saved
+
+
 def test_takeout_double_1nt_advance():
     # The user's board (2026-11-21): 1♥ P P X P on ♠964 ♥J632 ♦K98 ♣A76
     # answers 1NT, not 1♠ on three spades.

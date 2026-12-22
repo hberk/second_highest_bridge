@@ -4976,6 +4976,14 @@ function passedResponderRaise(ctx: Ctx, x: Suit): Decision | null {
   return null;
 }
 
+/** Responder's free raise of partner's one-level minor needs four, or three
+ *  with a side singleton or void (gib.py RESPONDER_MINOR_RAISE_FOUR). */
+export const RESPONDER_MINOR_RAISE_FOUR = true;
+
+function thinMinorFreeRaise(ctx: Ctx, x: Suit): boolean {
+  return RESPONDER_MINOR_RAISE_FOUR && MINORS.includes(x) && ctx.h.len[x] === 3 && ctx.h.short(x).length === 0;
+}
+
 function respondOverInterference(ctx: Ctx, x: Suit): Decision {
   const h = ctx.h;
   const hcp = h.hcp;
@@ -5047,7 +5055,7 @@ function respondOverInterference(ctx: Ctx, x: Suit): Decision {
     && rankOf(`3${x}`) > rankOf(ctx.cheapest(x, 1) ?? '1C')) {
     if (ctx.cheapest(x, 2) !== `3${x}`) return [`3${x}`, `${preemptSupport(x)}+ ${SYM[x]}, under 10 HCP. Pre-emptive.`];
   }
-  if (sup >= 3 && hcp >= 6) {
+  if (sup >= 3 && hcp >= 6 && !thinMinorFreeRaise(ctx, x)) {
     const call = ctx.cheapest(x, 2);
     if (call && levelOf(call) <= 3 && (hcp <= 9 || cueTooHigh)) return [call, raiseAlert(x, `3+ ${SYM[x]}, 6+ HCP.`)];
   }
