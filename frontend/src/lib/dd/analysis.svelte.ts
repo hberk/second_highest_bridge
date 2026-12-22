@@ -75,9 +75,13 @@ export class DdAnalysis {
   private retries = 1;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private record: HistoryRecord) {
+  /** `next`: an unfinished line ("try another line"), whose only decision
+   *  to solve is the one after its last card, at any depth; `seed` holds the
+   *  values already known for the decisions before it. */
+  constructor(private record: HistoryRecord, private opts: { next?: boolean; seed?: Record<number, Record<string, number>> } = {}) {
     this.plays = record.tricks_log.flatMap((t) => t.plays.map(([, c]) => c));
     this.seats = record.tricks_log.flatMap((t) => t.plays.map(([p]) => p));
+    if (opts.seed) this.values = { ...opts.seed };
   }
 
   /** Decisions latest first, deepest last. */
@@ -94,8 +98,9 @@ export class DdAnalysis {
    *  never asked for again, so a board left and reopened isn't re-solved. */
   start(): void {
     const c = this.record.contract;
-    if (!c || this.worker || !this.plays.length) return;
-    const order = [...this.order(AUTO_CARDS, 0), ...(this.deep ? this.order(13, AUTO_CARDS) : [])]
+    if (!c || this.worker || (!this.plays.length && !this.opts.next)) return;
+    const order = (this.opts.next ? (this.plays.length < 52 ? [this.plays.length] : [])
+      : [...this.order(AUTO_CARDS, 0), ...(this.deep ? this.order(13, AUTO_CARDS) : [])])
       .filter((i) => !this.values[i]);
     if (!order.length) return;
     if (typeof Worker === 'undefined') {
@@ -104,7 +109,7 @@ export class DdAnalysis {
     }
     const board: PlayedBoard = {
       hands: this.record.initial_hands,
-      leader: this.record.tricks_log[0].leader,
+      leader: this.record.tricks_log[0]?.leader ?? c.leader,
       strain: c.strain,
       plays: this.plays,
     };

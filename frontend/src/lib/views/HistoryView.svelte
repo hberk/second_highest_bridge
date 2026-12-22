@@ -17,6 +17,7 @@
   import DdTricks from '../components/DdTricks.svelte';
   import { trickTaken, winningSoFar } from '../trickText';
   import { parBy, signed, rankText } from '../components/format';
+  import { bestCard, firstSplit, lineRecord, nextSeat } from '../dd/line';
 
   /** `onimport` adds the boards it hasn't already got and says how many.
    *  `analysis` shows double dummy values on the replayer (History and Challenge). */
@@ -86,7 +87,21 @@
   $effect(() => {
     sel; // a different board starts from the opening lead
     step = 0;
+    line = null;
   });
+
+  // ── Try another line ────────────────────────────────────────────────────────
+  // Tap a card the board didn't play and the replay leaves the board: from
+  // there you play every hand (or let double dummy play), with each card's
+  // value as you go. `line` holds every card from the opening lead.
+  let line = $state<Play[] | null>(null);
+  /** The decision where the line left the board. */
+  let lineFrom = $state(0);
+  /** Double dummy plays both sides to the end. */
+  let auto = $state(false);
+  const lr = $derived(line && hb ? lineRecord(hb, line) : null);
+  /** The record being replayed: the line when there is one, else the board. */
+  const cur = $derived(lr ?? hb);
 
   /** 'X' or 'XX' after the contract, as in 3♦X; nothing when undoubled. */
   const dbl = (d: string) => (d === 'None' ? '' : d);
@@ -114,7 +129,7 @@
   const role = (c: Contract, s: Seat) =>
     c.declarer === s ? 'Declarer' : c.dummy === s ? 'Dummy' : 'Defender';
 
-  const flat = $derived(hb ? hb.tricks_log.flatMap((t) =>
+  const flat = $derived(cur ? cur.tricks_log.flatMap((t) =>
     t.plays.map(([p, card]) => ({ p, card }))) : []);
   const total = $derived(flat.length);
 
@@ -126,20 +141,20 @@
       const i = remaining[p].findIndex((c) => sameCard(c, card));
       if (i >= 0) remaining[p].splice(i, 1);
     }
-    let trickNum = step < total ? Math.floor(step / 4) + 1 : 13;
+    let trickNum = step < total || (line && step < 52) ? Math.floor(step / 4) + 1 : 13;
     let trick: Play[] = flat.slice(Math.floor(step / 4) * 4, step).map(({ p, card }) => [p, card]);
     const justCompleted = step > 0 && step % 4 === 0;
     let winner: Seat | null = null;
-    if (justCompleted && step / 4 - 1 < hb.tricks_log.length) {
-      const t = hb.tricks_log[step / 4 - 1];
+    if (justCompleted && step / 4 - 1 < cur.tricks_log.length) {
+      const t = cur.tricks_log[step / 4 - 1];
       trick = t.plays;
       trickNum = t.trick_num;
       winner = t.winner;
     }
     const tally = { 'N/S': 0, 'E/W': 0 };
-    for (const t of hb.tricks_log.slice(0, Math.floor(step / 4))) tally[PARTNERSHIP[t.winner]]++;
+    for (const t of cur.tricks_log.slice(0, Math.floor(step / 4))) tally[PARTNERSHIP[t.winner]]++;
     // A claimed board ends on the claim: the tricks it gave each side.
-    if (step >= total && hb.tricks_log.length < 13) Object.assign(tally, hb.tricks_taken);
+    if (!line && step >= total && hb.tricks_log.length < 13) Object.assign(tally, hb.tricks_taken);
     return { remaining, trickNum, trick, winner, tally };
   });
 
@@ -180,9 +195,82 @@
   }
   $effect(() => () => { for (const t of tables.values()) t.stop(); });
 
+  // The line's double dummy: one decision at a time (the one after its last
+  // card), every value kept by the cards before it, so stepping back and
+  // trying a third card reuses what is known.
+  const lineValues = new Map<string, Record<string, number>>();
+  const prefixKey = (plays: Play[], i: number) => JSON.stringify(plays.slice(0, i).map(([, c]) => key(c)));
+  let lineDd = $state<DdAnalysis | null>(null);
+  $effect(() => {
+    lineDd = null;
+    if (!line || !lr || !dd) return;
+    const plays = line;
+    const seed: Record<number, Record<string, number>> = {};
+    for (let i = 0; i <= plays.length; i++) {
+      const known = i <= lineFrom ? dd.values[i] : lineValues.get(prefixKey(plays, i));
+      if (known) seed[i] = known;
+    }
+    const a = new DdAnalysis(lr, { next: true, seed });
+    lineDd = a;
+    a.start();
+    return () => a.stop();
+  });
+  $effect(() => {
+    const a = lineDd, plays = line;
+    if (!a || !plays) return;
+    const v = a.values[plays.length];
+    if (v) lineValues.set(prefixKey(plays, plays.length), v);
+  });
+  const lineSeat = $derived(line && hb ? nextSeat(hb, line) : null);
+  /** The line's decision at this step: its seat, values and marks. */
+  const lineAt = $derived.by(() => {
+    if (!line || !lineDd || !hb) return null;
+    const seat = step < line.length ? line[step][0] : lineSeat;
+    if (!seat) return null;
+    return { seat, values: lineDd.values[step] ?? null, marks: lineDd.marks(step), played: step < line.length ? key(line[step][1]) : null };
+  });
+
+  /** Play `k` for the seat to play at this step: on the board's own card the
+   *  replay steps on; any other card starts (or redirects) the line there. */
+  function pick(k: string): void {
+    if (!hb) return;
+    const seat = line ? lineAt?.seat : flat[step]?.p;
+    if (!seat) return;
+    const base = line ?? flat.map(({ p, card }) => [p, card] as Play);
+    if (base[step] && key(base[step][1]) === k) {
+      step++;
+      return;
+    }
+    if (!line || step < lineFrom) lineFrom = step;
+    line = [...base.slice(0, step), [seat, parseCard(k)]];
+    step++;
+  }
+
+  function leaveLine(): void {
+    step = Math.min(lineFrom, total);
+    line = null;
+    auto = false;
+  }
+
+  /** The board's card at decision `i`, if the line still matches the board
+   *  up to there (double dummy prefers it among equal cards). */
+  const boardCard = (i: number) => {
+    const b = hb?.tricks_log.flatMap((t) => t.plays)[i];
+    return b ? key(b[1]) : null;
+  };
+
+  // Best to the end: each value as it arrives plays the best card.
+  $effect(() => {
+    if (!auto || !line || !lineAt?.values || step !== line.length) return;
+    pick(bestCard(lineAt.values, lineAt.seat, boardCard(step)));
+  });
+  $effect(() => { if (line && line.length >= 52) auto = false; });
+
   /** The seat to play next at this step, with its marks (null while pending). */
-  const toPlay = $derived(dd && step < total ? { seat: flat[step].p, marks: dd.marks(step), played: dd.played(step) } : null);
-  const firstTrick = $derived(Math.ceil(total / 4));
+  const toPlay = $derived(line ? (lineAt ? { seat: lineAt.seat, marks: lineAt.marks, played: lineAt.played } : null)
+    : dd && step < total ? { seat: flat[step].p, marks: dd.marks(step), played: dd.played(step) } : null);
+  // The board's own last trick, also while a line is shown.
+  const firstTrick = $derived(hb ? Math.ceil(hb.tricks_log.reduce((n, t) => n + t.plays.length, 0) / 4) : 0);
   const losses = $derived(dd ? dd.losses : []);
 
   const labels = $derived(hb?.contract
@@ -206,7 +294,7 @@
 
   function boxProps(seat: Seat) {
     if (!toPlay || toPlay.seat !== seat) return {};
-    return { marks: toPlay.marks, played: toPlay.played, wide: sideToPlay };
+    return { marks: toPlay.marks, played: toPlay.played, wide: sideToPlay, onpick: pick };
   }
 
   function cardOf(plays: Play[], p: Seat) {
@@ -306,6 +394,25 @@
     </details>
 
     <div class="eyebrow hv-h">Play</div>
+    {#if line && lr && dd}
+      {@const bp = hb.tricks_log.flatMap((t) => t.plays)[lineFrom]}
+      {@const lp = line[lineFrom]}
+      {@const bm = dd.marks(lineFrom)}
+      {@const last = line[line.length - 1]}
+      {@const lm = lineDd?.marks(line.length - 1)}
+      <section class="res-card hv-line">
+        <div class="hv-line-head">
+          <span class="eyebrow">Your line</span>
+          <button class="chip-btn" onclick={leaveLine}>Back to the board</button>
+        </div>
+        <p class="hv-line-what">Trick {Math.floor(lineFrom / 4) + 1}: {lp[0]} plays {@render card(lp[1])}{#if bp}{' '}instead of {@render card(bp[1])}{/if}</p>
+        <div class="hv-line-vs">
+          <div class="hv-line-col"><span class="dim">Board</span>{#if bm && bp}<span class="dd-mark dd-{bm[key(bp[1])].tone}">{bm[key(bp[1])].text}</span>{/if}</div>
+          <div class="hv-line-col"><span class="dim">Your line</span>{#if lm}<span class="dd-mark dd-{lm[key(last[1])].tone}">{lm[key(last[1])].text}</span>{:else}<span class="dd-dim">…</span>{/if}</div>
+        </div>
+        <p class="caption">Double dummy from there on: both sides play perfectly.</p>
+      </section>
+    {/if}
     {#snippet ddStatus()}
     {#if dd}
       <div class="hv-dd" aria-live="polite">
@@ -344,17 +451,56 @@
       <button class="icon-btn" aria-label="Back one trick" disabled={step === 0} onclick={() => (step = Math.max(0, (Math.ceil(step / 4) - 1) * 4))}>⏮</button>
       <button class="icon-btn" aria-label="Back one card" disabled={step === 0} onclick={() => (step = Math.max(0, step - 1))}>◀</button>
       <div class="hv-step">
-        <div class="hv-step-main">{step === 0 ? 'Opening lead' : step >= total ? (hb.tricks_log.length < 13 ? 'Claimed' : 'Played out') : `Trick ${view.trickNum}`}</div>
+        <div class="hv-step-main">{step === 0 ? 'Opening lead' : step >= total && !line ? (hb.tricks_log.length < 13 ? 'Claimed' : 'Played out') : step >= 52 ? 'Played out' : `Trick ${view.trickNum}`}</div>
         <div class="hv-step-sub">N/S {view.tally['N/S']} · E/W {view.tally['E/W']}</div>
       </div>
       <button class="icon-btn" aria-label="Next card" disabled={step >= total} onclick={() => (step = Math.min(total, step + 1))}>▶</button>
       <button class="icon-btn" aria-label="Next trick" disabled={step >= total} onclick={() => (step = Math.min(total, (Math.floor(step / 4) + 1) * 4))}>⏭</button>
     </div>
+    {#if line && step === line.length && line.length < 52}
+      <div class="hv-line-actions">
+        {#if auto}
+          <button class="chip-btn" onclick={() => (auto = false)}>Stop</button>
+          <span class="dd-dim">Playing best cards…</span>
+        {:else if lineAt?.values}
+          <button class="chip-btn" onclick={() => lineAt?.values && pick(bestCard(lineAt.values, lineAt.seat, boardCard(step)))}>Best card</button>
+          <button class="chip-btn" onclick={() => (auto = true)}>Best to the end</button>
+        {:else}
+          <span class="dd-dim">Working out {lineAt?.seat}'s cards…</span>
+        {/if}
+      </div>
+    {:else if !line && toPlay?.marks}
+      <p class="caption hv-try">Tap any card to try it instead.</p>
+    {/if}
 
     <!-- The double dummy status and the key to its marks, under the deal. -->
     {@render ddStatus()}
 
-    {#if dd && !dd.error && dd.doneFrom <= firstTrick}
+    {#if line && lr}
+      {@const from = Math.floor(lineFrom / 4)}
+      {@const done = lr.tricks_log.filter((t) => t.plays.length === 4).length}
+      {@const split = firstSplit(hb, lr)}
+      {#if done > from}
+        <div class="dd-losses">
+          <div class="eyebrow hv-h">Board and your line</div>
+          {#if split}<p class="caption">They part at trick {split}: {PARTNERSHIP[lr.tricks_log[split - 1].winner]} win it in your line.</p>{/if}
+          <table class="log-table hv-line-table">
+            <thead><tr><th>#</th><th>Board</th><th>Your line</th></tr></thead>
+            <tbody>
+              {#each lr.tricks_log.slice(from, done) as t (t.trick_num)}
+                {@const b = hb.tricks_log[t.trick_num - 1]}
+                <tr class:hv-line-diff={b && PARTNERSHIP[b.winner] !== PARTNERSHIP[t.winner]}>
+                  <td>{t.trick_num}</td>
+                  <td>{#if b}{b.winner} {@render card(b.winning_card)}{:else}—{/if}</td>
+                  <td>{t.winner} {@render card(t.winning_card)}</td>
+                </tr>
+              {/each}
+            </tbody>
+            <tfoot><tr><td></td><td>N/S {hb.tricks_log.slice(0, done).filter((t) => PARTNERSHIP[t.winner] === 'N/S').length}</td><td>N/S {lr.tricks_taken['N/S']}</td></tr></tfoot>
+          </table>
+        </div>
+      {/if}
+    {:else if dd && !dd.error && dd.doneFrom <= firstTrick}
       <div class="dd-losses">
         <div class="eyebrow hv-h">Where tricks were lost</div>
         {#if losses.length}

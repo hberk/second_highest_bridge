@@ -8,8 +8,10 @@
   import type { Mark } from '../dd/analysis.svelte';
 
   /** `wide` packs the marked cards closer, for a phone's West and East. */
-  let { seat, role, hand, marks = null, played = null, wide = false }:
-    { seat: string; role: string; hand: Card[]; marks?: Record<string, Mark> | null; played?: string | null; wide?: boolean } = $props();
+  /** `onpick` makes each marked card a button: the replayer's "try another line". */
+  let { seat, role, hand, marks = null, played = null, wide = false, onpick }:
+    { seat: string; role: string; hand: Card[]; marks?: Record<string, Mark> | null; played?: string | null; wide?: boolean;
+      onpick?: (key: string) => void } = $props();
   const roleCls = $derived(role === 'Declarer' ? 'is-declarer' : role === 'Dummy' ? 'is-dummy' : '');
   const SUITS: Suit[] = ['S', 'H', 'D', 'C'];
   const cards = (s: Suit) => hand.filter((c) => c.suit === s).sort((a, b) => value(b) - value(a));
@@ -32,10 +34,15 @@
           <span class="hd-ranks hd-marked">
             {#each cards(s) as c (cardKey(c))}
               {@const m = marks[cardKey(c)]}
-              <span class="hd-card">
+              {#snippet inner()}
                 <span class:hd-played={played === cardKey(c)}>{rankText(c.rank)}</span>
                 {#if m}<span class="dd-mark dd-{m.tone}"><span aria-hidden="true">{m.text}</span><span class="sr-only"> ({m.label}{played === cardKey(c) ? ', played' : ''})</span></span>{/if}
-              </span>
+              {/snippet}
+              {#if onpick && m}
+                <button class="hd-card hd-pick" aria-label="Play {rankText(c.rank)} of {SUIT_NAMES[s]}" onclick={() => onpick(cardKey(c))}>{@render inner()}</button>
+              {:else}
+                <span class="hd-card">{@render inner()}</span>
+              {/if}
             {/each}
           </span>
         {:else}
