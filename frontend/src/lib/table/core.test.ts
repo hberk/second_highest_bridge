@@ -623,4 +623,34 @@ describe('the table\'s game (BT10)', () => {
     }
     expect(derive(s.board!).contract).toMatchObject({ declarer: 'North', strain: 'NT', doubled: 'X' });
   });
+
+  it('the host picks the game before the first board, and changes it with a rematch from board 1', () => {
+    setSampledCards(0);
+    try {
+      const c = ctx({ random: prng(9) });
+      const s = table(['South', 'West'], c);
+      expect(applyIntent(s, 'p-West', { type: 'game', game: BELT }, c)).toMatchObject({ ok: false, code: 'not_host' });
+      expect(applyIntent(s, 'p-South', { type: 'game', game: BELT }, c).ok).toBe(true);
+      expect(viewFor(s, 'p-West', c).ruleset).toBe(BELT);
+      expect(applyIntent(s, 'p-South', { type: 'game', game: SECOND_HIGHEST }, c).ok).toBe(true);
+      expect(s.ruleset).toBeUndefined();
+      expect(applyIntent(s, 'p-South', { type: 'game', game: BELT }, c).ok).toBe(true);
+      s.robotSeats = ['West'];
+      belted(s, c);
+      belted(s, c);
+      expect(viewFor(s, 'p-South', c).score.map((r) => r.num)).toEqual([1, 2]);
+      // Once a board is dealt the game changes only with a rematch.
+      expect(applyIntent(s, 'p-South', { type: 'game', game: SECOND_HIGHEST }, c)).toMatchObject({ ok: false, code: 'not_now' });
+      expect(applyIntent(s, 'p-West', { type: 'rematch', game: SECOND_HIGHEST }, c)).toMatchObject({ ok: false, code: 'not_host' });
+      expect(applyIntent(s, 'p-South', { type: 'rematch', game: SECOND_HIGHEST }, c).ok).toBe(true);
+      const v = viewFor(s, 'p-West', c);
+      expect(v.ruleset).toBeUndefined();
+      expect(v.board).toMatchObject({ num: 1, dealer: 'North', vulnerability: 'None' });
+      expect(v.board!.ruleset).toBeUndefined();
+      expect(v.score).toEqual([]);
+      expect(derive(s.board!).auction.ruleset).toBe(SECOND_HIGHEST);
+    } finally {
+      setSampledCards(10);
+    }
+  });
 });

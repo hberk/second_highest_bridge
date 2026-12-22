@@ -11,7 +11,9 @@ import { PLAYERS, type CallRecord, type Contract, type Play } from '../engine/au
 import type { ScoreResult } from '../engine/scoring';
 import type { TrickLog } from '../engine/challenge';
 import type { HistoryRecord } from '../saves';
-import type { Ruleset } from '../engine/rulesets';
+import { RULESETS, type Ruleset } from '../engine/rulesets';
+
+const isGame = (g: unknown): boolean => typeof g === 'string' && (RULESETS as readonly string[]).includes(g);
 
 export const PROTOCOL_VERSION = 1;
 /** Inbound messages longer than this close the socket. */
@@ -32,7 +34,10 @@ export type ClientMessage =
   // Declarer claims this many of the tricks left, on lead (claim.ts checks it).
   | { type: 'claim'; id: string; at: number; tricks: number }
   | { type: 'deal' }
-  | { type: 'rematch' }
+  // A new match from board 1, optionally of the other game (the host's pick).
+  | { type: 'rematch'; game?: Ruleset }
+  // The host picks the game before the first board (a new match after that is a rematch).
+  | { type: 'game'; game: Ruleset }
   | { type: 'robot'; seat: Seat }
   | { type: 'reclaim' }
   | { type: 'lock'; locked: boolean }
@@ -243,7 +248,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'remove':
       if (!keys(m, ['type', 'player']) || !isStr(m.player, 40)) return null;
       return { type: 'remove', player: m.player };
-    case 'stand': case 'deal': case 'rematch': case 'reclaim': case 'ping':
+    case 'rematch':
+      if (!keys(m, ['type', 'game'])) return null;
+      if (m.game !== undefined && !isGame(m.game)) return null;
+      return { type: 'rematch', ...(m.game !== undefined ? { game: m.game as Ruleset } : {}) };
+    case 'game':
+      if (!keys(m, ['type', 'game']) || !isGame(m.game)) return null;
+      return { type: 'game', game: m.game as Ruleset };
+    case 'stand': case 'deal': case 'reclaim': case 'ping':
       if (!keys(m, ['type'])) return null;
       return { type: m.type };
     case 'report': {

@@ -294,6 +294,12 @@ export function matchScores(s: TableState): ScoreLine[] {
   return d.phase === 'done' ? [...rows, scoreLine(b, d)] : rows;
 }
 
+/** The table's game from now on: written only for Belt, as `newTable` does. */
+function setGame(s: TableState, game: Ruleset): void {
+  if (checkRuleset(game) === BELT) s.ruleset = BELT;
+  else delete s.ruleset;
+}
+
 const seated = (s: TableState) => s.players.filter((p) => p.seat !== null);
 
 // ── Intents ──────────────────────────────────────────────────────────────────
@@ -347,9 +353,18 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
       // 1's dealer and vulnerability. Seats stay as they are.
       if (!isHost) return refuse('not_host', 'Only the host can start a rematch.');
       if (!s.board || live(s)) return refuse('not_now', 'A rematch starts between boards.');
+      if (m.game !== undefined) setGame(s, m.game);
       s.scores = [];
       s.matchStart = s.boardNum;
       dealBoard(s, ctx.random);
+      return ok;
+    }
+    case 'game': {
+      // Before the first board only: later, a new game is a new match (`rematch`),
+      // so one score sheet never mixes the two games.
+      if (!isHost) return refuse('not_host', 'Only the host picks the game.');
+      if (s.board) return refuse('not_now', 'The game changes with a rematch.');
+      setGame(s, m.game);
       return ok;
     }
     case 'call': {

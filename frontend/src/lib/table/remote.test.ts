@@ -394,4 +394,14 @@ describe('the claim message', () => {
     }
     expect(parseClientMessage(JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks: 3, extra: 1 }))).toBeNull();
   });
+
+  it('parses the host\'s game pick and a rematch of either game, nothing else', () => {
+    expect(parseClientMessage('{"type":"rematch"}')).toEqual({ type: 'rematch' });
+    expect(parseClientMessage('{"type":"rematch","game":"belt"}')).toEqual({ type: 'rematch', game: 'belt' });
+    expect(parseClientMessage('{"type":"game","game":"second_highest"}')).toEqual({ type: 'game', game: 'second_highest' });
+    for (const raw of ['{"type":"game"}', '{"type":"game","game":"poker"}', '{"type":"rematch","game":1}',
+      '{"type":"game","game":"belt","x":1}']) {
+      expect(parseClientMessage(raw), raw).toBeNull();
+    }
+  });
 });

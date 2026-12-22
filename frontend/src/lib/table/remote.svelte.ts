@@ -450,9 +450,15 @@ export class RemoteTable implements TableSource {
   }
 
   /** The host's rematch: the score back to 0 and board 1 dealt. */
-  rematch(): void {
+  rematch(game?: Ruleset): void {
     this.error = null;
-    this.raw({ type: 'rematch' });
+    this.raw({ type: 'rematch', ...(game ? { game } : {}) });
+  }
+
+  /** The host picks the table's game, before the first board. */
+  pickGame(game: Ruleset): void {
+    this.error = null;
+    this.raw({ type: 'game', game });
   }
 
   /** The match's running score, for the result screen. */
