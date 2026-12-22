@@ -38,7 +38,7 @@ export interface TableSource {
   /** The host starts a new match (multiplayer only). */
   rematch?(): void;
   readonly boardNum: number;
-  /** The game's rules; absent at a multiplayer table (second highest only). */
+  /** The game's rules; absent means second highest. */
   readonly ruleset?: Ruleset;
   readonly dealer: Seat;
   readonly vulnerability: Vulnerability;

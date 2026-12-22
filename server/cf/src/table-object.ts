@@ -10,6 +10,8 @@
 // 128 MB. A table with nobody connected sleeps and costs nothing.
 import { DurableObject } from 'cloudflare:workers';
 import { setSampledSolver } from '../../../frontend/src/lib/engine/ai';
+import { setBeltSolver } from '../../../frontend/src/lib/engine/belt';
+import { BELT, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 import { wasmSampledSolver } from '../../../frontend/src/lib/dd/sampled';
 import { DdSolver } from '../../../frontend/src/lib/dd/solver';
 import solverModule from '../../../frontend/src/lib/dd/solver.wasm';
@@ -25,7 +27,10 @@ import { SIMULATED_LIMIT, isResting, logUnrecognised } from './resting';
 // The robots' sampled search (engine/ai.ts) on the WebAssembly solver: the
 // engine's own bit search plays the same cards, about six times slower, and
 // a robot's turn must fit the object's CPU limit.
-setSampledSolver(wasmSampledSolver(new DdSolver(new WebAssembly.Instance(solverModule, {}))));
+const dd = new DdSolver(new WebAssembly.Instance(solverModule, {}));
+setSampledSolver(wasmSampledSolver(dd));
+// Belt's robots play from trick 4 by the same solver under the highest-card rule.
+setBeltSolver(wasmSampledSolver(dd, BELT));
 
 /** Sockets one address may hold open at this table. */
 export const SOCKETS_PER_ADDRESS = 8;
@@ -80,10 +85,10 @@ export class TableObject extends DurableObject<Env> {
   }
 
   /** Called by the Worker for POST /tables. False if the id is taken. */
-  create(id: string): boolean {
+  create(id: string, ruleset: Ruleset = SECOND_HIGHEST): boolean {
     const { tables } = this.live(true)!;
     if (tables.exists(id)) return false;
-    tables.create(id);
+    tables.create(id, ruleset);
     this.clock.arm();
     return true;
   }

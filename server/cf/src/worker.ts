@@ -12,7 +12,7 @@
 // on tables created and boards stored (limiter.ts).
 import { TABLE_ID_RE } from '../../../frontend/src/lib/table/protocol';
 import { limitKey } from '../../src/limits';
-import { newTableId } from '../../src/tables';
+import { gameOf, newTableId } from '../../src/tables';
 import type { Env } from './env';
 import { isResting, logUnrecognised } from './resting';
 import { restingSocket } from './table-object';
@@ -99,8 +99,10 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       if (!await limiter.allowToday('tables', Number(env.TABLES_PER_DAY ?? 50))) {
         return json(429, { error: 'The site has opened all the tables it can today; try again tomorrow.' });
       }
+      const ruleset = gameOf(new URL(req.url).searchParams.get('game'));
+      if (!ruleset) return json(400, { error: 'No such game.' });
       const id = newTableId();
-      if (!await table(id).create(id)) return json(500, { error: 'server' });
+      if (!await table(id).create(id, ruleset)) return json(500, { error: 'server' });
       count('create');
       return json(201, { id });
     }

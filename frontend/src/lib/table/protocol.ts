@@ -11,6 +11,7 @@ import { PLAYERS, type CallRecord, type Contract, type Play } from '../engine/au
 import type { ScoreResult } from '../engine/scoring';
 import type { TrickLog } from '../engine/challenge';
 import type { HistoryRecord } from '../saves';
+import type { Ruleset } from '../engine/rulesets';
 
 export const PROTOCOL_VERSION = 1;
 /** Inbound messages longer than this close the socket. */
@@ -105,6 +106,8 @@ export interface SeatView {
 export interface BoardView {
   /** The board's number in this match. */
   num: number;
+  /** The board's game: present only for Belt (engine/rulesets.ts). */
+  ruleset?: Ruleset;
   /** The table's own count of boards, which a rematch doesn't reset: tells
    *  one board from another. */
   serial: number;
@@ -136,6 +139,8 @@ export interface BoardView {
 
 export interface TableView {
   tableId: string;
+  /** The table's game, picked when it was opened: present only for Belt. */
+  ruleset?: Ruleset;
   /** Rises with every change at the table. */
   version: number;
   you: { playerId: string | null; seat: Seat | null; isHost: boolean };

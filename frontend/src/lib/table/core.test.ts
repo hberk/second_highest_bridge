@@ -4,7 +4,8 @@
 // pass to robots and back; finished boards survive LIN.
 import { describe, expect, it } from 'vitest';
 import type { Card, Seat } from '../engine/card';
-import { PARTNERSHIP, PLAYERS, legalPlays } from '../engine/auction';
+import { PARTNERSHIP, PLAYERS, legalPlays, resolveTrick } from '../engine/auction';
+import { scoreContract } from '../engine/scoring';
 import { Game } from '../game.svelte';
 import { prng } from '../meanings';
 import { fromLin, toLin } from '../lin';
@@ -15,6 +16,14 @@ import {
 import type { Readings } from '../alerts';
 import type { ClientMessage } from './protocol';
 import { CLAIM_MAX_LEFT, checkClaim } from '../claim';
+import { BELT, SECOND_HIGHEST, type Ruleset } from '../engine/rulesets';
+import { FORCED_ALERT, setBeltSolver, setSampledCards } from '../engine/belt';
+import { wasmSampledSolver } from '../dd/sampled';
+import { DdSolver } from '../dd/solver';
+import wasmData from '../dd/solver.wasm?inline';
+
+/** Belt's robots search with the WebAssembly solver, as on Cloudflare (table-object.ts). */
+const beltWasm = wasmSampledSolver(await DdSolver.fromBytes(await (await fetch(wasmData)).arrayBuffer()), BELT);
 
 const readings: Readings = new Map();
 
@@ -23,8 +32,8 @@ function ctx(over: Partial<Context> = {}): Context {
 }
 
 /** A table with a player in each of `seats` (ids p-North, p-East, ...). */
-function table(seats: Seat[], c = ctx()): TableState {
-  const s = newTable('T'.repeat(22), 0);
+function table(seats: Seat[], c = ctx(), ruleset: Ruleset = SECOND_HIGHEST): TableState {
+  const s = newTable('T'.repeat(22), 0, ruleset);
   for (const seat of seats) {
     expect(addPlayer(s, `p-${seat}`, 'hash', seat.toLowerCase(), 0).ok).toBe(true);
     expect(applyIntent(s, `p-${seat}`, { type: 'sit', seat }, c).ok).toBe(true);
@@ -46,56 +55,70 @@ function pending(s: TableState) {
   return { d, seat: d.toAct, actor, player: `p-${actor}` };
 }
 
-describe('robots at a table play as at a solo table', () => {
-  it('matches Game call for call and card for card, one human at South', () => {
-    const boards = 60;
-    const game = new Game(null, prng(11));
-    for (let n = 0; n < boards; n++) {
-      // Drive the solo game with a crude South, recording each decision.
-      const decisions: (string | Card)[] = [];
-      for (let guard = 0; guard < 500 && game.phase !== 'done' && !game.auction.passedOut; guard++) {
-        if (game.phase === 'bidding') {
-          const legal = game.auction.legalCalls();
-          const bid = legal.find((c) => c === '1NT' || c === '2C' || c === '3H' || c === '4S');
-          const call = guard % 3 === 0 && bid ? bid : 'Pass';
-          decisions.push(call);
-          game.humanBids(call);
-        } else if (game.phase === 'auction_done') game.startPlay();
-        else if (game.phase === 'trick_done') game.nextTrick();
-        else {
-          const who = game.whoseTurn()!;
-          const led = game.trick.length ? game.trick[0][1].suit : null;
-          const c = legalPlays(game.hands[who], led).at(-1)!;
-          decisions.push(c);
-          game.humanPlays(who, c);
-        }
+/** Solo Game and a table play the same boards, a crude South choosing the
+ *  same calls and cards at both: every robot call, alert and card matches. */
+function parity(boards: number, ruleset: Ruleset = SECOND_HIGHEST): void {
+  const game = new Game(null, prng(11), 'South', ruleset);
+  for (let n = 0; n < boards; n++) {
+    // Drive the solo game with a crude South, recording each decision.
+    const decisions: (string | Card)[] = [];
+    for (let guard = 0; guard < 500 && game.phase !== 'done' && !game.auction.passedOut; guard++) {
+      if (game.phase === 'bidding') {
+        const legal = game.auction.legalCalls();
+        const bid = legal.find((c) => c === '1NT' || c === '2C' || c === '3H' || c === '4S');
+        // Under Belt the last seat may not pass an undoubled bid: it belts it.
+        const call = guard % 3 === 0 && bid ? bid : legal.includes('Pass') ? 'Pass' : 'X';
+        decisions.push(call);
+        game.humanBids(call);
+      } else if (game.phase === 'auction_done') game.startPlay();
+      else if (game.phase === 'trick_done') game.nextTrick();
+      else {
+        const who = game.whoseTurn()!;
+        const led = game.trick.length ? game.trick[0][1].suit : null;
+        const c = legalPlays(game.hands[who], led).at(-1)!;
+        decisions.push(c);
+        game.humanPlays(who, c);
       }
+    }
 
-      // The same deal at a table, South a person making the same choices.
-      const s = table(['South']);
-      s.boardNum = game.boardNum - 1;
-      s.board = {
-        num: game.boardNum, dealer: game.dealer, vulnerability: game.vulnerability,
-        hands: Object.fromEntries(PLAYERS.map((p) => [p, [...game.initialHands[p]]])) as Record<Seat, Card[]>,
-        actions: [],
-      };
-      for (const choice of decisions) {
-        runRobots(s);
-        const p = pending(s)!;
-        expect(p.player, `board ${n}: the table waits on a robot`).toBe('p-South');
-        const m: ClientMessage = typeof choice === 'string'
-          ? { type: 'call', id: intentId(), at: s.board.actions.length, call: choice }
-          : { type: 'card', id: intentId(), at: s.board.actions.length, seat: p.seat, card: choice };
-        expect(applyIntent(s, 'p-South', m, ctx())).toEqual({ ok: true });
-      }
+    // The same deal at a table, South a person making the same choices.
+    const s = table(['South'], ctx(), ruleset);
+    s.boardNum = game.boardNum - 1;
+    s.board = {
+      num: game.boardNum, dealer: game.dealer, vulnerability: game.vulnerability,
+      hands: Object.fromEntries(PLAYERS.map((p) => [p, [...game.initialHands[p]]])) as Record<Seat, Card[]>,
+      actions: [], ...(ruleset === BELT ? { ruleset: BELT } : {}),
+    };
+    for (const choice of decisions) {
       runRobots(s);
-      const d = derive(s.board);
-      const where = `board ${n}`;
-      expect(d.calls, where).toEqual(game.calls);
-      expect(d.alerts, where).toEqual(game.alerts);
-      expect(d.tricksLog.flatMap((t) => t.plays), where).toEqual(game.tricksLog.flatMap((t) => t.plays));
-      expect(d.result, where).toEqual(game.result);
-      game.newBoard();
+      const p = pending(s)!;
+      expect(p.player, `board ${n}: the table waits on a robot`).toBe('p-South');
+      const m: ClientMessage = typeof choice === 'string'
+        ? { type: 'call', id: intentId(), at: s.board.actions.length, call: choice }
+        : { type: 'card', id: intentId(), at: s.board.actions.length, seat: p.seat, card: choice };
+      expect(applyIntent(s, 'p-South', m, ctx())).toEqual({ ok: true });
+    }
+    runRobots(s);
+    const d = derive(s.board);
+    const where = `board ${n}`;
+    expect(d.calls, where).toEqual(game.calls);
+    expect(d.alerts, where).toEqual(game.alerts);
+    expect(d.tricksLog.flatMap((t) => t.plays), where).toEqual(game.tricksLog.flatMap((t) => t.plays));
+    expect(d.result, where).toEqual(game.result);
+    expect(game.ruleset, where).toBe(ruleset);
+    game.newBoard();
+  }
+}
+
+describe('robots at a table play as at a solo table', () => {
+  it('matches Game call for call and card for card, one human at South', () => parity(60), 300_000);
+
+  it('under Belt too: forced doubles, the highest card, the Belt robots', () => {
+    setBeltSolver(beltWasm);
+    try {
+      parity(16, BELT);
+    } finally {
+      setBeltSolver(null);
     }
   }, 300_000);
 });
@@ -501,5 +524,103 @@ describe('claims', () => {
     expect(held).toBe(4);
     expect(refused).toBeGreaterThan(0);
     expect(tooEarly).toBeGreaterThan(0);
+  });
+});
+
+describe('the table\'s game (BT10)', () => {
+  /** South a person who passes when allowed and belts when not; the rest robots. */
+  function belted(s: TableState, c: Context): void {
+    expect(applyIntent(s, 'p-South', { type: 'deal' }, c).ok).toBe(true);
+    for (let guard = 0; guard < 200; guard++) {
+      runRobots(s);
+      const p = pending(s);
+      if (!p) break;
+      const d = p.d;
+      const at = s.board!.actions.length;
+      if (d.phase === 'bidding') {
+        const legal = d.auction.legalCalls();
+        if (!legal.includes('Pass')) {
+          // The last seat may not pass an undoubled bid: refused, nothing changes.
+          expect(applyIntent(s, 'p-South', { type: 'call', id: intentId(), at, call: 'Pass' }, c))
+            .toMatchObject({ ok: false, code: 'illegal' });
+          expect(s.board!.actions.length).toBe(at);
+        }
+        const call = legal.includes('Pass') ? 'Pass' : 'X';
+        expect(applyIntent(s, 'p-South', { type: 'call', id: intentId(), at, call }, c).ok).toBe(true);
+      } else {
+        const card = legalPlays(d.hands[p.seat], d.trick.length ? d.trick[0][1].suit : null)[0];
+        expect(applyIntent(s, 'p-South', { type: 'card', id: intentId(), at, seat: p.seat, card }, c).ok).toBe(true);
+      }
+    }
+    expect(derive(s.board!).phase).toBe('done');
+  }
+
+  it('a table opened without a game, and every table from before Belt, plays second highest', () => {
+    const c = ctx();
+    const s = table(['South'], c);
+    expect(s.ruleset).toBeUndefined();
+    expect(applyIntent(s, 'p-South', { type: 'deal' }, c).ok).toBe(true);
+    expect(s.board!.ruleset).toBeUndefined();
+    const v = viewFor(s, 'p-South', c);
+    expect(v.ruleset).toBeUndefined();
+    expect(v.board!.ruleset).toBeUndefined();
+    expect(derive(s.board!).auction.ruleset).toBe(SECOND_HIGHEST);
+    // Stored JSON from before Belt has no field at all: it reads the same.
+    const old = JSON.parse(JSON.stringify(s)) as TableState;
+    expect(derive(old.board!).auction.ruleset).toBe(SECOND_HIGHEST);
+    expect(() => newTable('x', 0, 'poker')).toThrow();
+  });
+
+  it('a Belt table deals Belt boards: no undoubled pass-out, highest card wins, the record says Belt', () => {
+    setSampledCards(0);   // habits only: the rules are what this test checks
+    try {
+      const c = ctx({ random: prng(5) });
+      const s = table(['South'], c, BELT);
+      expect(viewFor(s, 'p-South', c).ruleset).toBe(BELT);
+      let contracts = 0, forced = 0;
+      for (let n = 0; n < 12; n++) {
+        belted(s, c);
+        const b = s.board!;
+        expect(b.ruleset).toBe(BELT);
+        const d = derive(b);
+        expect(d.auction.ruleset).toBe(BELT);
+        if (d.contract) {
+          contracts++;
+          expect(d.contract.doubled).not.toBe('None');
+          for (const t of d.tricksLog) expect(t.winner).toBe(resolveTrick(t.plays, d.contract.trump, BELT));
+        }
+        forced += d.calls.filter(([, call], i) => call === 'X' && d.alerts[i] === FORCED_ALERT).length;
+        const v = viewFor(s, 'p-North', c);
+        expect(v.board!.ruleset).toBe(BELT);
+        const record = viewFor(s, 'p-South', c).board!.record!;
+        expect(record.ruleset).toBe(BELT);
+        expect(record.result).toEqual(d.result && scoreContract(d.contract!, { ...d.tricksTaken }));
+        expect(fromLin(toLin(record)).ruleset).toBe(BELT);
+      }
+      expect(contracts).toBeGreaterThan(6);
+      expect(forced).toBeGreaterThan(0);
+      // The game stays through a rematch.
+      expect(applyIntent(s, 'p-South', { type: 'rematch' }, c).ok).toBe(true);
+      expect(s.board!.ruleset).toBe(BELT);
+    } finally {
+      setSampledCards(10);
+    }
+  });
+
+  it('four people at a Belt table: the pass-out seat must belt, and the contract ends doubled', () => {
+    const c = ctx();
+    const s = table(['North', 'East', 'South', 'West'], c, BELT);
+    expect(applyIntent(s, 'p-North', { type: 'deal' }, c).ok).toBe(true);
+    s.board!.dealer = 'North';
+    const call = (seat: Seat, what: string) =>
+      applyIntent(s, `p-${seat}`, { type: 'call', id: intentId(), at: s.board!.actions.length, call: what }, c);
+    for (const [seat, what] of [['North', '1NT'], ['East', 'Pass'], ['South', 'Pass']] as const) {
+      expect(call(seat, what).ok).toBe(true);
+    }
+    expect(call('West', 'Pass')).toMatchObject({ ok: false, code: 'illegal' });
+    for (const [seat, what] of [['West', 'X'], ['North', 'Pass'], ['East', 'Pass'], ['South', 'Pass']] as const) {
+      expect(call(seat, what).ok).toBe(true);
+    }
+    expect(derive(s.board!).contract).toMatchObject({ declarer: 'North', strain: 'NT', doubled: 'X' });
   });
 });

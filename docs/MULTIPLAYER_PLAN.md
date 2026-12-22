@@ -30,6 +30,13 @@ accounts, which are not built.
 - Reconnecting (a phone locking, a train tunnel) resumes the board exactly. A
   seat whose player has gone can be handed to a robot, and taken back.
 - Declarer can claim (P10), checked by the table with the same code as solo.
+- A table plays one game for good (BT10, 2026-12-22): second highest, or Buy
+  it or belt it when opened with `POST /tables?game=belt` (the game picked on
+  Home). The game is kept on the table (`TableState.ruleset`) and on each board
+  (`Board.ruleset`), written only for Belt, so every table and board stored
+  before Belt reads as second highest. Under Belt the table refuses a pass that
+  would pass out an undoubled bid, the highest card wins, the Belt robots
+  (`engine/belt.ts`) play the empty seats, and History gets the board as Belt.
 
 Not built: accounts, friends, server-side history, chat, kibitzers, async
 duplicate.

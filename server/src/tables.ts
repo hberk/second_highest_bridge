@@ -16,6 +16,7 @@ import {
 import { clearPositionMemo } from '../../frontend/src/lib/engine/ai';
 import type { Readings } from '../../frontend/src/lib/alerts';
 import type { Store } from './store';
+import { RULESETS, SECOND_HIGHEST, type Ruleset } from '../../frontend/src/lib/engine/rulesets';
 
 export interface Conn {
   send(text: string): void;
@@ -49,6 +50,13 @@ export const NOTES_PER_SOCKET = 10;
 
 const b64url = (n: number) => randomBytes(n).toString('base64url');
 export const newTableId = () => b64url(16);
+
+/** The game asked for when a table is opened (POST /tables?game=belt): none
+ *  is second highest, as every table was before Belt; an unknown one is null. */
+export function gameOf(game: string | null): Ruleset | null {
+  if (game === null || game === '') return SECOND_HIGHEST;
+  return (RULESETS as readonly string[]).includes(game) ? game as Ruleset : null;
+}
 const sha256 = (t: string) => createHash('sha256').update(t).digest('hex');
 
 interface Client {
@@ -115,8 +123,8 @@ export class Tables {
   /** A new, empty table. The first person to join it becomes the host.
    *  `id`: chosen by the caller (on Cloudflare, the Worker that routes to
    *  this table's Durable Object). */
-  create(id = newTableId()): string {
-    const s = newTable(id, this.clock.now());
+  create(id = newTableId(), ruleset: Ruleset = SECOND_HIGHEST): string {
+    const s = newTable(id, this.clock.now(), ruleset);
     this.store.save(s, this.clock.now(), false, 0, null);
     this.note(id, 'created');
     return id;

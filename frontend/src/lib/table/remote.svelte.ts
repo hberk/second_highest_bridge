@@ -13,6 +13,7 @@ import type { TrickLog } from '../engine/challenge';
 import type { ScoreResult } from '../engine/scoring';
 import type { ChallengeLogEntry, ChallengeResult, Phase } from '../game.svelte';
 import type { HistoryRecord } from '../saves';
+import { checkRuleset, type Ruleset } from '../engine/rulesets';
 import type { TableScore, TableSource } from '../tableModel.svelte';
 import {
   IDLE_CLOSE, PROTOCOL_VERSION, RESTING_CLOSE, cleanNote, type BoardView, type ClientInfo, type ClientMessage, type ServerMessage, type TableView,
@@ -335,6 +336,8 @@ export class RemoteTable implements TableSource {
   get mySeat(): Seat { return this.view?.you.seat ?? 'South'; }
   get seated(): boolean { return !!this.view?.you.seat; }
   get boardNum(): number { return this.shown?.num ?? 0; }
+  /** The board's game, or before the first board the table's (server's view). */
+  get ruleset(): Ruleset { return checkRuleset(this.shown?.ruleset ?? this.view?.ruleset); }
   get dealer(): Seat { return this.shown?.dealer ?? 'North'; }
   get vulnerability(): Vulnerability { return this.shown?.vulnerability ?? 'None'; }
   get hands(): Record<Seat, Card[]> { return this.shown?.hands ?? EMPTY_HANDS(); }
@@ -355,7 +358,7 @@ export class RemoteTable implements TableSource {
   get boardOver(): boolean { return this.gameOver || !!this.shown?.passedOut; }
 
   auction = $derived.by(() => {
-    const a = new AuctionState(this.dealer, this.vulnerability);
+    const a = new AuctionState(this.dealer, this.vulnerability, this.ruleset);
     for (const [p, c] of this.calls) a.applyCall(p, c);
     return a;
   });
