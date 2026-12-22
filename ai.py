@@ -1415,10 +1415,11 @@ PENALTY_FIT_JP: float | None = 4
 #: partner made a call that isn't a pass without ever bidding it or naming it
 #: in an alert (no raise, no transfer, no cuebid raise), their side has no
 #: known fit: add this many judgement points. None leaves the count alone.
-#: 4, the user's rule 2026-12-22 (take it if it gains): 3 x 2,000 fresh
-#: deals +0.35, -0.36, +0.99 a board; 2 JP +0.28; requiring the bidder to
-#: have bid the suit twice, or natural bids only from their partner, gained
-#: less (BIDDING.md).
+#: An artificial call, a two-suiter's "major"/"minor" or a cuebid of our suit
+#: by their partner is no misfit. 4, the user's rule 2026-12-22 (take it if
+#: it gains): 3 x 2,000 fresh deals +0.31, -0.33, +0.91 a board; 2 JP, the
+#: bidder bidding the suit twice, or natural bids only gained less
+#: (ROBOT_PROGRESS.md).
 PENALTY_MISFIT_JP: float | None = 4
 #: Separate bars for part scores and for games (the user's study, 2026-11-28:
 #: double their part scores less, their games more). A double of a part score
@@ -1490,19 +1491,25 @@ def _their_game_fit(player: str, auction: AuctionState, last: str) -> bool:
 def _their_misfit(player: str, auction: AuctionState, alerts: dict, suit: str) -> bool:
     """Only one opponent bid `suit` (PENALTY_MISFIT_JP); their partner made a
     call that isn't a pass, never bid the suit and no alert of theirs names
-    it, so no artificial raise or transfer showed support."""
-    bids = [(i, w) for i, (w, c) in enumerate(auction.calls)
-            if w not in (player, PARTNERS[player]) and parse_bid(c) and parse_bid(c)[1] == suit]
-    bidders = {w for _, w in bids}
+    it (no raise, transfer or two-suiter), and none was an artificial call
+    or a cuebid of our suit."""
+    bidders = {w for w, c in auction.calls
+               if w not in (player, PARTNERS[player]) and parse_bid(c) and parse_bid(c)[1] == suit}
     if len(bidders) != 1:
         return False
     other = PARTNERS[bidders.pop()]
+    ours = {parse_bid(c)[1] for w, c in auction.calls
+            if w in (player, PARTNERS[player]) and parse_bid(c)}
+    kind = 'minor' if suit in ('C', 'D') else 'major'
     acted = False
     for i, (w, c) in enumerate(auction.calls):
         if w != other:
             continue
-        if SUIT_SYM[suit] in alerts.get(i, ''):
-            return False
+        text = alerts.get(i, '')
+        if SUIT_SYM[suit] in text or kind in text or 'rtificial' in text:
+            return False             # a raise, a transfer, a two-suiter
+        if parse_bid(c) and parse_bid(c)[1] in ours:
+            return False             # a cuebid of our suit shows no suit of its own
         acted = acted or c != 'Pass'
     return acted
 

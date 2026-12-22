@@ -974,7 +974,8 @@ export function theirGameFit(player: Seat, auction: AuctionState, last: string):
 }
 
 /** Only one opponent bid `suit`; their partner made a call that isn't a
- *  pass, never bid it and named it in no alert. See `_their_misfit` in ai.py. */
+ *  pass, never bid it or named it in an alert, and made no artificial call or
+ *  cuebid of our suit. See `_their_misfit` in ai.py. */
 function theirMisfit(player: Seat, auction: AuctionState, alerts: Record<number, string>,
   suit: string): boolean {
   const bids = auction.calls.filter(([w, c]) => w !== player && w !== PARTNERS[player]
@@ -982,11 +983,17 @@ function theirMisfit(player: Seat, auction: AuctionState, alerts: Record<number,
   const bidders = new Set(bids.map(([w]) => w));
   if (bidders.size !== 1) return false;
   const other = PARTNERS[[...bidders][0]];
+  const ours = new Set(auction.calls.filter(([w, c]) => (w === player || w === PARTNERS[player]) && parseBid(c))
+    .map(([, c]) => parseBid(c)![1]));
+  const kind = suit === 'C' || suit === 'D' ? 'minor' : 'major';
   let acted = false;
   for (let i = 0; i < auction.calls.length; i++) {
     const [w, c] = auction.calls[i];
     if (w !== other) continue;
-    if ((alerts[i] ?? '').includes(SUIT_SYM[suit])) return false;
+    const text = alerts[i] ?? '';
+    if (text.includes(SUIT_SYM[suit]) || text.includes(kind) || text.includes('rtificial')) return false;
+    const p = parseBid(c);
+    if (p && ours.has(p[1])) return false;
     acted = acted || c !== 'Pass';
   }
   return acted;
