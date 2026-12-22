@@ -632,6 +632,28 @@ def test_support_double_invite_needs_five():
         ('3S', 'Invitational, ♠.')
 
 
+def test_opener_1nt_after_their_balance():
+    # The user's board (2026-12-22): P 1H P P 1S, 1NT had no meaning and
+    # opener passed 18 HCP. Any 1X P P 1Y: 1NT is 18-19, balanced, Y stopped.
+    saved = gib.BALANCED_AFTER_BALANCE
+    try:
+        gib.BALANCED_AFTER_BALANCE = True
+        calls = ('Pass', '1H', 'Pass', 'Pass', '1S')
+        south = 'AS KS QH JH 10H 6H 4H AD JD 10D AC 9C 8C'
+        assert bid(south, *calls, dealer='East') == \
+            ('1NT', '18-19 HCP, balanced, ♠ stopper.')
+        # No stopper, or a minimum: pass, as before.
+        assert bid('5S 4S AH QH JH 10H 6H AD KD 10D AC 9C 8C', *calls, dealer='East')[0] == 'Pass'
+        assert bid('AS KS QH JH 10H 6H 4H 9D 8D 2D AC 9C 8C', *calls, dealer='East')[0] == 'Pass'
+        assert bid('AS QS 4S AH 6H 4H KD QD 10D 2D AC 9C 8C',
+                   '1D', 'Pass', 'Pass', '1H', dealer='South') == \
+            ('1NT', '18-19 HCP, balanced, ♥ stopper.')
+        gib.BALANCED_AFTER_BALANCE = False
+        assert bid(south, *calls, dealer='East')[0] == 'Pass'
+    finally:
+        gib.BALANCED_AFTER_BALANCE = saved
+
+
 def test_support_redouble():
     # 1D P 1S (X): exactly three spades redoubles; four raise, alerted 4+.
     calls = ('1D', 'Pass', '1S', 'X')
