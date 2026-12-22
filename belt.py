@@ -28,7 +28,7 @@ from card import Card, SUITS, parse_bid
 from game import AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legal_plays, resolve_trick
 
 #: The alert on a forced double: it says what the call shows, which is nothing.
-FORCED_ALERT = "Belt it: forced double, shows nothing."
+FORCED_ALERT = "Forced double: no suit to buy here."   # belt_bidding.FORCED_ALERT too
 
 #: Sampled double dummy play from this many cards in hand (trick 4 on).
 SAMPLED_CARDS = 10
@@ -47,6 +47,11 @@ FORCED_AS_PASS = True
 #: True asks the Belt bidder, which makes the forced double; GIB alone never
 #: does, so the doubler's true hand was thrown out of the sample.
 BELT_REPLAY = True
+
+#: Bid with Belt's own system (belt_bidding.py) instead of GIB with the
+#: forced double. On since the owner saw the head to head (Dec 22, +2.4 IMPs a board
+#: (research/belt_h2h.py).
+OWN_SYSTEM = True
 
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 
@@ -110,6 +115,11 @@ def _stands_forced(auction: AuctionState) -> bool:
 def bid_explained(player: str, hand: list[Card], auction: AuctionState,
                   alerts: dict | None = None) -> tuple:
     """The call and its alert, under BELT."""
+    if OWN_SYSTEM:
+        import belt_bidding
+        decision = belt_bidding.bid_explained(player, hand, auction)
+        auction.__dict__.setdefault('_robot_said', {})[len(auction.calls)] = decision
+        return decision
     if alerts is None:
         alerts = ai._robot_alerts(auction)
     if _stands_forced(auction):

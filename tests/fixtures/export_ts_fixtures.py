@@ -463,6 +463,50 @@ def export_belt_games(n: int) -> list[dict]:
         return list(pool.map(_belt_game, range(n), deals, chunksize=4))
 
 
+#: Auctions bid by Belt's own system (belt_bidding.py), held call for call,
+#: with the bid pad's meanings at every call (beltBidding.test.ts).
+BELT_SYSTEM_AUCTIONS = 300
+
+
+def export_belt_system(n: int) -> list[dict]:
+    """Belt's own system in all four seats, or with a random human South on
+    odd boards; at each call the bid pad's meanings (`call_meanings`)."""
+    import belt_bidding
+    from bridge.rulesets import BELT
+    from card import deal
+    out = []
+    for i in range(n):
+        random.seed(8_800_000 + i)
+        hands = deal()
+        rng = random.Random(i) if i % 2 else None
+        dealer, vul = DEALER_ROTATION[i % 4], VUL_ROTATION[i % 16]
+        auction = AuctionState(dealer=dealer, vulnerability=vul, ruleset=BELT)
+        calls = []
+        while not auction.is_complete and len(calls) < GUARD:
+            who = auction.current_player()
+            meanings = belt_bidding.call_meanings(auction) if i % 3 == 0 else None
+            if rng is not None and who == 'South':
+                legal = auction.legal_calls()
+                bids = [c for c in legal if c[0].isdigit() and int(c[0]) <= 4]
+                roll = rng.random()
+                if roll < 0.12 and 'X' in legal:
+                    call = 'X'
+                elif (roll < 0.35 or 'Pass' not in legal) and bids:
+                    call = rng.choice(bids[:8])
+                elif 'XX' in legal and roll < 0.45:
+                    call = 'XX'
+                else:
+                    call = 'Pass' if 'Pass' in legal else 'X'
+                why = None
+            else:
+                call, why = belt_bidding.bid_explained(who, hands[who], auction)
+            calls.append([who, call, why, meanings])
+            auction.apply_call(who, call)
+        out.append({'dealer': dealer, 'vul': vul,
+                    'hands': {p: hand_text(h) for p, h in hands.items()}, 'calls': calls})
+    return out
+
+
 def write(name: str, data) -> None:
     path = OUT / name
     path.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False),
@@ -476,6 +520,9 @@ def main() -> None:
         sys.exit("export_ts_fixtures.py needs Python 3.12+ (see the docstring); "
                  "on Windows: ./.venv/Scripts/python.exe")
     OUT.mkdir(parents=True, exist_ok=True)
+    write('belt_system.json', export_belt_system(BELT_SYSTEM_AUCTIONS))
+    if '--only-belt-system' in sys.argv:
+        return
     write('belt_games.json', export_belt_games(BELT_GAMES))
     write('belt_challenge.json', export_belt_challenge())
     if '--only-belt' in sys.argv:

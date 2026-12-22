@@ -14,7 +14,9 @@
 import { RANKS, STRAIN_SYMBOLS, SUITS, card, parseBid, sortHand, type Card, type Suit } from './engine/card';
 import { AuctionState } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
-import { FORCED_ALERT } from './engine/belt';
+import { FORCED_ALERT, OWN_SYSTEM } from './engine/belt';
+import { beltCallMeanings } from './engine/beltBidding';
+import { BELT } from './engine/rulesets';
 import { understoodAlert } from './engine/gib';
 
 /** Hands asked per auction: about 100 ms on a laptop. */
@@ -73,6 +75,9 @@ export function sampleHand(rnd: () => number): Card[] {
  *  A call no sampled hand made is missing: the system has no meaning for it
  *  here that the sample found. */
 export function callMeanings(auction: AuctionState, hands = SAMPLE_HANDS): Map<string, string> {
+  // Belt's own system reads its calls from its tables: no sampling, and the
+  // pad shows what the robots mean (the forced double included).
+  if (OWN_SYSTEM && auction.ruleset === BELT) return beltCallMeanings(auction);
   const meanings = sampled(auction, hands).meanings;
   // Buy it or belt it: a double that can't be a pass shows nothing.
   return auction.mustBelt() ? new Map([...meanings, ['X', FORCED_ALERT]]) : meanings;
@@ -88,6 +93,7 @@ export const ENOUGH = 12;
  *  when the bidding box has already sampled this auction it costs nothing. */
 export function callMeaning(auction: AuctionState, call: string): string | null {
   if (call === 'Pass') return null;
+  if (OWN_SYSTEM && auction.ruleset === BELT) return beltCallMeanings(auction).get(call) ?? null;
   const done = MEMO.get(keyOf(auction, SAMPLE_HANDS));
   if (done) return commonest(done.first.get(call) ?? []) ?? understoodAlert(auction, call);
   const here = copyOf(auction);

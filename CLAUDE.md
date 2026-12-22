@@ -35,6 +35,7 @@ python tests/test_play_information.py     # what robots may know in play: no pee
 python tests/test_belt.py                 # Buy it or belt it: highest-card tricks, the forced double, Belt par, the solver's rule
 python tests/test_belt_robots.py          # the Belt robots (belt.py): forced double, habits, whole boards
 python tests/test_belt_challenge.py       # Belt's own Challenge and training deals, the Belt robot table
+python tests/test_belt_bidding.py         # Belt's own bidding system: legal calls, true alerts, read as meant
 python tests/test_tenace_lead.py          # no lead into dummy's tenace; cover so partner can see
 ```
 
@@ -257,6 +258,7 @@ The owner's standing rules for working here. They apply to every session.
 | [MULTIPLAYER_PLAN.md](docs/MULTIPLAYER_PLAN.md) | working on the tables: how they work, protocol, storage, the Free plan budget, tests |
 | [CHANGELOG.md](CHANGELOG.md) | writing a combined PR: one entry per version, in players' words |
 | [archive/](docs/archive/README.md) | the full write-up behind a rule (BIDDING, CHALLENGE and MULTIPLAYER_PLAN as of 2026-12-19, ROBOT_PROGRESS rows by month), or a dated analysis; not current. Search it, with ROBOT_PROGRESS, before re-proposing a change |
+| [BELT_BIDDING.md](docs/BELT_BIDDING.md) | touching `belt_bidding.py` or `beltBidding.ts`: Belt's own system, never GIB |
 | [SHARED_BOARDS.md](docs/SHARED_BOARDS.md) | changing what finished boards the app shares, or reading them in Cloudflare |
 
 When state changes, update the doc that owns it rather than growing this file.
