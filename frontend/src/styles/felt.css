@@ -1274,3 +1274,12 @@ button { touch-action: manipulation; }
 .bh-d.bad { color: var(--warn); }
 .bh-d small { display: block; font-size: 10px; font-weight: 500; color: var(--dim); }
 .bh-go { color: var(--dim); font-size: 18px; }
+.hv-line { border-color: var(--accent); }
+.hv-line-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hv-line-what { margin: 6px 0; font-weight: 600; }
+.hv-line-vs { display: flex; gap: 18px; }
+.hv-line-col { display: inline-flex; align-items: center; gap: 6px; }
+.hv-line-actions { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0; }
+.hv-try { text-align: center; margin: 2px 0 6px; }
+.hv-line-diff td { background: rgba(198, 47, 59, 0.18); }
+.hv-line-table tfoot td { font-weight: 700; }

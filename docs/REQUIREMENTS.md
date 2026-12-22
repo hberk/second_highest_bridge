@@ -174,6 +174,7 @@ on main since v0.1.12-alpha.
 | A4 | Export and import boards as BBO LIN; hostile or non-variant input refused, as Python refuses it | P1 | Met | `lin.test.ts`, `lin_hostile.json` |
 | A5 | The analysis never shows a wrong value: no fallback, a smaller table only costs time | P0 | Met | `dd.test.ts` runs with 7 entries |
 | A6 | History shows each board's double dummy tricks per strain, a row per declarer with the contract's cell boxed, and par (challenge deals at once, others solved on a tap and kept on the device) | P1 | Met (v0.1.7-alpha, per declarer v0.1.8-alpha) | `dd.test.ts`, `game.test.ts` |
+| A7 | Try another line in the replayer: tap any card to leave the board's play, play on for all four hands or let double dummy play, and compare the two lines trick by trick | P1 | Built 2026-12-22 (branch claude/project-thread-a3due5) | `line.test.ts` |
 
 ## 7. Layout and look
 

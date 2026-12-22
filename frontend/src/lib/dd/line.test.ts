@@ -1,0 +1,99 @@
+// "Try another line": the solver answers the decision after a line's last
+// card, and a line played double dummy to the end takes exactly the tricks
+// the solver promised where it left the board.
+import { describe, expect, it } from 'vitest';
+import dd from '../engine/__fixtures__/dd.json';
+import { PARTNERSHIP, type Play } from '../engine/auction';
+import { parseCard, parseHand, type Seat, type Strain } from '../engine/card';
+import type { HistoryRecord } from '../game.svelte';
+import { bestCard, firstSplit, lineRecord, nextSeat } from './line';
+import { DdSolver, type PlayedBoard } from './solver';
+import wasmData from './solver.wasm?inline';
+
+const bytes = await (await fetch(wasmData)).arrayBuffer();
+
+function boardOf(fx: (typeof dd)[number]): PlayedBoard {
+  return {
+    hands: Object.fromEntries(Object.entries(fx.hands).map(([s, t]) => [s, parseHand(t)])) as Record<Seat, ReturnType<typeof parseHand>>,
+    leader: fx.leader as Seat,
+    strain: fx.strain as Strain,
+    plays: fx.plays.map(([, t]) => parseCard(t)),
+  };
+}
+
+/** Just enough of a history record for the line functions. */
+function recordOf(board: PlayedBoard): HistoryRecord {
+  const base = {
+    contract: { level: 1, strain: board.strain, declarer: 'North', dummy: 'South', leader: board.leader, tricks_needed: 7,
+      trump: board.strain, doubled: 'None', vulnerability: 'None', side: 'N/S' },
+    initial_hands: board.hands, tricks_log: [],
+  } as unknown as HistoryRecord;
+  const plays: Play[] = [];
+  for (const c of board.plays) plays.push([nextSeat(lineRecord(base, plays), plays)!, c]);
+  return lineRecord(base, plays);
+}
+
+const playsOf = (r: HistoryRecord): Play[] => r.tricks_log.flatMap((t) => t.plays);
+
+describe('try another line', () => {
+  it('answers the decision after the last card as the full board does', async () => {
+    const solver = await DdSolver.fromBytes(bytes);
+    for (const fx of dd.slice(0, 4)) {
+      const board = boardOf(fx);
+      for (const d of fx.decisions.slice(0, 5)) {
+        solver.load({ ...board, plays: board.plays.slice(0, d.index) });
+        expect(Object.fromEntries(solver.analyse(d.index))).toEqual(d.values);
+      }
+    }
+    // Once all 52 cards are out there is no next decision.
+    const full = boardOf(dd.find((fx) => fx.plays.length === 52)!);
+    solver.load(full);
+    expect(() => solver.analyse(52)).toThrow(/no play 52/);
+  });
+
+  it('replays a board: seats, winners and tricks taken', () => {
+    const fx = dd.find((f) => f.plays.length === 52)!;
+    const r = recordOf(boardOf(fx));
+    expect(playsOf(r).map(([p]) => p)).toEqual(fx.plays.map(([p]) => p));
+    expect(r.tricks_log).toHaveLength(13);
+    expect(r.tricks_taken['N/S'] + r.tricks_taken['E/W']).toBe(13);
+    expect(nextSeat(r, playsOf(r))).toBeNull();
+    // An open trick counts for nobody yet.
+    const open = lineRecord(r, playsOf(r).slice(0, 6));
+    expect(open.tricks_log.map((t) => t.plays.length)).toEqual([4, 2]);
+    expect(open.tricks_taken['N/S'] + open.tricks_taken['E/W']).toBe(1);
+  });
+
+  it('picks the best card for the side to play, the board\'s card among equals', () => {
+    const v = { AS: 9, '2S': 9, '7H': 8 };
+    expect(bestCard(v, 'North', null)).toBe('2S');
+    expect(bestCard(v, 'North', 'AS')).toBe('AS');
+    expect(bestCard(v, 'North', '7H')).toBe('2S');
+    expect(bestCard(v, 'East', 'AS')).toBe('7H');
+    expect(bestCard({ '10H': 3, JH: 3 }, 'West', null)).toBe('10H');
+  });
+
+  it('plays best to the end for the tricks promised where the line left the board', async () => {
+    const solver = await DdSolver.fromBytes(bytes);
+    for (const fx of dd.slice(0, 6)) {
+      const board = boardOf(fx);
+      const r = recordOf(board);
+      const d = fx.decisions[0] as unknown as { index: number; values: Record<string, number> };
+      // Leave the board on its worst card for the side to play.
+      const seat = playsOf(r)[d.index][0];
+      const sign = PARTNERSHIP[seat] === 'N/S' ? 1 : -1;
+      const worst = Object.keys(d.values).sort((a, b) => sign * (d.values[a] - d.values[b]))[0];
+      let line: Play[] = [...playsOf(r).slice(0, d.index), [seat, parseCard(worst)]];
+      while (nextSeat(r, line)) {
+        solver.load({ ...board, plays: line.map(([, c]) => c) });
+        const values = Object.fromEntries(solver.analyse(line.length));
+        const p = nextSeat(r, line)!;
+        line = [...line, [p, parseCard(bestCard(values, p, null))]];
+      }
+      const lr = lineRecord(r, line);
+      const before = lr.tricks_log.slice(0, Math.floor(d.index / 4)).filter((t) => PARTNERSHIP[t.winner] === 'N/S').length;
+      expect(lr.tricks_taken['N/S']).toBe(before + d.values[worst]);
+      if (lr.tricks_taken['N/S'] !== r.tricks_taken['N/S']) expect(firstSplit(r, lr)).not.toBeNull();
+    }
+  });
+});

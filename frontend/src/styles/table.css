@@ -929,3 +929,8 @@
 
 /* Suit-line dummy for the phone side column; mobile.css shows it. */
 .suit-lines { display: none; }
+.hd-pick {
+    font: inherit; color: inherit; background: none; border: 0; padding: 2px 1px; margin: -2px -1px;
+    border-radius: 6px; cursor: pointer;
+}
+.hd-pick:hover, .hd-pick:focus-visible { background: rgba(255, 255, 255, 0.10); }
