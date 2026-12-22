@@ -2,6 +2,8 @@
      and the Display menu with the settings. -->
 <script lang="ts">
   import type { Game } from '../game.svelte';
+  import { BELT } from '../engine/rulesets';
+  import { settings } from '../settings.svelte';
   import SettingsPanel from './SettingsPanel.svelte';
 
   type Screen = 'home' | 'table' | 'training' | 'challenge' | 'history' | 'howto';
@@ -15,6 +17,10 @@
     ['howto', 'How to Play'],
   ] as const);
 
+  // The rule of the board on the table, else of the game picked on Home; How
+  // to Play explains second highest.
+  const belt = $derived(screen === 'howto' ? false : (screen === 'table' ? game.ruleset : settings.game) === BELT);
+
   let open = $state(false);
   let menu = $state<HTMLElement | null>(null);
 </script>
@@ -26,7 +32,7 @@
 <header class="dk-header">
   <button class="dk-brand" onclick={() => onnav('home')} aria-label="Second-Highest Bridge: home">
     <span class="dk-title"><span class="accent" aria-hidden="true">♠</span> Second-Highest Bridge</span>
-    <span class="dk-sub">Second-highest card takes the trick</span>
+    <span class="dk-sub">{belt ? 'Highest' : 'Second-highest'} card takes the trick</span>
   </button>
   <nav class="dk-tabs" aria-label="Sections">
     {#each tabs as [id, label] (id)}

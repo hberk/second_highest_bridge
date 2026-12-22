@@ -6,8 +6,8 @@ import { BELT, SECOND_HIGHEST } from './rulesets';
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
-import { RANKS, SUITS, card, cardKey, maxBy, minBy, sameCard, value, type Card, type Seat,
-  type Suit } from './card';
+import { RANKS, SUITS, card, cardKey, maxBy, minBy, parseBid, sameCard, value, type Card, type Seat,
+  type Suit, type Vulnerability } from './card';
 import { aiBidExplained, aiPlay, beltBitSolver, sampledTotals, type SampledSolver, type Shown } from './ai';
 
 type AnyPlay = Play<string>;
@@ -30,6 +30,13 @@ let beltSolver: SampledSolver | null = null;   // read at call time: ai.ts and t
 export function setBeltSolver(solver: SampledSolver | null): void {
   beltSolver = solver;
 }
+
+/** Once the bidding goes on over a forced double, GIB reads that double as the
+ *  pass it stands for (see belt.py). */
+export const FORCED_AS_PASS = true;
+/** The sampled play asks the Belt bidder which hidden hands bid as they did
+ *  (see belt.py). */
+export const BELT_REPLAY = true;
 
 const RANKS_HIGH = ['A', 'K', 'Q', 'J', '10'];
 const FULL_DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
@@ -58,6 +65,41 @@ export function forcedDoubles(auction: AuctionState): Set<number> {
   return forced;
 }
 
+/** A Belt auction as GIB sees it, under the second-highest auction rules
+ *  (every Belt call is legal there too). Once a bid follows a forced double,
+ *  that double and any redouble of it read as passes (FORCED_AS_PASS). */
+class View extends AuctionState {
+  /** The calls as they were made. */
+  private made: [Seat, string][] = [];
+  /** Those now read as passes. */
+  readonly unsaid = new Set<number>();
+
+  constructor(dealer: Seat, vulnerability: Vulnerability, private readonly forced: ReadonlySet<number>) {
+    super(dealer, vulnerability, SECOND_HIGHEST);
+  }
+
+  override replay(n?: number): AuctionState {
+    const a = new View(this.dealer, this.vulnerability, this.forced);
+    for (const [seat, call] of this.made.slice(0, n)) a.applyCall(seat, call);
+    return a;
+  }
+
+  override applyCall(player: Seat, call: string): void {
+    super.applyCall(player, call);
+    this.made.push([player, call]);
+    if (parseBid(call) === null) return;
+    const since: number[] = [];                  // the calls since the last bid
+    for (let i = this.calls.length - 2; i >= 0 && parseBid(this.calls[i][1]) === null; i--) since.push(i);
+    if (!since.some((i) => this.forced.has(i))) return;
+    for (const i of since) {
+      if (this.calls[i][1] !== 'Pass') {
+        this.calls[i] = [this.calls[i][0], 'Pass'];
+        this.unsaid.add(i);
+      }
+    }
+  }
+}
+
 function standsForced(auction: AuctionState): boolean {
   for (let i = auction.calls.length - 1; i >= 0; i--) {
     if (auction.calls[i][1] !== 'Pass') return forcedDoubles(auction).has(i);
@@ -72,9 +114,11 @@ export function beltBidExplained(player: Seat, hand: Card[], auction: AuctionSta
   if (standsForced(auction)) {
     decision = ['Pass', 'Leaving the forced double in.'];
   } else {
-    const view = new AuctionState(auction.dealer, auction.vulnerability, SECOND_HIGHEST);
+    const view = new View(auction.dealer, auction.vulnerability,
+      FORCED_AS_PASS ? forcedDoubles(auction) : new Set());
     for (const [seat, call] of auction.calls) view.applyCall(seat, call);
-    const [call, why] = aiBidExplained(player, hand, view, { ...known });
+    const [call, why] = aiBidExplained(player, hand, view, Object.fromEntries(
+      Object.entries(known).filter(([i]) => !view.unsaid.has(Number(i)))));
     decision = auction.mustBelt() && (call === 'Pass' || call === 'X') ? ['X', FORCED_ALERT] : [call, why];
   }
   if (!said.has(auction)) said.set(auction, new Map());
@@ -92,6 +136,7 @@ export function beltPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: st
   if (legal.length === 1) return legal[0];
   if (!trick.length && !played.length) visible = {};
   const hist = history ?? [];
+  if (BELT_REPLAY && shown?.auction) shown = { ...shown, auction: { ...shown.auction, key: undefined, ruleset: BELT } };
   if (hand.length <= SAMPLED_CARDS && Object.keys(visible).length) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, hist, legal,
       shown, null, beltSolver ?? beltBitSolver);

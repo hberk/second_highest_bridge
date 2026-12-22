@@ -62,11 +62,13 @@ try {
 }
 // The game (src/boards.ts `ruleset`): rows from before 2026-12-21 have none
 // and are second highest. A table from before then has no such column until
-// the first board shared after it arrives.
+// the first board shared after it arrives. Any other failure stops the
+// report: read as "no column", it would count Belt boards as second highest.
 let hasGame = true;
 try {
   await sql('SELECT ruleset FROM boards LIMIT 1');
-} catch {
+} catch (e) {
+  if (!/no such column/i.test(String(e))) throw e;
   hasGame = false;
 }
 const GAMES = [

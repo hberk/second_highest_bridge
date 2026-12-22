@@ -209,7 +209,7 @@
         {#snippet trickFelt()}
           {#snippet info()}
             <span><span class="dk-trick-title">Trick {Math.min(m.displayNum, 13)} / 13</span>{#if m.led} · led <span style:color="var(--suit-{m.led.toLowerCase()}-lt)">{SUIT_SYMBOLS[m.led]}</span>{/if}</span>
-            <span class="dk-rule">2nd-highest in the winning suit wins</span>
+            <span class="dk-rule">{m.belt ? 'Highest' : '2nd-highest'} in the winning suit wins</span>
           {/snippet}
           <div class="dk-felt">
             <TrickFelt trick={game.trick} winner={game.phase === 'trick_done' ? game.trickWinner : null}

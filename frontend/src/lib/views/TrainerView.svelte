@@ -235,7 +235,7 @@
             · {signed(recap.score)}{/if}
           </div>
           <div class="bt-sub">
-            <b class="bt-par">par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'X' ? 'X' : ''} {parBy(recap.par, recap.dd)}{:else}pass{/if} {signed(recap.par.score)}</b>
+            <b class="bt-par">par {#if recap.par.strain}<Strain level={recap.par.level} strain={recap.par.strain} />{recap.par.doubled === 'None' ? '' : recap.par.doubled} {parBy(recap.par, recap.dd)}{:else}pass{/if} {signed(recap.par.score)}</b>
           </div>
           <div class="bt-sub">
             Robots bid {@render contractText(recap.robotContract)} ({signed(recap.robotScore)})

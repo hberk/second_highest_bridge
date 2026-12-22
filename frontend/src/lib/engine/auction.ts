@@ -135,6 +135,14 @@ export class AuctionState {
     }
   }
 
+  /** A fresh copy of the first `n` calls (all of them by default), under the
+   *  default ruleset: the bidding system knows only the calls. */
+  replay(n?: number): AuctionState {
+    const a = new AuctionState(this.dealer, this.vulnerability);
+    for (const [who, call] of this.calls.slice(0, n)) a.applyCall(who, call);
+    return a;
+  }
+
   getContract(): Contract | null {
     if (!this.isComplete || this.passedOut || !this.highestBid) return null;
     const [level, strain, winningBidder] = this.highestBid;

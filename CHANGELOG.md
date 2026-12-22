@@ -25,8 +25,9 @@ into dummy's tenace.
   deals, solved under the highest-card rule, and its own par (every failing
   contract doubled, every making one redoubled).
 - History, the double dummy table and the claim check follow the game the
-  board was played in. Belt boards are shared labelled as Belt. Suit play
-  and Play with friends are second highest only for now.
+  board was played in, and a LIN file says which boards are Belt. Belt
+  boards are shared labelled as Belt. Suit play and Play with friends are
+  second highest only for now.
 
 **Training**
 - A History button beside Bidding | Suit play lists the boards you trained,

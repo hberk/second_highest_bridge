@@ -60,7 +60,11 @@ table bids with `belt.bid_explained` and plays with `belt.play`, tricks go to
 the highest card, and par doubles a failing contract and redoubles a making
 one. A Belt log entry and record carry `ruleset: 'belt'`; second highest ones
 carry nothing, so older saves read as before. The TS port's parity is
-`belt_challenge.json` (every tenth Belt deal) in `belt.test.ts`.
+`belt_challenge.json` (every tenth Belt deal) in `belt.test.ts`. The forced
+double shows nothing, in the bidding and in the play: when a person runs from
+it GIB reads it as a pass (`belt.FORCED_AS_PASS`), and the sampled play asks
+the Belt bidder, not GIB, which hidden hands bid as they did
+(`belt.BELT_REPLAY`, through `ai._calls_alike`).
 
 ## Measuring card play
 

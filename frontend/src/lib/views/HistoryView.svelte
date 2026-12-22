@@ -220,7 +220,7 @@
   {#if table}
     <section class="res-card hv-tricks" aria-live="polite">
       {#if par}
-        <div class="hv-par">Par {#if par.strain}<Strain level={par.level} strain={par.strain} />{par.doubled === 'X' ? 'X' : ''} {parBy(par, table.tricks)}{:else}pass{/if} <b>{signed(par.score)}</b></div>
+        <div class="hv-par">Par {#if par.strain}<Strain level={par.level} strain={par.strain} />{par.doubled === 'None' ? '' : par.doubled} {parBy(par, table.tricks)}{:else}pass{/if} <b>{signed(par.score)}</b></div>
       {/if}
       {#if Object.keys(table.tricks).length}
         <DdTricks tricks={table.tricks} seats={['North', 'South', 'East', 'West']} {par}
@@ -422,7 +422,7 @@
       {#if records.length}
         <button class="btn" onclick={() => download('second-highest-session.lin', toLinFile(records))}>Download all boards (.lin)</button>
       {/if}
-      <p class="caption">Paste LIN text or open a .lin file. Each board is replayed under second-highest rules; one played under ordinary rules will usually be refused, because its tricks go to different hands.</p>
+      <p class="caption">Paste LIN text or open a .lin file. Each board is replayed under second-highest rules, or Belt’s if it was saved from Belt; one played under ordinary rules will usually be refused, because its tricks go to different hands.</p>
       <textarea rows="4" spellcheck="false" maxlength={MAX_LIN_BYTES} placeholder="pn|...|md|3SAKQ...|sv|o|mb|1S|..." bind:value={linText}></textarea>
       <div class="lin-actions">
         <button class="btn" disabled={!linText.trim()} onclick={() => importLin(linText)}>Import</button>

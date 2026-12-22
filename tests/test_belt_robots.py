@@ -9,6 +9,7 @@ root_dir = Path(__file__).resolve().parent.parent
 if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
 
+import ai
 import belt
 from ai import visible_hands
 from bridge.rulesets import BELT
@@ -63,6 +64,38 @@ def test_a_forced_double_is_left_in():
         assert belt.bid_explained(seat, hand, a)[0] == 'Pass'
         a.apply_call(seat, 'Pass')
     assert a.is_complete and a.get_contract()['doubled'] == 'X'
+
+
+def test_a_run_from_a_forced_double_finds_partner_quiet():
+    """The double showed nothing, so partner doesn't advance it as takeout."""
+    a = AuctionState(dealer='North', ruleset=BELT)
+    for call in ('1H', 'Pass', 'Pass', 'X', '1S'):
+        a.apply_call(a.current_player(), call)
+    seven = H('5S 4S 3S 8H 6H KD JD 7D 5D 2D QC 9C 3C')
+    assert belt.bid_explained('East', seven, a)[0] == 'Pass'
+    belt.FORCED_AS_PASS = False
+    try:
+        assert belt.bid_explained('East', seven, a)[0] == '2D'
+    finally:
+        belt.FORCED_AS_PASS = True
+    # The robots' look-backs replay the auction as they see it, redouble too.
+    view = belt._View('North', 'None', {3})
+    for call in ('1H', 'Pass', 'Pass', 'X', 'XX', 'Pass', 'Pass', '1S'):
+        view.apply_call(view.current_player(), call)
+    assert [c for _, c in view.calls] == ['1H'] + ['Pass'] * 6 + ['1S']
+    assert view.replay().calls == view.calls
+    assert [c for _, c in view.replay(5).calls] == ['1H', 'Pass', 'Pass', 'X', 'XX']
+
+
+def test_a_forced_doubler_s_hand_fits_its_own_calls():
+    """The sampled play keeps the layouts whose hands bid as they did: the
+    Belt bidder makes the forced double, GIB on its own passes."""
+    weak = H('5S 4S 3S 2S 6H 5H 4H 7D 6D 5D 8C 7C 6C')
+    calls = [('North', '1H'), ('East', 'Pass'), ('South', 'Pass'), ('West', 'X'),
+             ('North', 'Pass'), ('East', 'Pass'), ('South', 'Pass')]
+    auction = {'vulnerability': 'None', 'calls': calls, 'alerts': {3: belt.FORCED_ALERT}}
+    assert ai._calls_alike('West', weak, {**auction, 'ruleset': BELT}) == 1
+    assert ai._calls_alike('West', weak, dict(auction)) == 0
 
 
 def test_habits_win_cheaply_and_play_second_hand_low():

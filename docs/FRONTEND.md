@@ -262,8 +262,10 @@ remains the reference.
   already imported are skipped. Exported
   and imported in the History tab. `toLin` writes only what LIN holds (deal,
   dealer, vulnerability, calls, alerts as `mb|1S!|an|...|`, cards); `fromLin`
-  rebuilds contract, trick winners and score by **replaying under
-  second-highest rules**, which doubles as validation: out-of-turn cards,
+  rebuilds contract, trick winners and score by **replaying the board under
+  its game's rules**: a Belt board carries `gm|belt|` (our own key; TypeScript
+  only, since `bridge/lin.py` writes second highest), and a board without one
+  is second highest. The replay doubles as validation: out-of-turn cards,
   revokes, illegal calls and duplicate cards are refused, so most LINs from
   ordinary bridge are rejected, and so is a board that stops early (an
   unfinished auction, or play that ends without an `mc` claim): there is
