@@ -10,7 +10,9 @@ import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
 import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, LOTT_MAX, nameTheSuit, REOPEN, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
-// meanings.ts imports this module; its functions are only called, never at load.
+import { BELT, type Ruleset } from './rulesets';
+// belt.ts and meanings.ts import this module; their functions are only called, never at load.
+import { beltBidExplained } from './belt';
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
 const AI_TAG = '__ai__';
@@ -1066,8 +1068,7 @@ function doubleIsFree(auction: AuctionState): boolean {
   const key = `${auction.dealer}|${auction.vulnerability}|${auction.calls.map(([, c]) => c).join(' ')}`;
   let free = FREE.get(key);
   if (free === undefined) {
-    const here = new AuctionState(auction.dealer, auction.vulnerability);
-    for (const [p, c] of auction.calls) here.applyCall(p, c);
+    const here = auction.replay();
     const who = here.currentPlayer();
     const rnd = prng(seedOf(here));
     sampling = true;
@@ -3026,6 +3027,8 @@ export interface ShownAuction {
   vulnerability: Vulnerability;
   calls: [Seat, string][];
   alerts: Record<number, string>;
+  /** Belt's play marks its auctions, so the Belt bidder is asked. */
+  ruleset?: Ruleset;
   key?: string;
 }
 
@@ -3389,7 +3392,7 @@ const REPLAY_AUCTIONS = 8;
 function callsAlike(seat: Seat, cards: Card[], auction: ShownAuction): number {
   const calls = auction.calls;
   if (auction.key === undefined) {
-    auction.key = JSON.stringify([auction.vulnerability, calls,
+    auction.key = JSON.stringify([auction.ruleset ?? null, auction.vulnerability, calls,
       Object.entries(auction.alerts).sort((x, y) => Number(x[0]) - Number(y[0]))]);
   }
   const hand = sortHand(cards);
@@ -3402,14 +3405,15 @@ function callsAlike(seat: Seat, cards: Card[], auction: ShownAuction): number {
   const memoKey = `${seat}|${hand.map(cardKey).join(',')}`;
   const hit = memo.get(memoKey);
   if (hit !== undefined) return hit;
-  const state = new AuctionState(calls[0][0], auction.vulnerability);
+  const bidder = auction.ruleset === BELT ? beltBidExplained : aiBidExplained;
+  const state = new AuctionState(calls[0][0], auction.vulnerability, auction.ruleset ?? null);
   let alike = 0;
   for (let i = 0; i < calls.length; i++) {
     const [who, call] = calls[i];
     if (who === seat) {
       const said: Record<number, string> = {};
       for (const [j, a] of Object.entries(auction.alerts)) if (Number(j) < i) said[Number(j)] = a;
-      if (aiBidExplained(seat, hand, state, said)[0] !== call) break;
+      if (bidder(seat, hand, state, said)[0] !== call) break;
       alike++;
     }
     state.applyCall(who, call);

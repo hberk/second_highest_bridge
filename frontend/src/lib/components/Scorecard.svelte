@@ -22,9 +22,9 @@
   const parContract = $derived.by(() => {
     if (!par.strain || !par.side) return 'Pass';
     const seats = par.side === 'N/S' ? ['North', 'South'] as const : ['East', 'West'] as const;
-    const makers = seats.filter((s) => ddTricks(result.deal_id, par.strain!, par.side!, s) === par.tricks);
+    const makers = seats.filter((s) => ddTricks(result.deal_id, par.strain!, par.side!, s, result.robot_record.ruleset ?? null) === par.tricks);
     const by = makers.length === 1 ? makers[0][0] : par.side;
-    return `${par.level}${STRAIN_SYMBOLS[par.strain]}${par.doubled === 'X' ? 'X' : ''} ${by}`;
+    return `${par.level}${STRAIN_SYMBOLS[par.strain]}${par.doubled === 'None' ? '' : par.doubled} ${by}`;
   });
 </script>
 

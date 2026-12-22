@@ -60,6 +60,11 @@ describe('the BELT rules', () => {
     expect([...forcedDoubles(a)]).toEqual([3]);
     expect(beltBidExplained('North', weak, a)[0]).toBe('Pass');
   });
+
+  it('keeps the doubler\'s partner quiet when a person runs from it', () => {
+    const seven = parseHand('5S 4S 3S 8H 6H KD JD 7D 5D 2D QC 9C 3C');
+    expect(beltBidExplained('East', seven, auction('1H', 'Pass', 'Pass', 'X', '1S'))[0]).toBe('Pass');
+  });
 });
 
 type FxCall = [Seat, string, string | null, string[]];

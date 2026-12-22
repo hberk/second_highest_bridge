@@ -120,6 +120,14 @@ class AuctionState:
                 self.highest_bid = (parsed[0], parsed[1], player)
                 self.doubled = 'None'
 
+    def replay(self, n: int | None = None) -> AuctionState:
+        """A fresh copy of the first `n` calls (all of them by default), under
+        the default ruleset: the bidding system knows only the calls."""
+        a = AuctionState(dealer=self.dealer, vulnerability=self.vulnerability)
+        for who, call in self.calls[:n]:
+            a.apply_call(who, call)
+        return a
+
     def get_contract(self) -> dict | None:
         """Returns final contract dictionary once auction is complete."""
         if not self.is_complete or self.passed_out or self.highest_bid is None:

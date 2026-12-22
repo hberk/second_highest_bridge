@@ -8,16 +8,19 @@ import { Game, LIVE_KEY } from './game.svelte';
 import { prng } from './meanings';
 import { legalPlays } from './engine/auction';
 import { FORCED_ALERT, forcedDoubles, setSampledCards } from './engine/belt';
-import { BELT } from './engine/rulesets';
+import { BELT, SECOND_HIGHEST } from './engine/rulesets';
 import TableView from './views/TableView.svelte';
 import DesktopTableView from './views/DesktopTableView.svelte';
 import HistoryView from './views/HistoryView.svelte';
 import HomeView from './views/HomeView.svelte';
 import { settings } from './settings.svelte';
 import { Trainer } from './trainer.svelte';
-import { fromLin, toLin } from './lin';
+import { LinError, fromLin, fromLinFile, toLin, toLinFile } from './lin';
 import { playedShare } from './shareRecord';
-import { handsFor, dealIds } from './engine/challenge';
+import { ddTricks, handsFor, dealIds } from './engine/challenge';
+import { STRAIN_SYMBOLS, type Seat } from './engine/card';
+import DeskHeader from './components/DeskHeader.svelte';
+import Scorecard from './components/Scorecard.svelte';
 import { trainingDealIds, trainingHands } from './trainingDeals';
 import ChallengeView from './views/ChallengeView.svelte';
 
@@ -37,11 +40,15 @@ function playBoard(game: Game): number {
   let notes = 0;
   for (let guard = 0; guard < 500; guard++) {
     const html = render(TableView, { props: { game } }).body;
-    render(DesktopTableView, { props: { game } });
+    const desk = render(DesktopTableView, { props: { game } }).body;
+    if (game.phase === 'playing') {
+      const best = game.ruleset === BELT ? 'Highest' : '2nd-highest';
+      expect(desk).toContain(`>${best} in the winning suit wins`);
+    }
     const auction = game.auction;
     if (game.phase === 'bidding') {
       if (auction.passedOut) return notes;
-      expect(html).toContain('belt-chip');
+      expect(html.includes('belt-chip')).toBe(game.ruleset === BELT);
       const legal = auction.legalCalls();
       if (auction.mustBelt()) {
         expect(legal).not.toContain('Pass');
@@ -163,9 +170,29 @@ describe('Buy it or belt it at the solo table', () => {
     expect(game.challenge!.robot_contract === null || game.challenge!.robot_contract.doubled !== 'None').toBe(true);
     const html = render(ChallengeView, { props: { game, ondealt: () => {} } }).body;
     expect(html).toContain(`${dealIds(BELT).length - 1} of ${dealIds(BELT).length} unplayed`);
+    // Par on the result card: Belt's contract, redoubled or doubled, by the
+    // partner who takes par's tricks on Belt's own table.
+    const par = game.challenge!.you.par;
+    const seats: Seat[] = par.side === 'N/S' ? ['North', 'South'] : ['East', 'West'];
+    const makers = seats.filter((s) => ddTricks(id, par.strain!, par.side!, s, BELT) === par.tricks);
+    expect(par.doubled).toMatch(/^XX?$/);
+    expect(render(Scorecard, { props: { result: game.challenge! } }).body).toContain(
+      `${par.level}${STRAIN_SYMBOLS[par.strain!]}${par.doubled} ${makers.length === 1 ? makers[0][0] : par.side}`);
     settings.game = 'second_highest';
     const other = render(ChallengeView, { props: { game, ondealt: () => {} } }).body;
     expect(other).toContain(`${dealIds().length} of ${dealIds().length} unplayed`);
+  });
+
+  it('the desktop header states the rule of the board in play, else of the game picked', () => {
+    const header = (screen: 'table' | 'home' | 'howto', ruleset: typeof BELT | typeof SECOND_HIGHEST) =>
+      render(DeskHeader, { props: { screen, game: new Game(null, prng(3), 'South', ruleset), onnav: () => {} } }).body;
+    expect(header('table', BELT)).toContain('>Highest card takes the trick');
+    expect(header('table', SECOND_HIGHEST)).toContain('>Second-highest card takes the trick');
+    settings.game = BELT;
+    expect(header('home', SECOND_HIGHEST)).toContain('>Highest card takes the trick');
+    expect(header('howto', BELT)).toContain('>Second-highest card takes the trick');
+    settings.game = 'second_highest';
+    expect(header('home', BELT)).toContain('>Second-highest card takes the trick');
   });
 
   it('trains Belt bidding on its own deals, scored against Belt par', () => {
@@ -200,9 +227,24 @@ describe('Buy it or belt it at the solo table', () => {
     const shared = playedShare(rec, null);
     expect(shared.ruleset).toBe(BELT);
     expect(playedShare({ ...rec, ruleset: undefined }, null).ruleset).toBeUndefined();
-    const back = fromLin(toLin(rec), BELT);
+    const back = fromLin(toLin(rec));
     expect(back.ruleset).toBe(BELT);
     expect(back.tricks_taken).toEqual(rec.tricks_taken);
     expect(back.contract).toEqual(rec.contract);
+    // A LIN from before the label still reads when the game is known.
+    const bare = toLin({ ...rec, ruleset: undefined });
+    expect(fromLin(bare, BELT).tricks_taken).toEqual(rec.tricks_taken);
+    expect(() => fromLin(toLin(rec), SECOND_HIGHEST)).toThrow(LinError);
+  });
+
+  it('reads back a file of boards from both games', () => {
+    const belt = new Game(null, prng(9), 'South', BELT);
+    const second = new Game(null, prng(9), 'South');
+    playBoard(belt);
+    playBoard(second);
+    const boards = [second.history[0], belt.history[0], second.history[0]];
+    const back = fromLinFile(toLinFile(boards));
+    expect(back.map((r) => r.ruleset)).toEqual([undefined, BELT, undefined]);
+    expect(back.map((r) => r.tricks_taken)).toEqual(boards.map((r) => r.tricks_taken));
   });
 });

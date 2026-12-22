@@ -3352,9 +3352,7 @@ function jamOpenerLott(ctx: Ctx): Decision | null {
 }
 
 function replay(auction: AuctionState, n: number): AuctionState {
-  const a = new AuctionState(auction.dealer, auction.vulnerability);
-  for (const [who, call] of auction.calls.slice(0, n)) a.applyCall(who, call);
-  return a;
+  return auction.replay(n);
 }
 
 /** Any branch's game bid in the jam seat reads the jam's alert, so the same

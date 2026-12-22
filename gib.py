@@ -3853,10 +3853,7 @@ def _jam_opener_lott(ctx: Ctx) -> tuple | None:
 
 
 def _replay(auction: AuctionState, n: int) -> AuctionState:
-    a = AuctionState(dealer=auction.dealer, vulnerability=auction.vulnerability)
-    for who, call in auction.calls[:n]:
-        a.apply_call(who, call)
-    return a
+    return auction.replay(n)
 
 
 def jam_alert(player: str, cards: list[Card], auction: AuctionState, decision: tuple) -> tuple:

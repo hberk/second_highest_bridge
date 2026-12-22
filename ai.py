@@ -5,6 +5,7 @@ from math import comb
 import re
 from game import legal_plays, resolve_trick, AuctionState, PARTNERSHIP, PARTNERS, PLAYERS
 import gib
+from bridge.rulesets import BELT
 
 _AI_TAG = '__ai__'
 
@@ -1572,9 +1573,7 @@ def _double_is_free(auction: AuctionState) -> bool:
     key = (auction.dealer, auction.vulnerability, tuple(c for _, c in auction.calls))
     if key not in _FREE:
         import meanings                  # meanings imports this module
-        here = AuctionState(dealer=auction.dealer, vulnerability=auction.vulnerability)
-        for w, c in auction.calls:
-            here.apply_call(w, c)
+        here = auction.replay()
         who = here.current_player()
         rnd = meanings.prng(meanings._seed_of(here))
         was, PENALTY_DOUBLE = PENALTY_DOUBLE, False
@@ -4477,11 +4476,13 @@ _REPLAY_AUCTIONS = 8
 
 def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
     """How many of `seat`'s calls in `auction` (`shown['auction']`), from the
-    first, the robots' bidder makes holding these thirteen `cards`."""
+    first, the robots' bidder makes holding these thirteen `cards`. A Belt
+    auction (`belt.play` marks it) is asked of the Belt bidder."""
     calls = auction['calls']
+    ruleset = auction.get('ruleset')
     key = auction.get('_key')
     if key is None:
-        key = auction['_key'] = (auction['vulnerability'], tuple(calls),
+        key = auction['_key'] = (ruleset, auction['vulnerability'], tuple(calls),
                                  tuple(sorted(auction['alerts'].items())))
     hand = sorted(cards, key=lambda c: (SUITS.index(c.suit), c.value()), reverse=True)
     memo = _REPLAY_MEMO.get(key)
@@ -4493,12 +4494,17 @@ def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
     if memo_key in memo:
         return memo[memo_key]
     alerts = auction['alerts']
-    state = AuctionState(dealer=calls[0][0], vulnerability=auction['vulnerability'])
+    bidder = ai_bid_explained
+    if ruleset == BELT:
+        import belt                      # belt imports this module
+        bidder = belt.bid_explained
+    state = AuctionState(dealer=calls[0][0], vulnerability=auction['vulnerability'],
+                         ruleset=ruleset)
     alike = 0
     for i, (who, call) in enumerate(calls):
         if who == seat:
             said = {j: a for j, a in alerts.items() if j < i}
-            if ai_bid_explained(seat, hand, state, said)[0] != call:
+            if bidder(seat, hand, state, said)[0] != call:
                 break
             alike += 1
         state.apply_call(who, call)

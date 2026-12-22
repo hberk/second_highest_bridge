@@ -218,6 +218,20 @@ first commit (2026-10-03):
 | A length bonus of 0.25 a trump past the fourth | **+5.8** | +2.40 | |
 | The UMD system card, all of it, against the pre-card AI | **+13.3** | +3.92 | 153 of 300 |
 
+## Buy it or belt it
+
+The Belt robots (`belt.py`), measured under Belt's rules and scoring. Tricks
+are gross mistakes a board (`research/belt_play_report.py`): declaring side /
+opening lead / defence.
+
+| date | change | measured | result | status |
+|---|---|---|---|---|
+| 2026-12-22 | `BELT_REPLAY`: the sampled play asks the Belt bidder which hidden hands bid as they did. Asking GIB, which never makes the forced double, threw out the doubler's true hand (PR 93 review) | 237 fresh boards played both ways | 0.98 / 0.27 / 0.76 to **0.91 / 0.27 / 0.73**; declaring side -0.072 (se 0.029), defence -0.030 (se 0.022) | on |
+| 2026-12-22 | `FORCED_AS_PASS`: once a person runs from a forced double, GIB reads it as a pass, not a takeout double partner must answer | the 800 solved Belt deals, bidding only: the declaring side runs to its longest other suit, the robots bid on, scored double dummy for the doubling side | opener runs: **+77.0** a board (se 14.0; 188 of 606 auctions changed); partner runs: **+20.4** (se 10.2; 160 of 677) | on |
+| 2026-12-22 | Pass a redoubled forced double too, instead of GIB's rescue | the same deals, the declaring side redoubling | -56.6 (se 18.0) after opener's redouble, -80.2 (se 11.8) after partner's | not kept |
+
+Data: `/mnt/project-files/dec21-combined/review-fixes/`.
+
 ## Adding a row
 
 1. Put the change behind a switch in `ai.py` or `gib.py`.

@@ -5,7 +5,8 @@ Bidding is GIB's (gib.py, through ai.ai_bid_explained) with the one call
 BELT adds handled here: the pass-out seat may not pass an undoubled bid, so
 where GIB would pass it doubles ("belt it"), and where GIB would bid it buys
 the contract. That forced double shows nothing, so once it stands the robots
-pass it out: they read it as neither takeout nor penalty.
+pass it out: they read it as neither takeout nor penalty. If a person runs
+from it, the robots bid on as if the doubler had passed (FORCED_AS_PASS).
 
 Card play has two parts. From SAMPLED_CARDS cards in hand, and once dummy is
 down, each legal card is solved double dummy over layouts of the two hidden
@@ -15,7 +16,7 @@ full deal is too slow to solve, so the robots play bridge habits: leads from
 sequences, partner's suit or a long suit; second hand low, third hand high;
 win cheaply, ruff when the trick is the opponents', and draw trumps.
 
-ai.py stays the second-highest robots, untouched: nothing here changes them.
+ai.py stays the second-highest robots: nothing here changes them.
 Like ai.py this imports no RNG: the sampling is seeded by the position.
 """
 from __future__ import annotations
@@ -37,6 +38,16 @@ SAMPLED_CARDS = 10
 #: Python solver (exact, slow). research/sampled_solver.py plugs in Rust.
 SAMPLED_SOLVER = None
 
+#: Once the bidding goes on over a forced double (only a person runs from
+#: one), GIB reads that double as the pass it stands for. Read as a takeout
+#: double, it made partner "advance" on nothing (PR 93 review, 2026-12-22).
+FORCED_AS_PASS = True
+
+#: The sampled play asks which hidden hands bid as they did (ai._calls_alike).
+#: True asks the Belt bidder, which makes the forced double; GIB alone never
+#: does, so the doubler's true hand was thrown out of the sample.
+BELT_REPLAY = True
+
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 
 
@@ -52,6 +63,40 @@ def forced_doubles(auction: AuctionState) -> set[int]:
             forced.add(i)
         replay.apply_call(seat, call)
     return forced
+
+
+class _View(AuctionState):
+    """A Belt auction as GIB sees it, under the second-highest auction rules
+    (every Belt call is legal there too). Once a bid follows a forced double,
+    that double and any redouble of it read as passes (FORCED_AS_PASS)."""
+
+    def __init__(self, dealer: str, vulnerability: str, forced: set[int]):
+        super().__init__(dealer=dealer, vulnerability=vulnerability, ruleset=SECOND_HIGHEST)
+        self.forced = forced
+        self.made: list[tuple[str, str]] = []  # the calls as they were made
+        self.unsaid: set[int] = set()          # those now read as passes
+
+    def replay(self, n: int | None = None) -> AuctionState:
+        a = _View(self.dealer, self.vulnerability, self.forced)
+        for seat, call in self.made[:n]:
+            a.apply_call(seat, call)
+        return a
+
+    def apply_call(self, player: str, call: str) -> None:
+        super().apply_call(player, call)
+        self.made.append((player, call))
+        if parse_bid(call) is None:
+            return
+        i = len(self.calls) - 2
+        since = []                           # the calls since the last bid
+        while i >= 0 and parse_bid(self.calls[i][1]) is None:
+            since.append(i)
+            i -= 1
+        if self.forced.intersection(since):
+            for i in since:
+                if self.calls[i][1] != 'Pass':
+                    self.calls[i] = (self.calls[i][0], 'Pass')
+                    self.unsaid.add(i)
 
 
 def _stands_forced(auction: AuctionState) -> bool:
@@ -70,13 +115,12 @@ def bid_explained(player: str, hand: list[Card], auction: AuctionState,
     if _stands_forced(auction):
         decision = ('Pass', "Leaving the forced double in.")
     else:
-        # GIB sees the same calls under the second-highest auction rules,
-        # where every one of them is legal too.
-        view = AuctionState(dealer=auction.dealer, vulnerability=auction.vulnerability,
-                            ruleset=SECOND_HIGHEST)
+        view = _View(auction.dealer, auction.vulnerability,
+                     forced_doubles(auction) if FORCED_AS_PASS else set())
         for seat, call in auction.calls:
             view.apply_call(seat, call)
-        call, why = ai.ai_bid_explained(player, hand, view, dict(alerts))
+        call, why = ai.ai_bid_explained(player, hand, view, {
+            i: a for i, a in alerts.items() if i not in view.unsaid})
         if auction.must_belt() and call in ('Pass', 'X'):
             decision = ('X', FORCED_ALERT)
         else:
@@ -114,6 +158,8 @@ def play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
         visible = {}                      # dummy goes down after the opening lead
     visible = visible or {}
     history = history or []
+    if BELT_REPLAY and shown and shown.get('auction'):
+        shown = {**shown, 'auction': {**shown['auction'], 'ruleset': BELT}}
     if len(hand) <= SAMPLED_CARDS and visible:
         totals = ai._sampled_totals(player, hand, trick, trump, played, visible, history,
                                     legal, shown, solver=SAMPLED_SOLVER or _python_solver)
