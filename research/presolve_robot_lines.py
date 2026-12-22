@@ -160,7 +160,9 @@ def stale_binary() -> Optional[Path]:
     built = LINE_EXE.stat().st_mtime
     # The .rs files only: cargo doesn't rewrite the binary when just Cargo.toml
     # is newer, so checking it would refuse even after a rebuild.
-    newer = [p for p in SOLVER_SOURCES.rglob('*.rs') if p.stat().st_mtime > built]
+    # src/main.rs is the other binary's: line_values isn't rebuilt for it.
+    newer = [p for p in SOLVER_SOURCES.rglob('*.rs')
+             if p != SOLVER_SOURCES / 'main.rs' and p.stat().st_mtime > built]
     return max(newer, key=lambda p: p.stat().st_mtime) if newer else None
 
 
