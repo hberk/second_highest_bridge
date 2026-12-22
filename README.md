@@ -67,9 +67,9 @@ and many of bridge's instincts point the wrong way.
 Measured on the library deals:
 
 - **Card play still gives away tricks on both sides.** Scored card by card
-  against double dummy (v0.1.14-alpha, 199 library deals), the declaring side
-  gives away 1.64 tricks a board, the opening lead 0.40 and the defence after
-  it 1.62, down from 2.81, 0.40 and 2.48 at v0.1.1-alpha; 90% of boards still
+  against double dummy (v0.1.16-alpha, 199 library deals), the declaring side
+  gives away 1.62 tricks a board, the opening lead 0.40 and the defence after
+  it 1.56, down from 2.81, 0.40 and 2.48 at v0.1.1-alpha; 90% of boards still
   have at least one costly card. The endings are close to perfect, the middle
   of the hand is not. Because robots sit on both sides, those mistakes mostly cancel
   in the final score, which is why net figures look close to perfect.

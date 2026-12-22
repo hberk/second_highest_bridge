@@ -43,9 +43,9 @@ The open requirements, highest first (a proposal, 2026-11-24). Since
 fixed and measured head to head, then shipped in one combined PR per batch
 (v0.1.1 to v0.1.14-alpha). This list is what stays open around that loop.
 
-1. **K7** Card play gives away tricks on both sides: 1.64 a board for the
-   declaring side, 0.40 on the opening lead and 1.62 for the defence after it
-   (v0.1.14-alpha, 199 library deals). The middle of the hand is where it goes.
+1. **K7** Card play gives away tricks on both sides: 1.62 a board for the
+   declaring side, 0.40 on the opening lead and 1.56 for the defence after it
+   (v0.1.16-alpha, 199 library deals). The middle of the hand is where it goes.
 2. **B2** GIB's handoff gaps: the survey lists only real gaps since
    2026-12-07 and nine rules shipped from the surveys, each changing few auctions;
    next is ranking the gaps by points lost rather than by count. 1.4 (the
