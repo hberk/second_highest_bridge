@@ -1,6 +1,6 @@
 from __future__ import annotations
 from card import Card, SUITS, STRAINS, RANKS, RANK_VALUE, parse_bid, bid_index
-from itertools import combinations
+from itertools import combinations, islice
 from math import comb
 import re
 from game import legal_plays, resolve_trick, AuctionState, PARTNERSHIP, PARTNERS, PLAYERS
@@ -4256,16 +4256,24 @@ _SUIT_BITS = [((1 << 13) - 1) << (13 * i) for i in range(4)]
 #: One memory of searched positions for every search, every robot, every
 #: board: a position's value in N/S tricks is the same whoever is looking and
 #: whichever layout led there (measurement switch). One table per trump suit,
-#: bounded, so it can't grow without end.
+#: bounded, so it can't grow without end. 2M a table: at 600,000 the slowest
+#: challenge deals filled it again and again and solved the same positions
+#: anew (deal 130: 270 s of search at 600,000, 83 s at 2M, where it peaked
+#: at 650,900 positions and 219 MB; 2026-12-22). The web app has its own cap.
 SHARED_POSITIONS = True
 _POSITION_MEMO: dict = {}
-_POSITION_MEMO_MAX = 600_000
+_POSITION_MEMO_MAX = 2_000_000
 
 
 def _position_memo(trump: int | None) -> dict:
+    """The table for this trump suit. When full, the older half goes, not
+    all of it: wiping it whole made a search solve again positions it had
+    just solved (deal 151 of the challenge: 80.8M nodes instead of 19.0M).
+    A dict keeps insertion order, so the first keys are the oldest."""
     table = _POSITION_MEMO.setdefault(trump, {})
     if len(table) > _POSITION_MEMO_MAX:
-        table.clear()
+        for key in list(islice(table, len(table) // 2)):
+            del table[key]
     return table
 
 
@@ -4312,32 +4320,89 @@ def _relative(hands: list) -> tuple:
     from the lowest: a position's value depends only on how the cards still
     out rank against each other, so ♠QJ against ♠K is ♠98 against ♠10 once
     the cards between have gone. The memory's key, so those positions are
-    solved once."""
-    out = [0, 0, 0, 0]
+    solved once. Each suit's renumbering is kept (`_RELATIVE_SUITS`): the
+    same four holdings of a suit come up again and again in one search."""
+    h0, h1, h2, h3 = hands
+    o0 = o1 = o2 = o3 = 0
+    suits = _RELATIVE_SUITS
     for shift in (0, 13, 26, 39):
-        m0, m1, m2, m3 = ((h >> shift) & 0x1FFF for h in hands)
-        left = m0 | m1 | m2 | m3
-        bit = 1 << shift
-        while left:
-            low = left & -left
-            left ^= low
-            if m0 & low:
-                out[0] |= bit
-            elif m1 & low:
-                out[1] |= bit
-            elif m2 & low:
-                out[2] |= bit
-            else:
-                out[3] |= bit
-            bit <<= 1
+        m0 = (h0 >> shift) & 0x1FFF
+        m1 = (h1 >> shift) & 0x1FFF
+        m2 = (h2 >> shift) & 0x1FFF
+        m3 = (h3 >> shift) & 0x1FFF
+        key = m0 | (m1 << 13) | (m2 << 26) | (m3 << 39)
+        r = suits.get(key)
+        if r is None:
+            r = _relative_suit(m0, m1, m2, m3)
+            if len(suits) >= _RELATIVE_SUITS_MAX:
+                suits.clear()
+            suits[key] = r
+        o0 |= r[0] << shift
+        o1 |= r[1] << shift
+        o2 |= r[2] << shift
+        o3 |= r[3] << shift
+    return (o0, o1, o2, o3)
+
+
+#: One suit's four holdings (13 bits each, packed) to their renumbering.
+_RELATIVE_SUITS: dict = {}
+_RELATIVE_SUITS_MAX = 1_000_000
+
+
+def _relative_suit(m0: int, m1: int, m2: int, m3: int) -> tuple:
+    """One suit of `_relative`: the four holdings renumbered from 0."""
+    out = [0, 0, 0, 0]
+    left = m0 | m1 | m2 | m3
+    bit = 1
+    while left:
+        low = left & -left
+        left ^= low
+        if m0 & low:
+            out[0] |= bit
+        elif m1 & low:
+            out[1] |= bit
+        elif m2 & low:
+            out[2] |= bit
+        else:
+            out[3] |= bit
+        bit <<= 1
     return tuple(out)
+
+
+def _trick_so_far(trick: tuple, trump: int | None) -> int:
+    """The seat winning the cards played so far in a trick of (seat, bit):
+    `_bit_winner` on a trick not yet complete."""
+    suit = trick[0][1] // 13
+    if trump is not None:
+        for _, b in trick:
+            if b // 13 == trump:
+                suit = trump
+                break
+    top = second = -1
+    top_seat = second_seat = -1
+    for seat, b in trick:
+        if b // 13 == suit:
+            if b > top:
+                second, second_seat = top, top_seat
+                top, top_seat = b, seat
+            elif b > second:
+                second, second_seat = b, seat
+    return second_seat if second >= 0 else top_seat
 
 
 def _bit_search(hands: list, trick: tuple, leader: int, trump: int | None,
                 ns: bool, memo: dict, alpha: int = -1, beta: int = 14) -> int:
     """Tricks for N/S (`ns`) or E/W from here, both sides perfect: `_fast_search`
-    on bit patterns. `hands` is four 52-bit numbers in PLAYERS order."""
-    if len(trick) == 4:
+    on bit patterns. `hands` is four 52-bit numbers in PLAYERS order.
+
+    The value is exact whatever order the cards are tried in; the order only
+    decides how soon the search can stop. After the lead, the cards that
+    leave the trick with the seat's side so far are tried first (each group
+    low to high, as before): on deal 151 of the challenge that is 10.7M
+    nodes for its 19,124 searches instead of 19.0M, every value the same. A
+    position starts bounded by the tricks left, not 13."""
+    n = len(trick)
+    if n == 4:
         winner = _bit_winner(trick, trump)
         won = 1 if (winner in _NS_SEATS) == ns else 0
         if not hands[winner]:
@@ -4345,9 +4410,11 @@ def _bit_search(hands: list, trick: tuple, leader: int, trump: int | None,
         return won + _bit_search(hands, (), winner, trump, ns, memo,
                                  alpha - won, beta - won)
     key = None
-    if not trick:
+    if not n:
         key = (leader,) + _relative(hands)
-        lo, hi = memo.get(key, (0, 13))
+        got = memo.get(key)
+        # Never more tricks than are left (bin().count: int.bit_count needs 3.10).
+        lo, hi = got if got is not None else (0, bin(hands[leader]).count('1'))
         if lo >= beta or lo == hi:
             return lo                 # known exactly: never search an empty window
         if hi <= alpha:
@@ -4357,21 +4424,18 @@ def _bit_search(hands: list, trick: tuple, leader: int, trump: int | None,
         if hi < beta:
             beta = hi
     a0, b0 = alpha, beta
-    seat = (leader + len(trick)) % 4
+    seat = (leader + n) % 4
     hand = hands[seat]
     legal = hand
-    if trick:
+    if n:
         follow = hand & _SUIT_BITS[trick[0][1] // 13]
         if follow:
             legal = follow
-    others = 0
-    for p in range(4):
-        if p != seat:
-            others |= hands[p]
+    # The hands hold disjoint cards: everyone else's are all of them but mine.
+    others = (hands[0] | hands[1] | hands[2] | hands[3]) ^ hand
     for _, b in trick:
         others |= 1 << b
-    ours = (seat in _NS_SEATS) == ns
-    best = -1 if ours else 99
+    moves = []
     for suit in range(4):
         mine = legal & _SUIT_BITS[suit]
         if not mine:
@@ -4387,26 +4451,41 @@ def _bit_search(hands: list, trick: tuple, leader: int, trump: int | None,
                 previous = b
                 continue
             previous = b
-            hands[seat] = hand ^ low
-            value = _bit_search(hands, trick + ((seat, b),), leader, trump, ns,
-                                memo, alpha, beta)
-            hands[seat] = hand
-            if ours:
-                if value > best:
-                    best = value
-                    if best > alpha:
-                        alpha = best
+            moves.append(b)
+    if n and len(moves) > 1:
+        side = seat & 1
+        keeps = []
+        loses = []
+        for b in moves:
+            if _trick_so_far(trick + ((seat, b),), trump) & 1 == side:
+                keeps.append(b)
             else:
-                if value < best:
-                    best = value
-                    if best < beta:
-                        beta = best
-            if alpha >= beta:
-                break
-        if alpha >= beta:
-            break
+                loses.append(b)
+        moves = keeps + loses
+    ours = (seat in _NS_SEATS) == ns
+    best = -1 if ours else 99
+    for b in moves:
+        hands[seat] = hand ^ (1 << b)
+        value = _bit_search(hands, trick + ((seat, b),), leader, trump, ns,
+                            memo, alpha, beta)
+        hands[seat] = hand
+        if ours:
+            if value > best:
+                best = value
+                if best > alpha:
+                    alpha = best
+                    if alpha >= beta:
+                        break
+        else:
+            if value < best:
+                best = value
+                if best < beta:
+                    beta = best
+                    if alpha >= beta:
+                        break
     if key is not None:
-        lo, hi = memo.get(key, (0, 13))
+        got = memo.get(key)
+        lo, hi = got if got is not None else (0, bin(hands[leader]).count('1'))
         if best <= a0:
             hi = min(hi, best)
         elif best >= b0:
