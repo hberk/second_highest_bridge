@@ -1431,6 +1431,12 @@ PENALTY_FIT_JP: float | None = 4
 #: bidder bidding the suit twice, or natural bids only gained less
 #: (ROBOT_PROGRESS.md).
 PENALTY_MISFIT_JP: float | None = 4
+#: The misfit bonus counts only against a bid at this level or higher; below
+#: it the double decides as if PENALTY_MISFIT_JP were None. 3, the user's
+#: pick 2026-12-22: on fresh seeds 17M, 18M, 19M (2,000 deals each, against
+#: no bonus) -0.13, -0.08, +0.29 a board (mean +0.03, noise); every level
+#: measured -0.15, -0.05, +0.19 on the same seeds. None: every level.
+PENALTY_MISFIT_LEVEL: int | None = 3
 #: Separate bars for part scores and for games (the user's study, 2026-11-28:
 #: double their part scores less, their games more). A double of a part score
 #: (below 4H/4S/5C/5D) needs PENALTY_JUDGE_PART judgement points, one of game
@@ -1563,7 +1569,8 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
     extra = PENALTY_TRUMP_JP * max(0, n - need) if PENALTY_TRUMP_JP else 0
     if PENALTY_FIT_JP and _their_game_fit(player, auction, f"{level}{suit}"):
         extra += PENALTY_FIT_JP
-    if PENALTY_MISFIT_JP and _their_misfit(player, auction, alerts, suit):
+    if (PENALTY_MISFIT_JP and (PENALTY_MISFIT_LEVEL is None or level >= PENALTY_MISFIT_LEVEL)
+            and _their_misfit(player, auction, alerts, suit)):
         extra += PENALTY_MISFIT_JP
     game = level >= (4 if suit in ('H', 'S') else 5)
     bar = PENALTY_JUDGE_GAME if game else PENALTY_JUDGE_PART

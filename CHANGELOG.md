@@ -42,7 +42,8 @@ stutters while it reads the calls.
 
 Try another line in the double dummy replayer, a clearer trick count in
 Suit play, robots that don't raise partner's minor on three small cards,
-and penalty doubles that count the opponents' misfit.
+and penalty doubles of a three-level bid that count the opponents'
+misfit.
 
 **History**
 - Try another line: tap a card the board didn't play and the replayer
@@ -66,10 +67,11 @@ and penalty doubles that count the opponents' misfit.
   four cards, or three with a side singleton or void
   (`RESPONDER_MINOR_RAISE_FOUR`): +0.66, +0.05 and +0.31 points a board on
   fresh deals.
-- A penalty double counts their misfit: when only one of them bid the
-  suit and partner acted without supporting it, the double needs 4
-  judgement points less (`PENALTY_MISFIT_JP`): +0.31, -0.33 and +0.91
-  points a board on fresh deals.
+- A penalty double of a three-level or higher bid counts their misfit:
+  when only one of them bid the suit and partner acted without supporting
+  it, the double needs 4 judgement points less (`PENALTY_MISFIT_JP`,
+  `PENALTY_MISFIT_LEVEL`): -0.13, -0.08 and +0.29 points a board on fresh
+  deals, within noise.
 - Opener's 1NT after 1x P P 1y is 18-19 balanced with y stopped
   (`BALANCED_AFTER_BALANCE`); before, it had no meaning and opener passed.
 
