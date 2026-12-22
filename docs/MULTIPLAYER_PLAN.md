@@ -37,6 +37,8 @@ accounts, which are not built.
   before Belt reads as second highest. Under Belt the table refuses a pass that
   would pass out an undoubled bid, the highest card wins, the Belt robots
   (`engine/belt.ts`) play the empty seats, and History gets the board as Belt.
+  The host can switch the game before board 1 (`game`), and later only with a
+  rematch (`rematch` with `game`), so one score sheet never mixes two games.
 
 Not built: accounts, friends, server-side history, chat, kibitzers, async
 duplicate.
@@ -161,7 +163,8 @@ over the WebSocket; every message has a `type`. Versioned (`v: 1` in
 | `call` | `id`, `at`, `call`, `alert?` | `alert` cleaned with `cleanAlert` on the server too |
 | `card` | `id`, `at`, `seat`, `card` | `seat` is your own or, as declarer, dummy |
 | `claim` | `id`, `at`, `tricks` | declarer only, on lead |
-| `rematch` | | host only: the score sheet empties and board 1 deals again |
+| `rematch` | `game?` | host only: the score sheet empties and board 1 deals again, of `game` if given (a new game is always a new match) |
+| `game` | `game` | host only, before the first board: the table's game (`second_highest` or `belt`) |
 | `robot` | `seat` | a seat whose player has been gone 60 s goes to a robot |
 | `reclaim` | | take your seat back from the robot |
 | `lock` | `locked` | host only |

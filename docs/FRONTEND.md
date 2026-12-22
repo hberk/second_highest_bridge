@@ -62,7 +62,10 @@ remains the reference.
   `data/belt_training_deals.json`, and Suit play stays second highest (the
   switch hides under Belt). Shared Belt boards carry `ruleset: 'belt'`
   (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
-  tables are second highest only. Tests: `beltGame.test.ts`.
+  tables play the game picked on Home (BT10): `RemoteView` shows it on a Game
+  card at the join screen and the lobby, where the host can switch it before
+  board 1; after that "Rematch or change game" (`RematchSheet`) starts a new
+  match of either game. Tests: `beltGame.test.ts`, `table/remote.test.ts`.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are

@@ -3,7 +3,7 @@
 // whole boards through the same calls the table views make, rendering both
 // layouts at every step; the held trick and contract; and a dropped socket
 // that reconnects, takes its seat back and resends what it had sent.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Seat } from '../engine/card';
 import { legalPlays } from '../engine/auction';
@@ -18,6 +18,8 @@ import { RemoteTable, type SocketLike } from './remote.svelte';
 import TableView from '../views/TableView.svelte';
 import DesktopTableView from '../views/DesktopTableView.svelte';
 import RemoteView from '../views/RemoteView.svelte';
+import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
+import { setSampledCards } from '../engine/belt';
 
 /** Timers the test runs by hand. */
 class Clock {
@@ -165,7 +167,8 @@ function playOut(t: RemoteTable) {
       for (const h of htmls) expect(h).toContain('Your call');
       const legal = t.auction.legalCalls();
       const bid = legal.find((c) => c === '1NT' || c === '3H');
-      t.humanBids(guard % 4 === 0 && bid ? bid : 'Pass');
+      // Under Belt the last seat may not pass an undoubled bid: it belts it.
+      t.humanBids(guard % 4 === 0 && bid ? bid : legal.includes('Pass') ? 'Pass' : 'X');
     } else if (phase === 'auction_done') {
       for (const h of htmls) expect(h).toContain('Start play');
       t.startPlay();
@@ -207,6 +210,37 @@ describe('RemoteTable', () => {
       expect(done).toBeGreaterThan(1);
       expect(records.length).toBe(done);
       expect(records.every((r) => r.table_id === server.s.id && r.my_seat === seat)).toBe(true);
+    }
+  });
+
+  it('shows the table\'s game; the host switches it in the lobby, or with a rematch (BT10)', async () => {
+    setSampledCards(0);
+    try {
+      const server = new FakeServer();
+      const { t } = await seated(server, 'South');
+      // The lobby shows the table's link, read from the page's address.
+      vi.stubGlobal('location', { origin: 'https://example.test', pathname: '/' });
+      const lobby = () => render(RemoteView, { props: { table: t, onhome: () => {} } }).body;
+      expect(t.ruleset).toBe(SECOND_HIGHEST);
+      expect(lobby()).toContain('Second highest');
+      expect(lobby()).toContain('Switch to Buy it or belt it');
+      t.pickGame(BELT);
+      expect(t.view!.ruleset).toBe(BELT);
+      expect(lobby()).toContain('Buy it or belt it');
+      expect(lobby()).toContain('Switch to second highest');
+      t.newBoard();
+      expect(t.ruleset).toBe(BELT);
+      for (let n = 0; n < 20 && playOut(t) !== 'done'; n++) t.newBoard();
+      expect(t.result).not.toBeNull();
+      expect(t.contract!.doubled).not.toBe('None');
+      expect(render(TableView, { props: { game: t } }).body).toContain('Rematch or change game');
+      t.rematch(SECOND_HIGHEST);
+      expect(t.ruleset).toBe(SECOND_HIGHEST);
+      expect(t.boardNum).toBe(1);
+      expect(t.tableScore).toBeNull();
+    } finally {
+      setSampledCards(10);
+      vi.unstubAllGlobals();
     }
   });
 
