@@ -291,6 +291,20 @@ remains the reference.
   tricks are analysed. `dd.test.ts` checks the list accounts for every trick:
   from the first decision analysed, N/S's tricks are the best they could force,
   less what N/S gave away, plus what E/W gave away.
+  - **Try another line** (2026-12-22, the user's design from phone mockups,
+    `/mnt/project-files/dd-alternate-lines/`; `dd/line.ts`, `line.test.ts`).
+    Every marked card is a button (`SeatBox` `onpick`): tapping one the board
+    didn't play leaves the board there, and from then on you play all four
+    hands, or **Best card** / **Best to the end** (double dummy for the side to
+    play; among equal cards the board's own card, else the lowest, so the
+    lines differ only where they must). A card names the switch ("Trick 3:
+    North plays 9♦ instead of K♦") with the board's mark against the line's;
+    **Board and your line** lists each trick's winner in both, the tricks a
+    different side won highlighted. Each line card is one `load` + `analyse`
+    of the next decision: the WASM `load` keeps the position after the last
+    play, so `analyse(plays.length)` answers it (`DdAnalysis` `{ next, seed }`;
+    values are kept by the cards before them, so trying a third card reuses
+    them). A line that starts in tricks 1-2 takes minutes a card, as there.
   - **It runs in a worker**, one per board shown (`worker.ts`, terminated on
     leaving the board, which frees the table), and fills in from the last
     trick back with one `Search` kept through the board: the endgame is
