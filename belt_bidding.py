@@ -49,6 +49,10 @@ BELT_POINTS = {'A': 5.0, 'K': 3.0, 'Q': 1.5, 'J': 1.0, '10': 0.5}
 #: The lowest level at which a doubled contract is game.
 BELT_GAME = {'C': 3, 'D': 3, 'H': 2, 'S': 2, 'NT': 2}
 
+#: Careful tricks for a slam: in a suit, and in notrump (BELT_SLAM_STUDY:
+#: 12 tricks are only even money at a fit total of about 38, or 36 BP in NT).
+SLAM = {False: 12.8, True: 13.4}
+
 #: The highest Belt points a hand can hold (A K Q J 10 in every suit).
 MAX_BP = 44
 
@@ -484,8 +488,8 @@ def _over_2c(ctx: Ctx) -> list[Option]:
     for s in ('S', 'H'):
         opts.append(Option(f'2{s}', _m(f'5+ {S[s]}, 8+ Belt points', 8, min_len={s: 5}),
                            lambda h, s=s: h.len[s] >= 5 and h.bp >= 8 and h.longest() == s))
-    opts.append(Option('2NT', _m('8+ Belt points, balanced', 8, balanced=True),
-                       lambda h: h.bp >= 8 and h.balanced))
+    opts.append(Option('2NT', _m('8-12 Belt points, balanced', 8, 12, balanced=True),
+                       lambda h: 8 <= h.bp <= 12 and h.balanced))
     for s in ('C', 'D'):
         opts.append(Option(f'3{s}', _m(f'5+ {S[s]}, 8+ Belt points', 8, min_len={s: 5}),
                            lambda h, s=s: h.len[s] >= 5 and h.bp >= 8))
@@ -557,7 +561,9 @@ def _rebid_suits(opened: str) -> list[Option]:
     higher one (a reverse) with extra."""
     least = 5 if opened in MAJORS else 3
     own = _m(f'{least}+ {S[opened]}', 13, 22, min_len={opened: least})
-    out = [Option(f'2{opened}', own, lambda h: h.len[opened] >= 6)]
+    out = [Option(f'3{opened}', _m(f'7+ {S[opened]}', 13, 22, min_len={opened: 7}),
+                  lambda h: h.len[opened] >= 7),
+           Option(f'2{opened}', own, lambda h: h.len[opened] >= 6)]
     for s in reversed(SUITS_UP):
         if s == opened:
             continue
@@ -585,7 +591,9 @@ def _defence(ctx: Ctx) -> list[Option] | None:
             return _advance_double(ctx)
         return None
     level, x = parse_bid(their[0][2])
-    if x == 'NT' or level > 3:
+    if x == 'NT':
+        return _over_their_1nt(ctx) if level == 1 else None
+    if level > 3:
         return None
     opts: list[Option] = []
     if level <= 2:
@@ -616,11 +624,24 @@ def _defence(ctx: Ctx) -> list[Option] | None:
     return _finish(ctx, opts, PASS())
 
 
+def _over_their_1nt(ctx: Ctx) -> list[Option]:
+    opts = [Option('X', _m('16+ Belt points', 16, kind='takeout'), lambda h: h.bp >= 16)]
+    for s in ('S', 'H'):
+        opts.append(Option(f'2{s}', _m(f'5+ {S[s]}, 9+ Belt points', 9, min_len={s: 5}),
+                           lambda h, s=s: h.len[s] >= 5 and h.bp >= 9 and h.longest(MAJORS) == s))
+    for s in ('D', 'C'):
+        opts.append(Option(f'2{s}', _m(f'6+ {S[s]}, 9+ Belt points', 9, min_len={s: 6}),
+                           lambda h, s=s: h.len[s] >= 6 and h.bp >= 9))
+    return _finish(ctx, opts, PASS())
+
+
 def _advance_double(ctx: Ctx) -> list[Option] | None:
     """Partner made a takeout double of their only bid; RHO passed."""
     if ctx.calls[-1][1] != 'Pass':
         return None
     level, x = parse_bid(ctx.their_bids()[0][2])
+    if x == 'NT':
+        return None
     opts: list[Option] = []
     major: dict[str, Meaning] = {}
     for s in ('S', 'H'):
@@ -731,12 +752,14 @@ def _advance(ctx: Ctx) -> list[Option] | None:
     opts: list[Option] = []
     raise_at = ctx.cheapest(y)
     rl = int(raise_at[0])
-    if rl <= BELT_GAME[y]:
+    if rl < BELT_GAME[y]:
         opts.append(Option(f'{BELT_GAME[y]}{y}',
                            _m(f'3+ {S[y]}, 11+ support points: game', min_len={y: 3}, kind='raise'),
                            lambda h: h.len[y] >= 3 and h.support(y, 5) >= 11))
-    opts.append(Option(raise_at, _m(f'3+ {S[y]}: compete', min_len={y: 3}, kind='raise'),
-                       lambda h: h.len[y] + 5 - 6 >= rl and h.len[y] >= 3))
+    # Belt's law: 3 trumps opposite five make eight, the 2 level; four, the 3.
+    opts.append(Option(raise_at, _m(f'3+ {S[y]}: raise', min_len={y: 3}, kind='raise'),
+                       lambda h: h.len[y] >= 3 and (h.len[y] + 5 - 6 >= rl
+                                                    or h.support(y, 5) >= 11 + 3 * (rl - 2))))
     their = parse_bid(ctx.their_bids()[-1][2])
     nt = ctx.cheapest('NT')
     if nt and int(nt[0]) <= 2 and their[1] != 'NT':
@@ -773,11 +796,12 @@ def _forced_seat(ctx: Ctx) -> list[Option]:
         if not cheap:
             continue
         cl = int(cheap[0])
-        if cl <= 2:
-            n = 5 if cl <= level else 6
-            opts.append(Option(cheap, _m(f'{n}+ {S[s]}, 8+ Belt points: buys it', 8,
+        if cl <= 3:
+            n = 5 if cl <= level and cl <= 2 else 6
+            need = 8 if cl <= 2 else 12
+            opts.append(Option(cheap, _m(f'{n}+ {S[s]}, {need}+ Belt points: buys it', need,
                                          min_len={s: n}),
-                               lambda h, s=s, n=n: h.len[s] >= n and h.bp >= 8
+                               lambda h, s=s, n=n, need=need: h.len[s] >= n and h.bp >= need
                                and h.longest([t for t in SUITS_UP if t != strain]) == s))
     if level == 1 and strain != 'NT':
         opts.append(Option('1NT', _m(f'13-21 Belt points, balanced, {S[strain]} stopped',
@@ -789,7 +813,7 @@ def _forced_seat(ctx: Ctx) -> list[Option]:
 def _law_ok(ctx: Ctx, h: Hand, suit: str, level: int) -> bool:
     """Bid on with a fit unless it looks two short when vulnerable."""
     short = level + 6 - tricks(ctx, h, suit)
-    return short <= (1.5 if ctx.vulnerable() else 2.5)
+    return short <= (2.5 if ctx.vulnerable() else 3.0)
 
 
 def _after_double_of_ours(ctx: Ctx) -> list[Option] | None:
@@ -819,7 +843,7 @@ def _redouble(ctx: Ctx, h: Hand, level: int, strain: str) -> bool:
     est = tricks(ctx, h, strain, careful=True)
     if level == 1 and strain in ('H', 'S', 'NT'):
         return est >= 7.5
-    return est >= level + 7
+    return est >= level + (7.5 if level >= 6 else 7)
 
 
 def _knows_partner(ctx: Ctx) -> bool:
@@ -830,22 +854,47 @@ def _knows_partner(ctx: Ctx) -> bool:
 
 # ── Generic: the captain's choice ────────────────────────────────────────────
 
-def _target(ctx: Ctx, h: Hand) -> tuple[str | None, int]:
-    """The strain and level our side should play, by my estimate: a fit or
-    notrump, at Belt game if it looks like making, slam at 12 tricks."""
-    fit, n = _known_fit(ctx, h)
+def _their_suits(ctx: Ctx) -> set[str]:
+    return {parse_bid(c)[1] for _, _, c in ctx.their_bids()} - {'NT'}
+
+
+def _candidates(ctx: Ctx, h: Hand) -> list[str]:
+    """The strains our side might play: a known fit, my own six-card suit
+    (seven when partner has shown nothing), partner's long suit, notrump."""
     p = ctx.shown[ctx.partner]
-    if fit is None:
-        mine = h.longest()
-        if h.len[mine] >= 6 and p.min_len.get(mine, 0) >= 2:
-            fit = mine
-    strain = fit or 'NT'
-    if strain == 'NT' and not (h.balanced or p.balanced or max(h.len.values()) <= 5):
-        mine = h.longest()
-        if h.len[mine] >= 6:
-            strain = mine
-    est = tricks(ctx, h, strain)
-    if est >= 12.5 and _knows_partner(ctx):
+    theirs = _their_suits(ctx)
+    out = []
+    fit, _ = _known_fit(ctx, h)
+    if fit:
+        out.append(fit)
+    own = 6 if any(c != 'Pass' for _, c in ctx.calls_by(ctx.partner)) else 7
+    for s in SUITS_UP:
+        if s in out or s in theirs:
+            continue
+        if h.len[s] >= own or (p.min_len.get(s, 0) >= 6 and h.len[s] >= 1):
+            out.append(s)
+    out.append('NT')
+    return out
+
+
+def _estimate(ctx: Ctx, h: Hand, strain: str, careful: bool = False) -> float:
+    est = tricks(ctx, h, strain, careful)
+    if strain == 'NT':
+        p = ctx.shown[ctx.partner]
+        if any(n >= 6 and h.len[s] <= 1 for s, n in p.min_len.items()) or \
+                (not h.balanced and not p.balanced and max(h.len.values()) >= 6):
+            est -= 1.5                          # a misfit plays badly in notrump
+    return est
+
+
+def _target(ctx: Ctx, h: Hand) -> tuple[str, int]:
+    """The strain and level our side should play, by my estimate: the strain
+    that takes most tricks, at Belt game if it looks like making, slam at 12."""
+    cands = _candidates(ctx, h)
+    strain = max(cands, key=lambda s: (_estimate(ctx, h, s) - (BELT_GAME[s] - 2),
+                                       s in MAJORS, -cands.index(s)))
+    est = _estimate(ctx, h, strain)
+    if _knows_partner(ctx) and _estimate(ctx, h, strain, careful=True) >= SLAM[strain == 'NT']:
         return strain, 6
     if est >= BELT_GAME[strain] + 6:
         return strain, BELT_GAME[strain]
@@ -867,6 +916,10 @@ def _generic(ctx: Ctx, h: Hand) -> str:
             return cheap
     elif high is not None:
         fit, n = _known_fit(ctx, h)
+        own = 6 if any(c != 'Pass' for _, c in ctx.calls_by(ctx.partner)) else 7
+        mine = h.longest()
+        if fit is None and h.len[mine] >= own and mine not in _their_suits(ctx):
+            fit, n = mine, h.len[mine] + 2          # partner's two, on average
         if fit:
             cheap = ctx.cheapest(fit)
             if cheap and (int(cheap[0]) <= n - 6 and _law_ok(ctx, h, fit, int(cheap[0]))
@@ -874,6 +927,14 @@ def _generic(ctx: Ctx, h: Hand) -> str:
                 return cheap
         if level and strain == 'NT' and ctx.cheapest('NT') == f'{level}NT':
             return ctx.cheapest('NT')
+        if ctx.doubled == 'None':
+            ours_bid = {parse_bid(c)[1] for _, _, c in ctx.our_bids()}
+            theirs = _their_suits(ctx)
+            for s in sorted(SUITS_UP, key=lambda s: (-h.len[s], -SUITS_UP.index(s))):
+                cheap = ctx.cheapest(s)
+                if (h.len[s] >= 5 and s not in ours_bid and s not in theirs and h.bp >= 10
+                        and cheap and int(cheap[0]) <= 2):
+                    return cheap
     else:
         return 'Pass'
     if _partner_forced_me(ctx):

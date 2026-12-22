@@ -158,6 +158,8 @@ def main() -> int:
     ap.add_argument('--out', required=True)
     ap.add_argument('--workers', type=int, default=os.cpu_count() or 1)
     ap.add_argument('--examples', type=int, default=0, help='print the N best and worst boards')
+    ap.add_argument('--reuse', nargs='*', default=[],
+                    help="earlier --out files of the same seed: their solved tricks are reused")
     args = ap.parse_args()
     if not RUST_EXE.exists():
         print(f'Rust engine not built at {RUST_EXE}: run `cargo build --release` in research/solver-rs/')
@@ -170,6 +172,12 @@ def main() -> int:
             rows[r['board']] = r
     todo = [(args.seed, i) for i in range(args.deals) if i not in rows]
     cache: dict = {}
+    for path in args.reuse:
+        for line in Path(path).read_text().splitlines():
+            r = json.loads(line)
+            for k, t in r.get('tricks', {}).items():
+                strain, d = k.split(':')
+                cache[(r['board'], strain, d)] = t
     for r in rows.values():
         for k, t in r.get('tricks', {}).items():
             strain, d = k.split(':')
