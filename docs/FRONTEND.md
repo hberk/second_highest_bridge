@@ -198,7 +198,10 @@ remains the reference.
   `suitCombos.test.ts` (chances, layouts made, first cards, difficulty, lines
   and node counts, exact). The result card shows your line's chance (the best
   chance scaled by what each card kept of it) against the best, the cards that
-  cost, the best line against this layout and the best line by split. The 150
+  cost, a Replay of the best line or yours (a small table with all four hands
+  open, one card a step) and the best line by split. While you play, a We/They
+  bar shows the tricks as on a real table: ours upright, theirs sideways,
+  dashed slots for the tricks still needed (the user's design, 2026-12-22). The 150
   puzzles (`data/suit_puzzles.json`, from `research/make_suit_puzzles.py`)
   come in three levels, thirds by `Solution.difficulty` (along the best line,
   each choice that lowers the chance counts by the share of the chance it
