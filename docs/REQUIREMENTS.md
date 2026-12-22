@@ -188,7 +188,7 @@ on main since v0.1.12-alpha.
 | U5 | Browser back and the phone's back swipe move between screens | P1 | Met | URL hash routing |
 | U6 | History and Challenge in the Felt style, not the old busy layout | P1 | Met (2026-10-23, approved from phone screenshots) | `HistoryView`, `ChallengeView`, `game.test.ts` |
 | U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Open: it still uses the old `FeltTable` | FRONTEND.md |
-| U8 | No stutter when the bid pad opens (bid meanings off the main thread if needed) | P2 | Open, unmeasured on a phone (`callMeanings`, 4,000 sampled hands, ~100 ms on a laptop; a Web Worker if a phone stutters) | FRONTEND.md |
+| U8 | No stutter when the bid pad opens (bid meanings off the main thread if needed) | P2 | Met 2026-12-22: measured 0.9 s typical, 4.3 s worst at 4x CPU, so the sample now runs in a Web Worker (`meaningsWorker.ts`); no long task left | FRONTEND.md |
 | U9 | Colours readable for colour-blind players: four-colour deck, WCAG AA inks, double dummy values signed as well as coloured | P1 | Met | `settings.svelte.ts` |
 | U10 | UI changes are approved from a phone screenshot before they're built | P0 (process) | Met since 2026-10-22 | the user's rule |
 

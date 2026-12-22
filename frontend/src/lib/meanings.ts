@@ -179,6 +179,33 @@ function sampled(auction: AuctionState, hands: number): Sample {
   return out;
 }
 
+/** A sample as plain data, for a worker to send to the page. */
+export interface SampleData {
+  meanings: [string, string][];
+  first: [string, string[]][];
+}
+
+/** The bidding box's sample of `auction`, as `callMeanings` would take it,
+ *  as plain data: what `meaningsWorker.ts` works out off the page. */
+export function sampleData(auction: AuctionState): SampleData {
+  const s = sampled(auction, SAMPLE_HANDS);
+  return { meanings: [...s.meanings], first: [...s.first] };
+}
+
+/** Keep a sample a worker took, so `callMeanings` and `callMeaning` find it
+ *  in the memo as if the page had taken it. */
+export function rememberSample(auction: AuctionState, data: SampleData): void {
+  const key = keyOf(auction, SAMPLE_HANDS);
+  if (MEMO.has(key)) return;
+  MEMO.set(key, { meanings: new Map(data.meanings), first: new Map(data.first) });
+  if (MEMO.size > MEMO_MAX) MEMO.delete(MEMO.keys().next().value!);
+}
+
+/** True when the bidding box's sample of `auction` is already in the memo. */
+export function sampledAlready(auction: AuctionState): boolean {
+  return MEMO.has(keyOf(auction, SAMPLE_HANDS));
+}
+
 // ── Saying it to a new player ────────────────────────────────────────────────
 
 /** What the bidding box shows when a call is tapped once. */

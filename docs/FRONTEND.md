@@ -245,6 +245,17 @@ remains the reference.
   real alert at every bid of real auctions. Nothing here touches the engine,
   so the fixtures don't cover it, and `ai.py` stays free of any RNG: the
   sampler's is its own.
+  **The sample runs in a worker** (`meaningsWorker.ts`, one per page, kept;
+  `meaningsAsync.ts` asks it). On the page it was one long task as the pad
+  opened, measured 2026-12-22 in Chrome on the cloud container (already
+  slower than the laptop's ~100 ms): 175 ms typical and 0.9 s worst
+  unthrottled, 0.9 s typical and 4.3 s worst at 4x CPU throttling, long and
+  contested auctions twice early ones; at 4x the first pad froze the page for
+  0.87 s. In the worker the page has no long task at all. A tap that comes
+  before the sample opens its box when the sample arrives (0.2-0.35 s at 4x).
+  The worker's sample goes into the page's memo (`rememberSample`), so
+  `callMeaning` and the training recap still find it. With no worker, or one
+  that fails to load, the page samples as before, 60 ms after the pad appears.
 - Styles: `felt.css` holds the Felt design and its colour tokens, loaded
   last, so the older sheets (`table.css`, ported from the Streamlit app's
   stylesheet, and `app-shell.css`) take on its colours where
