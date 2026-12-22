@@ -4591,7 +4591,7 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
 #: 18-19 hand is the one left; before it, every such hand passed ("no
 #: double without a shape to defend") and the bidding box called 1NT
 #: meaningless. HCP, as the 2NT rebid over their overcall (REBID_2NT).
-BALANCED_AFTER_BALANCE = False
+BALANCED_AFTER_BALANCE = True
 
 
 def _balanced_after_balance(ctx: Ctx) -> tuple | None:

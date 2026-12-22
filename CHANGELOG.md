@@ -37,7 +37,7 @@ and penalty doubles that count the opponents' misfit.
   judgement points less (`PENALTY_MISFIT_JP`): +0.31, -0.33 and +0.91
   points a board on fresh deals.
 - Opener's 1NT after 1x P P 1y is 18-19 balanced with y stopped
-  (`BALANCED_AFTER_BALANCE`, off for now).
+  (`BALANCED_AFTER_BALANCE`); before, it had no meaning and opener passed.
 
 ## v0.1.16-alpha (2026-12-22)
 

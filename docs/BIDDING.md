@@ -236,7 +236,7 @@ leave to judgement, where `ai.py`'s previous logic answers.
 - **Opener no longer doubles for "extra values"** (`EXTRAS_DOUBLE = False`).
 - **Opener's 1NT after their balance** (`BALANCED_AFTER_BALANCE`, 2026-12-22):
   1x P P 1y 1NT is 18-19 HCP, balanced, y stopped (`REBID_2NT`'s range); it
-  had no meaning and every such hand passed. **Off** until the user's pick.
+  had no meaning and every such hand passed.
 - **Responder's free raise of a minor over their overcall**
   (`RESPONDER_MINOR_RAISE_FOUR`, 2026-12-22): 1m (overcall) 2m needs four,
   or three with a side singleton or void (`ai.MINOR_RAISE_SHORT`'s rule).

@@ -3048,7 +3048,7 @@ export function supportXRaise(calls: readonly (readonly [Seat, string])[], playe
 
 // Opener's 1NT after 1x P P 1y, their natural one-level balance: 18-19 HCP,
 // balanced, y stopped (the user's rule, 2026-12-22). HCP, as REBID_2NT.
-export const BALANCED_AFTER_BALANCE = false;
+export const BALANCED_AFTER_BALANCE = true;
 
 function balancedAfterBalance(ctx: Ctx): Decision | null {
   if (!BALANCED_AFTER_BALANCE || !ctx.iAmOpener()) return null;
