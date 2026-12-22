@@ -59,7 +59,9 @@ remains the reference.
   from `data/belt_challenge_deals.json` with its own log entries
   (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
   `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on
-  `data/belt_training_deals.json`, and Suit play stays second highest (the
+  `data/belt_training_deals.json` (its recap shows no judgement points:
+  "What North–South could score" lists each strain's best doubled contract
+  by double dummy tricks, doubled and redoubled), and Suit play stays second highest (the
   switch hides under Belt). Shared Belt boards carry `ruleset: 'belt'`
   (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
   tables are second highest only. Tests: `beltGame.test.ts`.

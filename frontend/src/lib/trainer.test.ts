@@ -371,3 +371,28 @@ describe('A robot reads your call as the robots would mean it', () => {
     expect(render(TrainerView, { props: { trainer: again } }).body).toContain("Your auction wasn't saved");
   });
 });
+
+describe('Buy it or belt it training recap', () => {
+  it('shows what each strain scores doubled, and no judgement points', async () => {
+    const { BELT } = await import('./engine/rulesets');
+    const { scoreFor } = challenge;
+    const t = new Trainer(new MemoryStorage() as unknown as Storage, prng(11), BELT);
+    for (let guard = 0; guard < 60 && !t.recap; guard++) {
+      const legal = t.auction.legalCalls();
+      t.humanBids(legal.includes('Pass') ? 'Pass' : 'X');
+    }
+    const r = t.recap!;
+    expect(r).toBeTruthy();
+    const html = render(TrainerView, { props: { trainer: t } }).body;
+    expect(html).toContain('What North–South could score');
+    for (const text of ['Was there a game?', ' JP', 'judgement points', 'bid low']) expect(html).not.toContain(text);
+    // Each row's doubled score is the best level's, by N/S's better declarer.
+    const vul = t.vulnerability;
+    for (const strain of ['NT', 'S', 'H', 'D', 'C'] as const) {
+      const tricks = Math.max(r.dd[strain].North, r.dd[strain].South);
+      const best = Math.max(...[1, 2, 3, 4, 5, 6, 7].map((level) => scoreFor('N/S',
+        { level, strain, side: 'N/S', tricks_needed: level + 6, doubled: 'X', vulnerability: vul }, tricks)));
+      expect(html).toContain(best > 0 ? `+${best}` : `−${-best}`);
+    }
+  });
+});
