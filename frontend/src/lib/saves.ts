@@ -10,10 +10,13 @@ import { RANKS, STRAINS, SUITS, VULNERABILITIES, type Card, type Seat, type Side
 import { PLAYERS, type CallRecord, type Contract } from './engine/auction';
 import type { ScoreResult } from './engine/scoring';
 import type { TrickLog } from './engine/challenge';
+import { RULESETS, type Ruleset } from './engine/rulesets';
 
 /** One challenge board's result, for the challenge log. */
 export interface ChallengeLogEntry {
   deal_id: number;
+  /** Buy it or belt it's own challenge deals; left out for second highest. */
+  ruleset?: Ruleset;
   board_num: number;
   you: number;
   robot: number;
@@ -28,6 +31,8 @@ export interface ChallengeLogEntry {
  *  with no Svelte in it, so the table server builds the same records. */
 export interface HistoryRecord {
   board_num: number;
+  /** The game's rules (engine/rulesets.ts); left out for second highest. */
+  ruleset?: Ruleset;
   label?: string;
   /** Loaded from LIN rather than played here: not part of the session score. */
   imported?: boolean;
@@ -108,6 +113,7 @@ export function isRecord(v: unknown): v is HistoryRecord {
   const hands = v.initial_hands;
   const taken = v.tricks_taken;
   return isCount(v.board_num) && isSeat(v.dealer)
+    && (v.ruleset === undefined || RULESETS.includes(v.ruleset as never))
     && VULNERABILITIES.includes(v.vulnerability as never)
     && isObject(hands) && PLAYERS.every((p) => Array.isArray(hands[p]) && (hands[p] as unknown[]).every(isCard))
     && Array.isArray(v.auction_calls)
@@ -126,7 +132,8 @@ const LOG_FIELDS = ['deal_id', 'board_num', 'you', 'robot', 'margin', 'your_bidd
   'your_play_loss', 'robot_bidding_loss', 'robot_play_loss'] as const;
 
 export function isLogEntry(v: unknown): v is ChallengeLogEntry {
-  return isObject(v) && LOG_FIELDS.every((k) => Number.isFinite(v[k]));
+  return isObject(v) && LOG_FIELDS.every((k) => Number.isFinite(v[k]))
+    && (v.ruleset === undefined || RULESETS.includes(v.ruleset as never));
 }
 
 /** The saved games, or null when there are none or they can't be read. An

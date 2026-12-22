@@ -23,6 +23,8 @@ export interface ClaimPosition {
   plays: Play[];
   /** Who led to the trick in progress (or leads next, when it is empty). */
   leader: Seat;
+  /** Belt's rule, the highest card wins; otherwise the second highest. */
+  highest?: boolean;
 }
 
 export type ClaimVerdict = 'holds' | 'fails' | 'too-long';
@@ -93,6 +95,7 @@ class Search {
   constructor(pos: ClaimPosition, private nodeLimit: number) {
     this.ours = SEATS.map((s) => (s === 'North' || s === 'South') === (pos.side === 'N/S'));
     this.trump = pos.trump === 'NT' ? -1 : SUITS.indexOf(pos.trump);
+    this.pick = pos.highest ? 0 : 1;
     const seen = [0, 0, 0, 0];
     for (const [i, seat] of SEATS.entries()) {
       if (!this.ours[i]) continue;
@@ -317,11 +320,14 @@ class Search {
     return ok;
   }
 
-  /** bridge/trick.py's rule: the second-highest card of the winning suit. */
+  /** 1: the second-highest card of the winning suit wins; 0: the highest (Belt). */
+  private pick: number;
+
+  /** bridge/trick.py's rule: the second-highest (or, in Belt, highest) card of the winning suit. */
   private winner(trick: [number, number, number][]): number {
     const led = trick[0][1];
     const suit = this.trump >= 0 && trick.some(([, s]) => s === this.trump) ? this.trump : led;
     const inSuit = trick.filter(([, s]) => s === suit).sort((x, y) => y[2] - x[2]);
-    return inSuit[Math.min(1, inSuit.length - 1)][0];
+    return inSuit[Math.min(this.pick, inSuit.length - 1)][0];
   }
 }

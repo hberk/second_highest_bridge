@@ -5,6 +5,7 @@ from math import comb
 import re
 from game import legal_plays, resolve_trick, AuctionState, PARTNERSHIP, PARTNERS, PLAYERS
 import gib
+from bridge.rulesets import BELT
 
 _AI_TAG = '__ai__'
 
@@ -1572,9 +1573,7 @@ def _double_is_free(auction: AuctionState) -> bool:
     key = (auction.dealer, auction.vulnerability, tuple(c for _, c in auction.calls))
     if key not in _FREE:
         import meanings                  # meanings imports this module
-        here = AuctionState(dealer=auction.dealer, vulnerability=auction.vulnerability)
-        for w, c in auction.calls:
-            here.apply_call(w, c)
+        here = auction.replay()
         who = here.current_player()
         rnd = meanings.prng(meanings._seed_of(here))
         was, PENALTY_DOUBLE = PENALTY_DOUBLE, False
@@ -3095,7 +3094,7 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
         if choice is not None:
             return choice
     if not trick:
-        sure = None
+        sure = ruffed = None
         draw = (_draw_plan(player, hand, trump, played, visible, history, shown, count=count)
                 if DRAW_TRUMPS else None)
         choice = ((draw if isinstance(draw, Card) else None)
@@ -3109,7 +3108,8 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
                   or (_run_long_suit(player, hand, trump, played, visible, history, shown,
                                      max_losers=float('inf'), count=count)
                       if NT_SET_UP_SUIT and trump not in SUITS else None)
-                  or (_ruff_return(player, hand, trump, history, visible, shown, count=count)
+                  or ((ruffed := _ruff_return(player, hand, trump, history, visible, shown,
+                                              count=count))
                       if RUFF_RETURN and PARTNERS[player] not in (visible or {}) else None)
                   or ((sure := _sure_lead(player, hand, trump, played, visible, history,
                                          count=count))
@@ -3156,6 +3156,9 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
                                              choice.suit, count=count) or choice
             if FORCE_DUMMY and choice.suit == trump:
                 choice = _force_dummy(player, hand, trump, visible, played, count=count) or choice
+        if TENACE_LEAD and played and choice not in (sure, ruffed):
+            choice = _away_from_tenace(player, hand, trump, played, visible, history,
+                                       shown, choice, count=count)
     elif len(trick) == 3:
         choice = _play_last(legal, trick, trump, hand, played, count=count)
         if LAST_SUIT_PLAN and visible and PARTNERS[player] in visible:
@@ -3213,7 +3216,8 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
     if (not searched and SAMPLED_SEARCH
             and history is not None and visible and len(legal) > 1
             and (len(hand) <= SAMPLED_SEARCH_CARDS if PARTNERS[player] in visible
-                 else (SAMPLED_DEFENCE_LEAD and not trick and trump in SUITS
+                 else (SAMPLED_DEFENCE_LEAD and not trick
+                       and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT)
                        and len(hand) <= SAMPLED_DEFENCE_CARDS))):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
@@ -3644,6 +3648,18 @@ def _discard_suit_plan(player: str, hand: list[Card], trick: list[tuple[str, Car
 #: +0.041 tricks a board seated (library, fresh deals); playing the suit out
 #: picks the ace on the user's board and measured +0.081 and +0.059.
 SECOND_HAND_COVER = True
+#: Of the cards the suit plan scores within COVER_PARTNER_SIGHT_SHARE of its
+#: best, second hand plays the one with partner's best one-trick chances, the
+#: lowest of those: the plan lets partner see every card of the suit, and
+#: partner can't, so the cover that lets partner's honour win can beat the low
+#: card a sighted partner would play round (measurement switch). Head to head
+#: on the library: -0.028 declarer tricks a board (t -0.81, 1,631 boards
+#: changed). Off by the user's choice (2026-12-22): combined with the other
+#: v0.1.16 rules, the first card it changed was worse double dummy on 353 of
+#: 3,184 boards and better on 58 (net figures hid it: both sides' mistakes
+#: cancel). A share of 0.10 covers with the Q♥ there.
+COVER_PARTNER_SIGHT = False
+COVER_PARTNER_SIGHT_SHARE = 0.15
 #: ...and also when dummy led, declarer third and partner last, both unseen
 #: (measurement switch; seated +0.045 and +0.051 tricks a board, library and
 #: fresh deals, gross defence mistakes 2.41 -> 2.29): the suit is played out over the layouts of its unseen
@@ -3738,9 +3754,21 @@ def _cover_unseen_partner(player: str, hand: list[Card], legal: list[Card],
         scores = _partner_chances(player, hand, legal, trick, trump, played, visible, history,
                                   count=count)
     best = max(scores.values())
-    if scores[choice] >= best - 1e-9:
+    tied = [c for c in legal if scores[c] >= best - 1e-9]
+    if COVER_PARTNER_SIGHT:
+        tied = [c for c in legal if scores[c] >= best * (1 - COVER_PARTNER_SIGHT_SHARE) - 1e-9]
+    if (COVER_PARTNER_SIGHT and len(tied) > 1
+            and PLAYERS[(PLAYERS.index(player) + 1) % 4] in visible):
+        # The user's 9♥ board: North's 4♥ scored best for a partner who sees
+        # every heart, but South can't, and after the 10♥ South's A♥ or K♥
+        # pushes it into second place.
+        chances = _partner_chances(player, hand, tied, trick, trump, played, visible,
+                                   history, count=count)
+        top = max(chances.values())
+        tied = [c for c in tied if chances[c] >= top - 1e-9]
+    if choice in tied:
         return choice
-    return min((c for c in legal if scores[c] >= best - 1e-9), key=lambda c: c.value())
+    return min(tied, key=lambda c: c.value())
 
 
 def _partner_chances(player: str, hand: list[Card], legal: list[Card],
@@ -3822,6 +3850,73 @@ PARTNER_HONOUR_JUDGE = 4
 #: A defender on lead leads a suit partner bid naturally when holding this
 #: many of it: the partnership's fit (the user's rule, board 17).
 FIT_LEAD_MIN = 3
+
+# ── Leading into dummy's choice ──────────────────────────────────────────────
+#
+# In this game the fourth hand often decides the trick: holding two cards of
+# the suit with another card between them, it waits to see the other three and
+# picks whichever makes its side's card second-highest. A defender leading a
+# suit dummy plays last in hands dummy that choice (the user's 2♠ board: South
+# led the 5♦ from K543 into dummy's Q6, and dummy's Q made West's 8 win). It's
+# the old "don't lead Kx into AQ" with second-highest's meaning of a tenace.
+
+#: A defender after the opening lead doesn't lead a suit where dummy plays last
+#: with a choice while another suit is safe (measurement switch). Head to head
+#: on the library: -0.018 declarer tricks a board (t -0.95, 549 boards
+#: changed), on by the user's choice.
+TENACE_LEAD = True
+#: 1: only when my best card of the suit is above dummy's lowest (the honour
+#: dummy's choice traps); 0: whatever I hold.
+TENACE_LEAD_MINE = 1
+#: How many unseen cards may outrank dummy's best: 0 means dummy's top card is
+#: above everything I can't see, so dummy can always go over or under.
+TENACE_LEAD_ABOVE = 0
+
+
+def _dummy_choice_last(player: str, hand: list[Card], suit: str,
+                       visible: dict[str, list[Card]] | None, count: TableCount) -> bool:
+    """Dummy plays fourth to my lead in `suit` holding two of its cards with an
+    unseen card between them, its best above all but TENACE_LEAD_ABOVE of the
+    unseen cards."""
+    dummy = PLAYERS[(PLAYERS.index(player) + 3) % 4]
+    cards = sorted(c.value() for c in (visible or {}).get(dummy, []) if c.suit == suit)
+    if len(cards) < 2:
+        return False
+    unseen = count.unseen_in(suit)
+    if not any(a < u < b for a, b in zip(cards, cards[1:]) for u in unseen):
+        return False
+    if sum(u > cards[-1] for u in unseen) > TENACE_LEAD_ABOVE:
+        return False                    # dummy's top card doesn't rule the suit
+    if TENACE_LEAD_MINE:
+        mine = [c.value() for c in hand if c.suit == suit]
+        return bool(mine) and max(mine) > cards[0]
+    return True
+
+
+def _away_from_tenace(player: str, hand: list[Card], trump: str | None, played: list[Card],
+                      visible: dict[str, list[Card]] | None, history: list | None,
+                      shown: dict | None, choice: Card, count: TableCount) -> Card:
+    """`choice`, or a lead in another suit when `choice` leads into dummy's
+    choice and a safe suit is left: not trumps, not dummy's choice, and not one
+    dummy can ruff."""
+    partner = PARTNERS[player]
+    dummy = PLAYERS[(PLAYERS.index(player) + 3) % 4]
+    if partner in (visible or {}) or dummy not in (visible or {}):
+        return choice
+    if not _dummy_choice_last(player, hand, choice.suit, visible, count):
+        return choice
+    dummy_suits = {c.suit for c in visible[dummy]}
+    safe = [c for c in hand
+            if c.suit != trump and c.suit != choice.suit
+            and not _dummy_choice_last(player, hand, c.suit, visible, count)
+            and (trump not in dummy_suits or c.suit in dummy_suits)]
+    if not safe:
+        return choice
+    pick = _fallback_lead(player, safe, trump, played, visible, count)
+    if DEFENDER_SUIT_PLAN:
+        pick = _defender_suit_plan(player, hand, trump, played, visible, history,
+                                   shown, pick, count=count) or pick
+    return pick
 #: The opening lead in a suit contract is a side-suit singleton when I hold a
 #: trump to ruff with (the lead study: +0.43 tricks double dummy, but the gap
 #: rule ranked singletons last). Measurement switch.
@@ -4381,11 +4476,13 @@ _REPLAY_AUCTIONS = 8
 
 def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
     """How many of `seat`'s calls in `auction` (`shown['auction']`), from the
-    first, the robots' bidder makes holding these thirteen `cards`."""
+    first, the robots' bidder makes holding these thirteen `cards`. A Belt
+    auction (`belt.play` marks it) is asked of the Belt bidder."""
     calls = auction['calls']
+    ruleset = auction.get('ruleset')
     key = auction.get('_key')
     if key is None:
-        key = auction['_key'] = (auction['vulnerability'], tuple(calls),
+        key = auction['_key'] = (ruleset, auction['vulnerability'], tuple(calls),
                                  tuple(sorted(auction['alerts'].items())))
     hand = sorted(cards, key=lambda c: (SUITS.index(c.suit), c.value()), reverse=True)
     memo = _REPLAY_MEMO.get(key)
@@ -4397,18 +4494,100 @@ def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
     if memo_key in memo:
         return memo[memo_key]
     alerts = auction['alerts']
-    state = AuctionState(dealer=calls[0][0], vulnerability=auction['vulnerability'])
+    bidder = ai_bid_explained
+    if ruleset == BELT:
+        import belt                      # belt imports this module
+        bidder = belt.bid_explained
+    state = AuctionState(dealer=calls[0][0], vulnerability=auction['vulnerability'],
+                         ruleset=ruleset)
     alike = 0
     for i, (who, call) in enumerate(calls):
         if who == seat:
             said = {j: a for j, a in alerts.items() if j < i}
-            if ai_bid_explained(seat, hand, state, said)[0] != call:
+            if bidder(seat, hand, state, said)[0] != call:
                 break
             alike += 1
         state.apply_call(who, call)
     if len(memo) > _REPLAY_MEMO_MAX:
         memo.clear()
     memo[memo_key] = alike
+    return alike
+
+
+# ── The endgame search reads partner's plays ────────────────────────────────
+#
+# AUCTION_REPLAY asks the bidder which layouts bid as the hidden hands did;
+# nothing asked the same of the play. On a user's board (2H by South, trick
+# 10) West led the AC, dummy threw a spade and East held AS 3S KD TD, with
+# 9D 7D 6D 2D unseen between West and South. Each of the six diamond splits
+# counted once, and over them the AS discard took 5 tricks to the KD's 4. But
+# West had already shown which split it was: with a low diamond pair West's
+# robot throws the 2D at trick 3, not the 3C, and holding 7D 6D it wins
+# trick 8 with the AC. Only two splits play as West played, and over those
+# the KD is the discard (3 tricks to 2; on the real one, 2 to 1). Partner is
+# a robot, so a defender rebuilds partner's hand for every layout and asks
+# the robots' card play for each card partner played; the layouts kept are
+# those that play the most of them from the first, as AUCTION_REPLAY does.
+
+#: The endgame search keeps the layouts in which partner (hidden) plays the
+#: most of its cards as it did, from the first (measurement switch).
+PARTNER_PLAY_REPLAY = True
+#: Only partner's discards are asked (leads and cards that follow suit run the
+#: robots' suit plans, which made the replay cost 2.7x the play time).
+PARTNER_REPLAY_DISCARDS = True
+_IN_PLAY_REPLAY = False
+#: (seat, thirteen cards, the plays so far) -> the card the robots play.
+_PLAY_REPLAY_MEMO: dict = {}
+_PLAY_REPLAY_MEMO_MAX = 200_000
+
+
+def _plays_alike(seat: str, cards: list[Card], history: list, trick: list,
+                 trump: str | None, visible: dict[str, list[Card]],
+                 shown: dict | None) -> int:
+    """How many of `seat`'s plays (discards only with PARTNER_REPLAY_DISCARDS),
+    from the first, the robots' card play makes
+    holding these thirteen `cards`. `visible` is what is in view now; a hand
+    in view held then its cards now and those it played after that moment."""
+    global _IN_PLAY_REPLAY
+    tricks = list(history) + ([list(trick)] if trick else [])
+    # Sorted as a dealt hand is: the rules break some ties by the hand's order.
+    hand = sorted(cards, key=lambda c: (SUITS.index(c.suit), c.value()), reverse=True)
+    played: list[Card] = []
+    alike = 0
+    saved, _IN_PLAY_REPLAY = _IN_PLAY_REPLAY, True
+    try:
+        for i, plays in enumerate(tricks):
+            for j, (who, card) in enumerate(plays):
+                if who != seat:
+                    continue
+                if PARTNER_REPLAY_DISCARDS and (j == 0 or card.suit == plays[0][1].suit):
+                    hand.remove(card)         # a lead or a card that follows: not asked
+                    continue
+                view = {}
+                for other, now in visible.items():
+                    if other == seat:
+                        continue
+                    later = [c for t in [plays[j:]] + tricks[i + 1:] for p, c in t if p == other]
+                    view[other] = list(now) + later
+                key = (seat, trump, tuple(sorted(cards, key=_card_order)),
+                       tuple((p, c) for t in tricks[:i] for p, c in t), tuple(plays[:j]),
+                       tuple((o, tuple(sorted(v, key=_card_order))) for o, v in sorted(view.items())),
+                       repr(shown))
+                got = _PLAY_REPLAY_MEMO.get(key)
+                if got is None:
+                    got = ai_play(seat, list(hand), list(plays[:j]), trump, list(played),
+                                  visible=view, history=[list(t) for t in tricks[:i]],
+                                  shown=shown)
+                    if len(_PLAY_REPLAY_MEMO) >= _PLAY_REPLAY_MEMO_MAX:
+                        _PLAY_REPLAY_MEMO.clear()
+                    _PLAY_REPLAY_MEMO[key] = got
+                if got != card:
+                    return alike
+                alike += 1
+                hand.remove(card)
+            played.extend(c for _, c in plays)
+    finally:
+        _IN_PLAY_REPLAY = saved
     return alike
 
 
@@ -4454,8 +4633,8 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
             best = max(alike)
             if best:
                 fitting = [lay for lay, n in zip(fitting, alike) if n == best]
+    values = []
     for a, b in fitting:
-        layouts += 1
         held = {seat: list(cards) for seat, cards in known.items()}
         held[first], held[second] = a, b
         masks = [sum(1 << _bit(c) for c in held[p]) for p in PLAYERS]
@@ -4464,12 +4643,31 @@ def _endgame_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
         memo = _position_memo(trump_bit) if SHARED_POSITIONS else {}
         me = PLAYERS.index(player)
         left = (sum(bin(m).count('1') for m in masks) + len(trick)) // 4
+        tricks = {}
         for card in legal:
             masks[me] ^= 1 << _bit(card)
             ns = _bit_search(masks, bits_trick + ((me, _bit(card)),),
                              PLAYERS.index(leader), trump_bit, True, memo)
-            totals[card] += ns if side == 'N/S' else left - ns
+            tricks[card] = ns if side == 'N/S' else left - ns
             masks[me] ^= 1 << _bit(card)
+        values.append(tricks)
+    # Partner's plays only matter when the layouts disagree on the best cards:
+    # if every layout has the same best cards, so does every sum over them.
+    partner = PARTNERS[player]
+    tops = {frozenset(c for c in v if v[c] == max(v.values())) for v in values}
+    if (PARTNER_PLAY_REPLAY and not _IN_PLAY_REPLAY and partner in (first, second)
+            and len(tops) > 1):
+        k = (first, second).index(partner)
+        gone = [c for plays in history + [trick] for p, c in plays if p == partner]
+        alike = [_plays_alike(partner, lay[k] + gone, history, trick, trump, visible, shown)
+                 for lay in fitting]
+        best = max(alike)
+        if best:
+            values = [v for v, n in zip(values, alike) if n == best]
+    for tricks in values:
+        layouts += 1
+        for card in legal:
+            totals[card] += tricks[card]
     return totals if layouts else None
 
 
@@ -4504,6 +4702,10 @@ SAMPLED_SEARCH = True
 #: two cards and never looks at dummy: it led into a void dummy and declarer,
 #: and was most of what the defence lost to the sampler's new declarer lines.
 SAMPLED_DEFENCE_LEAD = True
+#: ...and in notrump too (Dec 21 board, NT by East: North's 9♥ from 9-6
+#: blocked South's K-T-8-5; the suit plan hands out entries for free, the
+#: solved layouts don't) (measurement switch).
+SAMPLED_DEFENCE_LEAD_NT = True
 #: ...from this many cards in hand.
 SAMPLED_DEFENCE_CARDS = 8
 #: The most cards a hand at which the sampled search starts.
@@ -4619,9 +4821,11 @@ def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
                     visible: dict[str, list[Card]], history: list,
                     legal: list[Card],
                     shown: dict[str, dict[str, int]] | None = None,
-                    count: TableCount | None = None) -> dict | None:
+                    count: TableCount | None = None,
+                    solver=None) -> dict | None:
     """Tricks for each legal card from this trick on, summed over a sample of
-    the layouts that fit, solved by SAMPLED_SOLVER; None if none fit."""
+    the layouts that fit, solved by `solver` (default SAMPLED_SOLVER, or the
+    endgame search); None if none fit. The Belt robots pass their own."""
     count = count or TableCount(player, hand, trick, trump, played, visible, history, shown)
     known = {player: list(hand)}
     for seat, cards in visible.items():
@@ -4680,8 +4884,8 @@ def _sampled_totals(player: str, hand: list[Card], trick: list[tuple[str, Card]]
         held[first], held[second] = a, b
         for p, c in trick:
             held[p] = held[p] + [c]
-        solver = SAMPLED_SOLVER or _bit_solver
-        values = solver(held, list(trick), leader, trump, list(legal))
+        solve = solver or SAMPLED_SOLVER or _bit_solver
+        values = solve(held, list(trick), leader, trump, list(legal))
         for card in legal:
             ns = values[card]
             totals[card] += ns if side == 'N/S' else left - ns
@@ -5755,6 +5959,17 @@ SUIT_PLAN_MAX_UNSEEN = 9
 _RUFF = 'ruff'
 _SUIT_PLAN_MEMO: dict = {}
 
+#: A block costs tricks in the defender's suit plan (Dec 21 board, NT by
+#: East: North led the 9♥ from 9-6 into South's K-T-8-5, won the next heart
+#: too and stranded South). The plan used to hand out entries for free:
+#: when declarer won a trick the defence led the suit again from either
+#: hand, and a defender out of the suit passed the lead to partner. Below 1,
+#: either way back to the suit is worth only this share of the tricks taken
+#: after it: partner may have no entry, and tricks not taken now may never
+#: be taken. 1.0 is the old plan.
+SUIT_PLAN_ENTRY = 1.0
+_PLAN_ENTRY = 1.0
+
 
 def _plan_options(seat: int, hands: tuple, ruffs: tuple) -> list:
     cards = hands[seat]
@@ -5777,6 +5992,8 @@ def _plan_trick(hands: tuple, ruffs: tuple, plays: list, order: list, memo: dict
         left = tuple(tuple(v for v in hands[k] if v != put[k]) for k in range(4))
         if winner in (0, 2):
             return 1 + _plan_suit(left, ruffs, winner, memo)
+        if _PLAN_ENTRY != 1.0:
+            return _PLAN_ENTRY * _plan_suit(left, ruffs, None, memo)
         return _plan_suit(left, ruffs, None, memo)
     seat = order[len(plays)]
     values = [_plan_trick(hands, ruffs, plays + [(seat, c)], order, memo)
@@ -5790,9 +6007,11 @@ def _plan_suit(hands: tuple, ruffs: tuple, leader: int | None, memo: dict) -> in
     if not hands[0] and not hands[2]:
         return 0
     if leader is not None and not hands[leader]:
+        if _PLAN_ENTRY != 1.0:
+            return _PLAN_ENTRY * _plan_suit(hands, ruffs, 2 - leader, memo)
         leader = 2 - leader
     order = {v: i for i, v in enumerate(sorted(v for h in hands for v in h))}
-    key = (tuple(tuple(order[v] for v in h) for h in hands), ruffs, leader)
+    key = (tuple(tuple(order[v] for v in h) for h in hands), ruffs, leader, _PLAN_ENTRY)
     if key in memo:
         return memo[key]
     leaders = [leader] if leader is not None else [k for k in (0, 2) if hands[k]]
@@ -5841,29 +6060,35 @@ def _defender_suit_plan(player: str, hand: list[Card], trump: str | None,
     memo = _SUIT_PLAN_MEMO
     if len(memo) > _TRUMP_MEMO_MAX:
         memo.clear()
+    global _PLAN_ENTRY
     totals = {c: 0 for c in mine}
     weights = 0
-    for n in range(len(unseen_suit) + 1):
-        for picked in combinations(unseen_suit, n):
-            to_partner = tuple(picked)
-            to_declarer = tuple(v for v in unseen_suit if v not in picked)
-            if (to_partner and suit in out[partner]) or (to_declarer and suit in out[declarer]):
-                continue
-            if len(to_partner) > slots or len(to_declarer) > slots:
-                continue
-            if len(to_partner) < floor[partner] or len(to_declarer) < floor[declarer]:
-                continue
-            weight = _choose(others, slots - len(to_partner))
-            if not weight:
-                continue
-            hands = [None] * 4
-            hands[0], hands[2] = own, to_partner
-            hands[seat_of[dummy]], hands[seat_of[declarer]] = dummy_cards, to_declarer
-            hands = tuple(hands)
-            weights += weight
-            for c in mine:
-                totals[c] += weight * _plan_trick(hands, ruffs, [(0, c.value())],
-                                                  [0, 1, 2, 3], memo)
+    _PLAN_ENTRY = SUIT_PLAN_ENTRY
+    try:
+        for n in range(len(unseen_suit) + 1):
+            for picked in combinations(unseen_suit, n):
+                to_partner = tuple(picked)
+                to_declarer = tuple(v for v in unseen_suit if v not in picked)
+                if ((to_partner and suit in out[partner])
+                        or (to_declarer and suit in out[declarer])):
+                    continue
+                if len(to_partner) > slots or len(to_declarer) > slots:
+                    continue
+                if len(to_partner) < floor[partner] or len(to_declarer) < floor[declarer]:
+                    continue
+                weight = _choose(others, slots - len(to_partner))
+                if not weight:
+                    continue
+                hands = [None] * 4
+                hands[0], hands[2] = own, to_partner
+                hands[seat_of[dummy]], hands[seat_of[declarer]] = dummy_cards, to_declarer
+                hands = tuple(hands)
+                weights += weight
+                for c in mine:
+                    totals[c] += weight * _plan_trick(hands, ruffs, [(0, c.value())],
+                                                      [0, 1, 2, 3], memo)
+    finally:
+        _PLAN_ENTRY = 1.0
     if not weights:
         return None
     best = max(totals.values())

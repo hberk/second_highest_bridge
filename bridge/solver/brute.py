@@ -15,12 +15,13 @@ from typing import Dict, List, Optional, Tuple
 
 from bridge.solver.bitstate import (
     NS_SEATS, SEAT_COUNT, SUIT_OF, Position, cards_in, count, legal_moves,
-    resolve,
+    SECOND_HIGHEST, resolve,
 )
 
 
 def _search(hands: Tuple[int, ...], leader: int, trick: Tuple[int, ...],
-            trump: Optional[int], counter: List[int]) -> int:
+            trump: Optional[int], counter: List[int],
+            rule: tuple = SECOND_HIGHEST) -> int:
     """Tricks N/S take from here. Plain minimax over every legal line."""
     counter[0] += 1
 
@@ -38,11 +39,11 @@ def _search(hands: Tuple[int, ...], leader: int, trick: Tuple[int, ...],
         played = trick + (card,)
 
         if len(played) == SEAT_COUNT:
-            winner = resolve(played, leader, trump)
+            winner = resolve(played, leader, trump, rule)
             gained = 1 if winner in NS_SEATS else 0
-            value = gained + _search(tuple(rest), winner, (), trump, counter)
+            value = gained + _search(tuple(rest), winner, (), trump, counter, rule)
         else:
-            value = _search(tuple(rest), leader, played, trump, counter)
+            value = _search(tuple(rest), leader, played, trump, counter, rule)
 
         if maximizing:
             if value > best:
@@ -56,14 +57,14 @@ def _search(hands: Tuple[int, ...], leader: int, trick: Tuple[int, ...],
 def solve(position: Position) -> int:
     """Tricks N/S take from ``position`` with optimal play by both sides."""
     return _search(position.hands, position.leader, position.trick,
-                   position.trump, [0])
+                   position.trump, [0], position.rule)
 
 
 def solve_with_nodes(position: Position) -> Tuple[int, int]:
     """``solve``, plus the number of nodes visited — the cost baseline."""
     counter = [0]
     value = _search(position.hands, position.leader, position.trick,
-                    position.trump, counter)
+                    position.trump, counter, position.rule)
     return value, counter[0]
 
 
@@ -80,7 +81,7 @@ def root_values(position: Position) -> Dict[int, int]:
         after, winner = position.play(card)
         gained = 1 if winner in NS_SEATS else 0
         values[card] = gained + _search(after.hands, after.leader, after.trick,
-                                        after.trump, [0])
+                                        after.trump, [0], after.rule)
     return values
 
 

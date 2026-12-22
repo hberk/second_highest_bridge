@@ -41,6 +41,28 @@ remains the reference.
   `new Game(storage, random)` takes the random source that deals and picks
   challenge deals; every test passes a seeded one (`prng` from `meanings.ts`),
   since an unseeded "at least once in ten boards" check failed CI by chance.
+- **Two games (2026-12-21).** Home's title is "Bridge, with the rules
+  changed". Two tiles pick the game: Second highest or Buy it or belt it
+  (`settings.game`, remembered). Play deals under the picked rules
+  (`Game.nextRuleset`; a board of the other game is put away for a new one).
+  The board keeps its `ruleset` in the live save and in its History record,
+  which writes it only for Belt, so older boards read as before. Belt boards
+  get a BELT chip by the board number. In the forced seat, Pass is out of
+  `legalCalls`, and the felt says "You can't pass 1♥: double it or bid."
+  (`AuctionFelt` `mustBelt`). Your forced double reads to the robots as
+  `belt.FORCED_ALERT`. Robots dispatch through `belt.robotBidExplained` /
+  `robotPlay`. The trick line, claim check, History replayer and DD table all
+  take the ruleset, and the replayer and table call the WASM solver with
+  `HIGHEST_FLAG`. `installWasmSampledSolver` also installs Belt's sampled
+  solver (`setBeltSolver`; until it loads, `ai.beltBitSolver`, the same
+  values). Challenge and Training follow the picked game: Belt Challenge deals
+  from `data/belt_challenge_deals.json` with its own log entries
+  (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
+  `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on
+  `data/belt_training_deals.json`, and Suit play stays second highest (the
+  switch hides under Belt). Shared Belt boards carry `ruleset: 'belt'`
+  (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
+  tables are second highest only. Tests: `beltGame.test.ts`.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are
@@ -59,7 +81,9 @@ remains the reference.
   felt (`AuctionFelt`, each seat's latest call where it sits and the newest
   alert spelled out; a seat shows its last few calls, North 4, South 3, West
   and East 2, and folds earlier ones into a "+n" card, so a long auction
-  stays on the felt; the whole auction is a button away, in Play and in
+  stays on the felt; each seat's name tag is red when its side is
+  vulnerable and white when not, as on a bridge board (2026-12-21, the
+  user's ask); the whole auction is a button away, in Play and in
   Bidding training; on a wide screen Bidding training shows it in a panel on
   the right with the bidding box under it, as the desktop table does, and
   drops the button: the user's call, 2026-11-28), the trick on the felt (`TrickFelt`) with a line under it
@@ -154,6 +178,16 @@ remains the reference.
   past 319 calls, the longest legal auction (a stop at 60, as in
   `challenge.ts`, froze a board a person had bid long). `trainer.test.ts` bids
   boards to the end, checks the recap's arithmetic and renders it.
+- **Training history (2026-12-21, the user's ask).** A History button beside
+  the Bidding | Suit play switch lists what you trained, newest first. Bidding:
+  board, contract, vs par, vs robots (filters: below par, below robots); a tap
+  opens the board's full recap again (`Trainer.open`, rebuilt from the log),
+  with the board being bid waiting underneath. Each log entry now keeps the
+  board's calls and alerts; entries saved before have only the score, so
+  their recap shows the deal, par and the robots' auction but says your
+  auction wasn't saved. Suit play keeps every try (`tries` in `shb-suit-v1`,
+  the latest 500: puzzle, layout, your cards; the defenders' cards follow
+  from them) and replays one to its result card (`SuitTrainer.open`).
 - **Suit play (2026-12-06, the user's idea).** The Training tab's second
   mode (`TrainingView`: a Bidding | Suit play switch, kept in
   `shb-training-mode`). One suit in North and South, no trump, a target; you
@@ -225,8 +259,10 @@ remains the reference.
   already imported are skipped. Exported
   and imported in the History tab. `toLin` writes only what LIN holds (deal,
   dealer, vulnerability, calls, alerts as `mb|1S!|an|...|`, cards); `fromLin`
-  rebuilds contract, trick winners and score by **replaying under
-  second-highest rules**, which doubles as validation: out-of-turn cards,
+  rebuilds contract, trick winners and score by **replaying the board under
+  its game's rules**: a Belt board carries `gm|belt|` (our own key; TypeScript
+  only, since `bridge/lin.py` writes second highest), and a board without one
+  is second highest. The replay doubles as validation: out-of-turn cards,
   revokes, illegal calls and duplicate cards are refused, so most LINs from
   ordinary bridge are rejected, and so is a board that stops early (an
   unfinished auction, or play that ends without an `mc` claim): there is

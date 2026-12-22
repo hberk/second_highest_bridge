@@ -20,6 +20,7 @@ import {
   type Card, type Seat, type Side, type Suit, type Vulnerability,
 } from './engine/card';
 import { scoreContract } from './engine/scoring';
+import { BELT, RULESETS, checkRuleset, type Ruleset } from './engine/rulesets';
 import type { TrickLog } from './engine/challenge';
 import type { HistoryRecord } from './saves';
 
@@ -98,6 +99,9 @@ export function toLin(record: HistoryRecord, names?: Partial<Record<Seat, string
   add('md', `${dealer}${LIN_SEATS.map((s) => handToLin(record.initial_hands[s])).join(',')}`);
   add('rh');
   add('ah', `Board ${record.board_num}`);
+  // Ours, not BBO's (its viewer skips keys it doesn't know): the game, when it
+  // isn't second highest, so the file can be read back under the right rules.
+  if (record.ruleset === BELT) add('gm', BELT);
   add('sv', LIN_VUL[record.vulnerability]);
   record.auction_calls.forEach(([, call], i) => {
     const alert = record.bid_alerts[i] ? alertToLin(record.bid_alerts[i]) : '';
@@ -130,8 +134,11 @@ function tokens(text: string): [string, string][] {
 }
 
 /** Every board in a LIN text. A new board starts at each `md` (or a `qx`
- *  that follows one), so a whole session file reads in one call. */
-export function fromLinFile(text: string): HistoryRecord[] {
+ *  that follows one), so a whole session file reads in one call. Each board
+ *  is replayed under the game its own `gm` names, second highest without one.
+ *  `ruleset` is the game the caller knows it to be (a shared board says so
+ *  beside its LIN); a board that names another is refused. */
+export function fromLinFile(text: string, ruleset: string | null = null): HistoryRecord[] {
   const boards: [string, string][][] = [];
   let current: [string, string][] = [];
   let sawDeal = false;
@@ -149,16 +156,27 @@ export function fromLinFile(text: string): HistoryRecord[] {
   if (boards.length > MAX_LIN_BOARDS) {
     throw new LinError(`${boards.length} boards; at most ${MAX_LIN_BOARDS} are read at once`);
   }
-  return boards.map((b, i) => buildRecord(b, i + 1));
+  return boards.map((b, i) => buildRecord(b, i + 1, gameOf(b, ruleset)));
 }
 
-export function fromLin(text: string): HistoryRecord {
-  const records = fromLinFile(text);
+function gameOf(toks: [string, string][], told: string | null): Ruleset {
+  const named = toks.find(([key]) => key === 'gm')?.[1].trim().toLowerCase();
+  if (named !== undefined && !(RULESETS as readonly string[]).includes(named)) {
+    throw new LinError(`Unknown game (gm) '${named}'`);
+  }
+  if (named !== undefined && told !== null && named !== told) {
+    throw new LinError(`The board says it is ${named}, not ${told}`);
+  }
+  return checkRuleset(told ?? named);
+}
+
+export function fromLin(text: string, ruleset: string | null = null): HistoryRecord {
+  const records = fromLinFile(text, ruleset);
   if (records.length !== 1) throw new LinError(`Expected one board, found ${records.length}`);
   return records[0];
 }
 
-function buildRecord(toks: [string, string][], fallbackNum: number): HistoryRecord {
+function buildRecord(toks: [string, string][], fallbackNum: number, ruleset: Ruleset): HistoryRecord {
   let dealer: Seat | null = null;
   let hands: Record<Seat, Card[]> | null = null;
   let vulnerability: Vulnerability = 'None';
@@ -216,7 +234,7 @@ function buildRecord(toks: [string, string][], fallbackNum: number): HistoryReco
   }
   if (!dealer || !hands) throw new LinError('No deal (md) found');
 
-  const auction = new AuctionState(dealer, vulnerability);
+  const auction = new AuctionState(dealer, vulnerability, ruleset);
   for (const call of calls) {
     const who = auction.currentPlayer();
     try {
@@ -228,6 +246,7 @@ function buildRecord(toks: [string, string][], fallbackNum: number): HistoryReco
   const auctionCalls: CallRecord[] = auction.calls.map(([p, c]) => [p, c]);
   const base = {
     board_num: boardNum,
+    ...(ruleset === BELT ? { ruleset: BELT as typeof BELT } : {}),
     dealer,
     vulnerability,
     initial_hands: Object.fromEntries(PLAYERS.map((p) => [p, sortHand(hands![p])])) as Record<Seat, Card[]>,
@@ -253,7 +272,7 @@ function buildRecord(toks: [string, string][], fallbackNum: number): HistoryReco
       if (!left[who].some((h) => sameCard(h, c))) {
         const holder = PLAYERS.find((p) => left[p].some((h) => sameCard(h, c)));
         throw new LinError(`Trick ${i / 4 + 1}: ${cardKey(c)} is not ${who}'s to play`
-          + (holder ? ` (${holder} holds it): not played under second-highest rules?` : ' (already played)'));
+          + (holder ? ` (${holder} holds it): not played under ${ruleset === BELT ? 'Belt' : 'second-highest'} rules?` : ' (already played)'));
       }
       const led = plays.length ? plays[0][1].suit : null;
       if (!legalPlays(left[who], led).some((l) => sameCard(l, c))) {
@@ -263,7 +282,7 @@ function buildRecord(toks: [string, string][], fallbackNum: number): HistoryReco
       plays.push([who, c]);
     }
     if (plays.length < 4) break; // a trick in progress at a claim
-    const winner = resolveTrick(plays, contract.trump);
+    const winner = resolveTrick(plays, contract.trump, ruleset);
     taken[PARTNERSHIP[winner]] += 1;
     tricksLog.push({
       trick_num: tricksLog.length + 1,

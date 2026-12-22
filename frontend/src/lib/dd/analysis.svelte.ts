@@ -107,6 +107,7 @@ export class DdAnalysis {
       leader: this.record.tricks_log[0].leader,
       strain: c.strain,
       plays: this.plays,
+      ruleset: this.record.ruleset ?? null,
     };
     this.error = '';
     this.canRetry = false;

@@ -134,7 +134,7 @@ describe('table flow', () => {
     expect(declarerHands, 'no suit contract declared by you was exercised').toBeGreaterThan(0);
     expect(game.history.length).toBe(finished);
     expect(game.history.every((h) => h.tricks_log.length === 13)).toBe(true);
-  });
+  }, 180_000);   // 40 boards with the sampled search: about 60 s on a slow machine
 
   it('seats the player anywhere: you are always at the bottom, partner across', () => {
     for (const seat of ['North', 'East', 'West'] as Seat[]) {

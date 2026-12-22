@@ -98,4 +98,40 @@ describe('the trainer', () => {
     again.setLevel('hard', true);
     expect(again.puzzle.level).toBe('hard');
   });
+
+  it('keeps every try and replays it exactly', () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } as Storage;
+    let seed = 0.13;
+    const t = new SuitTrainer(storage, () => (seed = (seed * 9301 + 0.49297) % 1));
+    const played = [];
+    for (let n = 0; n < 3; n++) {
+      t.start(true);
+      const p = t.play!;
+      // The last card each time: not always the best line.
+      while (p.turn) {
+        const can = p.playable();
+        const seat = can.N.length ? 'N' : 'S';
+        t.playCard(seat, (seat === 'N' ? can.N : can.S).at(-1)!);
+      }
+      played.push({ id: p.puzzle.id, tricks: p.tricks, kept: p.kept, steps: p.steps });
+      t.next(true);
+    }
+    const again = new SuitTrainer(storage, () => 0.5);
+    expect(again.tries.map((x) => x.id)).toEqual(played.map((x) => x.id));
+    played.forEach((was, i) => {
+      expect(again.open(i)).toBe(true);
+      const v = again.viewing!;
+      expect(v.tricks).toEqual(was.tricks);
+      expect(v.kept).toBe(was.kept);
+      expect(v.steps).toEqual(was.steps);
+    });
+    expect(again.open(null)).toBe(false);
+    expect(again.viewing).toBeNull();
+    // A damaged try is dropped, the rest kept.
+    const saved = JSON.parse(store.get('shb-suit-v1')!);
+    saved.tries.push({ id: 'x' });
+    store.set('shb-suit-v1', JSON.stringify(saved));
+    expect(new SuitTrainer(storage).tries).toHaveLength(3);
+  });
 });

@@ -90,3 +90,10 @@ def seat_to_index(seat: str) -> int:
 
 def index_to_seat(index: int) -> str:
     return PLAYERS[index]
+
+
+def rule_for(ruleset: str | None) -> tuple:
+    """The solver's trick-rule table for a ruleset (``bridge.rulesets``)."""
+    from bridge.rulesets import highest_wins
+    from bridge.solver.bitstate import winner_table
+    return winner_table(highest_wins(ruleset))

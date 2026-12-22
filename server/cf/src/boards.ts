@@ -24,6 +24,7 @@ import type { HistoryRecord } from '../../../frontend/src/lib/saves';
 import {
   MAX_SHARE_BATCH, MAX_SHARE_BYTES, SHARE_MODES, type SharedBoard,
 } from '../../../frontend/src/lib/shareRecord';
+import { BELT, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 import { SUIT_COLUMNS, SUIT_INSERT, SUIT_SCHEMA, suitRowFor, type SuitRow } from './suitPlays';
 import {
   challengeGrade, isChallengeHands, isTrainingDeal, possibleRobotGrade, possibleTrainingRobot, trainingScores,
@@ -54,12 +55,14 @@ export const SCHEMA = `CREATE TABLE IF NOT EXISTS boards (
   robot_play_loss REAL,
   par REAL,
   lin TEXT,
-  claimed INTEGER
+  claimed INTEGER,
+  ruleset TEXT
 )`;
 
-/** `claimed` came after the table was first made (2026-12-07): added to an
- *  older table on first use, and a table that has it already says so. */
-const ADD_CLAIMED = 'ALTER TABLE boards ADD COLUMN claimed INTEGER';
+/** `claimed` (2026-12-07) and `ruleset` (2026-12-21) came after the table was
+ *  first made: added to an older table on first use, and a table that has
+ *  them already says so. An older row's ruleset is null: second highest. */
+const ADD_COLUMNS = ['ALTER TABLE boards ADD COLUMN claimed INTEGER', 'ALTER TABLE boards ADD COLUMN ruleset TEXT'];
 
 /** One row, as inserted (the column order of INSERT below). */
 export interface BoardRow {
@@ -88,11 +91,13 @@ export interface BoardRow {
    *  null with no play (training, passed out). A claim in the LIN is taken
    *  as sent, never checked here. */
   claimed: number | null;
+  /** The game: 'second_highest' or 'belt' (Buy it or belt it). */
+  ruleset: Ruleset;
 }
 
 const COLUMNS: (keyof BoardRow)[] = ['day', 'mode', 'app', 'deal_id', 'board_num', 'dealer', 'vul', 'auction',
   'contract', 'declarer', 'tricks', 'ns_score', 'you', 'robot', 'margin', 'your_bidding_loss', 'your_play_loss',
-  'robot_bidding_loss', 'robot_play_loss', 'par', 'lin', 'claimed'];
+  'robot_bidding_loss', 'robot_play_loss', 'par', 'lin', 'claimed', 'ruleset'];
 const INSERT = `INSERT INTO boards (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -119,25 +124,29 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
   const mode = b.mode as string;
   if (!SHARE_MODES.includes(mode as SharedBoard['mode'])) return 'mode';
   if (typeof b.app !== 'string' || !/^[0-9a-z.-]{1,20}$/.test(b.app)) return 'app';
+  // The game: left out is second highest (and every board before Belt);
+  // Belt says so. Its deals, rules and par are its own.
+  if (b.ruleset !== undefined && b.ruleset !== BELT) return 'ruleset';
+  const ruleset: Ruleset = b.ruleset === BELT ? BELT : SECOND_HIGHEST;
   const empty = {
     day, mode, app: b.app, deal_id: null, contract: null, declarer: null, tricks: null, ns_score: null,
     you: null, robot: null, margin: null, your_bidding_loss: null, your_play_loss: null,
-    robot_bidding_loss: null, robot_play_loss: null, par: null, lin: null, claimed: null,
+    robot_bidding_loss: null, robot_play_loss: null, par: null, lin: null, claimed: null, ruleset,
   };
 
-  if (mode === 'suit') return suitRowFor(b, day);
+  if (mode === 'suit') return ruleset === BELT ? 'ruleset' : suitRowFor(b, day);
 
   if (mode === 'training') {
     // Bidding only: the deal is data/training_deals.json's `deal_id`, dealt
     // as board `board_num`, so only the calls are sent. Your score and par
     // are worked out here; the robots' score must be one the deal allows.
     const t = b.training;
-    if (!isId(b.deal_id) || !isTrainingDeal(b.deal_id)) return 'deal';
+    if (!isId(b.deal_id) || !isTrainingDeal(b.deal_id, ruleset)) return 'deal';
     if (!Number.isInteger(b.board_num) || (b.board_num as number) < 1 || (b.board_num as number) > 1e6) return 'board';
     if (!Array.isArray(b.calls) || b.calls.length > 100 || !b.calls.every((c) => typeof c === 'string' && c.length <= 4)) return 'calls';
     if (!isObject(t) || !isPoints(t.robot_score)) return 'training';
     const n = b.board_num as number;
-    const auction = new AuctionState(DEALER_ROTATION[(n - 1) % 4], VUL_ROTATION[(n - 1) % 16]);
+    const auction = new AuctionState(DEALER_ROTATION[(n - 1) % 4], VUL_ROTATION[(n - 1) % 16], ruleset);
     try {
       for (const c of b.calls as string[]) auction.applyCall(auction.currentPlayer(), c);
     } catch {
@@ -145,8 +154,8 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
     }
     if (!auction.isComplete) return 'calls';
     const contract = auction.getContract();
-    if (!possibleTrainingRobot(b.deal_id, auction.vulnerability, t.robot_score)) return 'robot';
-    const { score, par } = trainingScores(b.deal_id, contract, auction.vulnerability);
+    if (!possibleTrainingRobot(b.deal_id, auction.vulnerability, t.robot_score, ruleset)) return 'robot';
+    const { score, par } = trainingScores(b.deal_id, contract, auction.vulnerability, ruleset);
     return {
       ...empty, deal_id: b.deal_id, board_num: n, dealer: auction.dealer, vul: auction.vulnerability,
       auction: callsText(auction.calls), contract: contractText(contract), declarer: contract?.declarer ?? null,
@@ -159,7 +168,7 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
   if (typeof b.lin !== 'string' || b.lin.length > 4000) return 'lin';
   let r: HistoryRecord;
   try {
-    r = fromLin(b.lin);
+    r = fromLin(b.lin, ruleset);
   } catch {
     return 'lin';
   }
@@ -174,10 +183,10 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
     // The deal must be the one `deal_id` names; your numbers are graded here
     // as the app grades them, and the robot's must be a grade the deal allows.
     const c = b.challenge;
-    if (!isId(b.deal_id) || !isChallengeHands(b.deal_id, r.initial_hands)) return 'deal';
+    if (!isId(b.deal_id) || !isChallengeHands(b.deal_id, r.initial_hands, ruleset)) return 'deal';
     if (!isObject(c) || !isPoints(c.robot) || !isPoints(c.robot_bidding_loss) || !isPoints(c.robot_play_loss)) return 'challenge';
-    if (!possibleRobotGrade(b.deal_id, r.vulnerability, c.robot, c.robot_bidding_loss, c.robot_play_loss)) return 'robot';
-    const g = challengeGrade(b.deal_id, r.contract, r.tricks_taken, r.vulnerability);
+    if (!possibleRobotGrade(b.deal_id, r.vulnerability, c.robot, c.robot_bidding_loss, c.robot_play_loss, ruleset)) return 'robot';
+    const g = challengeGrade(b.deal_id, r.contract, r.tricks_taken, r.vulnerability, ruleset);
     Object.assign(row, {
       deal_id: b.deal_id, you: g.actual, robot: c.robot, margin: g.actual - c.robot,
       your_bidding_loss: g.bidding_loss, your_play_loss: g.play_loss,
@@ -217,9 +226,9 @@ const isSuitRow = (row: BoardRow | SuitRow): row is SuitRow => 'puzzle_id' in ro
 export async function insertRows(db: D1Database, rows: (BoardRow | SuitRow)[]): Promise<void> {
   if (!rows.length) return;
   ready ??= db.batch([db.prepare(SCHEMA), db.prepare(SUIT_SCHEMA)])
-    .then(() => db.prepare(ADD_CLAIMED).run().catch((e: unknown) => {
+    .then(() => Promise.all(ADD_COLUMNS.map((sql) => db.prepare(sql).run().catch((e: unknown) => {
       if (!/duplicate column/i.test(String(e))) throw e;
-    }))
+    }))))
     .catch((e) => { ready = null; throw e; });
   await ready;
   await db.batch(rows.map((row) => isSuitRow(row)

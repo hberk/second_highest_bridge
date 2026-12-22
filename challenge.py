@@ -31,11 +31,17 @@ from typing import Optional
 
 from ai import ai_bid_explained, ai_play, shown_lengths, visible_hands
 from bridge.scoring import score_contract
+import belt
+from bridge.rulesets import BELT, check as check_ruleset, forced_double
 from card import Card
 from game import AuctionState, clockwise_from, resolve_trick
 
 #: Written by research/export_challenge_deals.py.
 LIBRARY_PATH = Path(__file__).resolve().parent / 'data' / 'solved_deals.json'
+#: Buy it or belt it's challenge deals: its own, solved under the highest-card
+#: rule (research/solve_belt_deals.py). Every function here takes `ruleset`;
+#: left out, it is second highest and the library above.
+BELT_LIBRARY_PATH = Path(__file__).resolve().parent / 'data' / 'belt_challenge_deals.json'
 
 SIDES = ('N/S', 'E/W')
 STRAINS = ('C', 'D', 'H', 'S', 'NT')
@@ -46,45 +52,46 @@ PARTNERS = {'N/S': ('North', 'South'), 'E/W': ('East', 'West')}
 #: a handful of calls; this only exists so a bug cannot hang the page.
 _AUCTION_GUARD = 60
 
-_library: Optional[dict] = None
+_libraries: dict[str, dict] = {}
 
 
-def load_library() -> dict:
+def load_library(ruleset: Optional[str] = None) -> dict:
     """The solved deal library, read once. {id: {'hands': ..., 'tricks': ...}},
     `tricks` keyed "<strain>:<declarer>"."""
-    global _library
-    if _library is None:
-        with LIBRARY_PATH.open(encoding='utf-8') as f:
+    ruleset = check_ruleset(ruleset)
+    if ruleset not in _libraries:
+        path = BELT_LIBRARY_PATH if ruleset == BELT else LIBRARY_PATH
+        with path.open(encoding='utf-8') as f:
             data = json.load(f)
-        _library = {d['id']: d for d in data['deals']}
-    return _library
+        _libraries[ruleset] = {d['id']: d for d in data['deals']}
+    return _libraries[ruleset]
 
 
-def deal_ids() -> list[int]:
-    return sorted(load_library())
+def deal_ids(ruleset: Optional[str] = None) -> list[int]:
+    return sorted(load_library(ruleset))
 
 
-def hands_for(deal_id: int) -> dict[str, list[Card]]:
+def hands_for(deal_id: int, ruleset: Optional[str] = None) -> dict[str, list[Card]]:
     """The four hands, rebuilt from stored text.
 
     Deliberately NOT `research.dd_dataset.deal_for`, which reseeds the global
     RNG to regenerate a deal. Doing that inside the app would silently make
     every later `deal()` reproducible too.
     """
-    raw = load_library()[deal_id]['hands']
+    raw = load_library(ruleset)[deal_id]['hands']
     return {seat: [Card(tok[-1], tok[:-1]) for tok in raw[seat].split()]
             for seat in SEATS}
 
 
 def dd_tricks(deal_id: int, strain: str, declaring_side: str,
-              declarer: Optional[str] = None) -> int:
+              declarer: Optional[str] = None, ruleset: Optional[str] = None) -> int:
     """Tricks the declaring side takes in `strain`, with both sides perfect.
 
     The opening lead comes from declarer's left, so the two partners can take
     different numbers of tricks. With `declarer` named, that partner's count;
     without, the better partner's, since a side can choose who declares (par).
     """
-    tricks = load_library()[deal_id]['tricks']
+    tricks = load_library(ruleset)[deal_id]['tricks']
     if declarer is not None:
         return tricks[f"{strain}:{declarer}"]
     return max(tricks[f"{strain}:{seat}"] for seat in PARTNERS[declaring_side])
@@ -120,7 +127,8 @@ CONTRACT_LADDER = tuple((level, strain) for level in range(1, 8) for strain in S
 GAME_LEVEL = {'C': 5, 'D': 5, 'H': 4, 'S': 4, 'NT': 3}
 
 
-def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
+def par_from_tricks(tricks, side: str, vulnerability: str = 'None',
+                    ruleset: Optional[str] = None) -> dict:
     """Duplicate par from a double dummy table: the score both sides reach when
     both bid perfectly, each knowing every card.
 
@@ -146,7 +154,13 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
     stays where it is (bidding past it scores no more), and a doubled sacrifice
     stays at the lowest level that outbids the opponents. Only the contract
     moves, never the score.
+
+    Under BELT (``bridge.rulesets``) no contract stands undoubled: one that
+    fails is doubled, and one that makes is redoubled, since declarer who
+    knows it makes redoubles and the doubler may then pass. `tricks` must then
+    come from the BELT trick rule.
     """
+    belt = forced_double(ruleset)
     other = {'N/S': 'E/W', 'E/W': 'N/S'}
     table = {(strain, s): tricks(strain, s) for strain in STRAINS for s in other}
     n = len(CONTRACT_LADDER)
@@ -159,6 +173,8 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
         contract = _contract(level, strain, owner, vulnerability)
         if taken < level + 6:
             contract['doubled'] = 'X'
+        elif belt:
+            contract['doubled'] = 'XX'
         return {'score': score_for('N/S', contract, taken), 'level': level,
                 'strain': strain, 'side': owner, 'doubled': contract['doubled'],
                 'tricks': taken}
@@ -187,7 +203,7 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
         return outcome
 
     result = dict(opening('N/S', False))
-    if result['strain'] is not None and result['doubled'] == 'None' \
+    if not belt and result['strain'] is not None and result['doubled'] == 'None' \
             and result['level'] < GAME_LEVEL[result['strain']]:
         result['level'] = min(result['tricks'] - 6, GAME_LEVEL[result['strain']] - 1)
     if side == 'E/W':
@@ -195,14 +211,15 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None') -> dict:
     return result
 
 
-def ceiling(deal_id: int, side: str, vulnerability: str = 'None') -> dict:
+def ceiling(deal_id: int, side: str, vulnerability: str = 'None',
+            ruleset: Optional[str] = None) -> dict:
     """The best score `side` could reach on its own, ignoring whether the
     opponents would have competed: what `par` was until 2026-11-06. The app
     no longer shows it; `research/challenge_losses.py` grades against it so
     the "lost in the auction" series in ROBOT_PROGRESS stays comparable."""
     best = None
     for strain in STRAINS:
-        taken = dd_tricks(deal_id, strain, side)
+        taken = dd_tricks(deal_id, strain, side, ruleset=ruleset)
         for level in range(1, 8):
             if level + 6 > taken:
                 break
@@ -216,24 +233,27 @@ def ceiling(deal_id: int, side: str, vulnerability: str = 'None') -> dict:
     return best
 
 
-def par(deal_id: int, side: str, vulnerability: str = 'None') -> dict:
+def par(deal_id: int, side: str, vulnerability: str = 'None',
+        ruleset: Optional[str] = None) -> dict:
     """Duplicate par on a library deal, from `side`: see `par_from_tricks`.
 
     Par counts both sides, so a board the opponents own has a negative par, and
     a side can score above par when the opponents miss their contract."""
-    return par_from_tricks(lambda strain, s: dd_tricks(deal_id, strain, s),
-                           side, vulnerability)
+    return par_from_tricks(lambda strain, s: dd_tricks(deal_id, strain, s, ruleset=ruleset),
+                           side, vulnerability, ruleset)
 
 
-def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None') -> dict:
+def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None',
+                ruleset: Optional[str] = None) -> dict:
     """Play the whole board with robots in all four seats.
 
     Cheap -- `ai_bid` and `ai_play` are pure evaluation, no solver -- so this can
     run inline when the human finishes their board.
     """
-    hands = hands_for(deal_id)
+    ruleset = check_ruleset(ruleset)
+    hands = hands_for(deal_id, ruleset)
     initial = {seat: list(cards) for seat, cards in hands.items()}
-    auction = AuctionState(dealer=dealer, vulnerability=vulnerability)
+    auction = AuctionState(dealer=dealer, vulnerability=vulnerability, ruleset=ruleset)
     # Alerts are captured the same way the live table captures them, so
     # stepping through the robot auction explains each call instead of just
     # showing it. The robots read them too: partner's range, for a penalty
@@ -242,7 +262,8 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None') -> dict:
     guard = 0
     while not auction.is_complete and guard < _AUCTION_GUARD:
         who = auction.current_player()
-        call, why = ai_bid_explained(who, hands[who], auction, alerts)
+        bidder = belt.bid_explained if ruleset == BELT else ai_bid_explained
+        call, why = bidder(who, hands[who], auction, alerts)
         alerts[len(auction.calls)] = why
         auction.apply_call(who, call)
         guard += 1
@@ -251,7 +272,8 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None') -> dict:
     contract = auction.get_contract()
     base = {'contract': contract, 'calls': calls, 'alerts': alerts,
             'initial_hands': initial, 'dealer': dealer,
-            'vulnerability': vulnerability}
+            'vulnerability': vulnerability,
+            **({'ruleset': BELT} if ruleset == BELT else {})}
     if contract is None:
         return {**base, 'declarer_tricks': 0, 'ns_tricks': 0, 'ew_tricks': 0,
                 'tricks_log': [], 'tricks_taken': {'N/S': 0, 'E/W': 0},
@@ -269,12 +291,14 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None') -> dict:
         trick: list[tuple[str, Card]] = []
         trick_leader = leader
         for seat in clockwise_from(leader):
-            card = ai_play(seat, remaining[seat], trick, trump, played,
-                           visible=visible_hands(seat, contract, remaining),
-                           history=[e['plays'] for e in tricks_log], shown=shown)
+            # ai_play by its name here: research swaps it for a traced one.
+            player = belt.play if ruleset == BELT else ai_play
+            card = player(seat, remaining[seat], trick, trump, played,
+                          visible=visible_hands(seat, contract, remaining),
+                          history=[e['plays'] for e in tricks_log], shown=shown)
             remaining[seat].remove(card)
             trick.append((seat, card))
-        winner = resolve_trick(trick, trump)
+        winner = resolve_trick(trick, trump, ruleset)
         taken['N/S' if winner in ('North', 'South') else 'E/W'] += 1
         # Same shape the live table logs, so the existing replayer can step
         # through a robot board with no changes of its own.
@@ -308,6 +332,7 @@ def as_history_record(table: dict, board_num, label: str) -> dict:
     """
     return {
         'board_num': board_num,
+        **({'ruleset': BELT} if table.get('ruleset') == BELT else {}),
         'label': label,
         'dealer': table['dealer'],
         'vulnerability': table['vulnerability'],
@@ -324,7 +349,7 @@ def as_history_record(table: dict, board_num, label: str) -> dict:
 
 def grade(deal_id: int, side: str, contract: Optional[dict],
           declarer_tricks: int, vulnerability: str = 'None',
-          against=None) -> dict:
+          against=None, ruleset: Optional[str] = None) -> dict:
     """Split a board's result into what the auction cost and what the play cost.
 
         par - actual = bidding_loss + play_loss
@@ -337,14 +362,14 @@ def grade(deal_id: int, side: str, contract: Optional[dict],
 
     `against` replaces `par` as the target (`ceiling`, for research).
     """
-    target = (against or par)(deal_id, side, vulnerability)
+    target = (against or par)(deal_id, side, vulnerability, ruleset)
     if contract is None:
         return {'par': target, 'passed_out': True, 'dd_score': 0,
                 'actual': 0, 'bidding_loss': target['score'], 'play_loss': 0,
                 'total_loss': target['score']}
 
     perfect = dd_tricks(deal_id, contract['strain'], contract['side'],
-                        contract.get('declarer'))
+                        contract.get('declarer'), ruleset)
     dd_score = score_for(side, contract, perfect)
     actual = score_for(side, contract, declarer_tricks)
     return {

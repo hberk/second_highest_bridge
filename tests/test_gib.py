@@ -830,6 +830,25 @@ def test_cappelletti_six_four_majors_bid_the_one_suiter():
         gib.CAPPELLETTI_SIX_FOUR = saved
 
 
+def test_light_six_card_major_overcalls_1nt():
+    """The user's board (2026-12-21): P P 1NT on 9 KQT852 A62 942, 9 HCP
+    and 10 JP, passed; 2H makes. A six-card major bids the one-suiter's 2C
+    from 8 JP (CAPPELLETTI_SIX_JP); 7 JP, or a six-card minor, still passes."""
+    calls = ('Pass', 'Pass', '1NT')
+    user = '9S KH QH 10H 8H 5H 2H AD 6D 2D 9C 4C 2C'
+    assert bid(user, *calls, dealer='West') == ('2C', "One long suit, 6+. Artificial.")
+    seven = '8S KH JH 8H 6H 5H 2H QD 3D 2D 7C 4C 2C'
+    assert bid(seven, *calls, dealer='West')[0] == 'Pass'
+    minor = '9S 4S AH 6H 2H KD QD 10D 8D 5D 2D 4C 2C'
+    assert bid(minor, *calls, dealer='West')[0] == 'Pass'
+    saved = gib.CAPPELLETTI_SIX_JP
+    try:
+        gib.CAPPELLETTI_SIX_JP = None
+        assert bid(user, *calls, dealer='West')[0] == 'Pass'
+    finally:
+        gib.CAPPELLETTI_SIX_JP = saved
+
+
 def test_penalty_double_of_1nt_is_for_balanced_hands():
     # The user's deal (2026-11-13): 1NT P P X with 5-1-3-4 15 HCP, partner
     # transferred to hearts on a void in spades, and 2H played on a 5-1 fit.

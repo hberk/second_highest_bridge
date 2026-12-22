@@ -49,6 +49,23 @@ app would make every later `deal()` reproducible. `ai.py` imports no RNG at all
 (the sampled search seeds its own xorshift from the position), so the robot
 table is deterministic and the benchmark cannot drift. A test pins it.
 
+**Buy it or belt it (2026-12-21).** Belt has its own Challenge library,
+`data/belt_challenge_deals.json` (400 deals, seed base 13,000,000), and its own
+Bidding training deals, `data/belt_training_deals.json` (seed base 12,000,000),
+both from `research/solve_belt_deals.py` under the highest-card rule: no hand
+is shared between them or with a second highest set (`tests/test_belt_challenge.py`
+checks). Every function in `challenge.py` / `challenge.ts` takes `ruleset`;
+left out, it is second highest and `solved_deals.json`. Under Belt the robot
+table bids with `belt.bid_explained` and plays with `belt.play`, tricks go to
+the highest card, and par doubles a failing contract and redoubles a making
+one. A Belt log entry and record carry `ruleset: 'belt'`; second highest ones
+carry nothing, so older saves read as before. The TS port's parity is
+`belt_challenge.json` (every tenth Belt deal) in `belt.test.ts`. The forced
+double shows nothing, in the bidding and in the play: when a person runs from
+it GIB reads it as a pass (`belt.FORCED_AS_PASS`), and the sampled play asks
+the Belt bidder, not GIB, which hidden hands bid as they did
+(`belt.BELT_REPLAY`, through `ai._calls_alike`).
+
 ## Measuring card play
 
 - **Head to head**: `research/card_play_h2h.py SWITCH` runs the robot table on
@@ -110,6 +127,13 @@ card (from 2.81 / 0.40 / 2.48 at v0.1.1-alpha).
 - **The auction filters layouts** (`AUCTION_REPLAY`): the endgame and sampled
   searches keep only layouts whose hidden hands the robots' bidder would have
   bid the same (`_calls_alike`).
+- **Partner's discards filter layouts** (`PARTNER_PLAY_REPLAY`,
+  `PARTNER_REPLAY_DISCARDS`): when the layouts disagree on the best card, a
+  defender's endgame search keeps only layouts in which partner's robot
+  makes the most of partner's discards, from the first (`_plays_alike`).
+  Leads and cards that follow suit aren't asked: they run the suit plans, and
+  asking them cost 2.7x the play time. A person's discards are read as a
+  robot's, as their calls are.
 
 These information rules measured within noise; they are kept because a robot
 should play only on what it could know (the user's call, 2026-10-20).
@@ -169,6 +193,12 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
     lead in a suit contract is chosen the same way, from
     `SAMPLED_DEFENCE_CARDS = 8` cards. From 9 cards it measured slightly better
     but its slowest card took 11.2 s on the table server.
+  - `SAMPLED_DEFENCE_LEAD_NT` (2026-12-21): the same in notrump. The suit
+    plan (`_defender_suit_plan`) gives the defence its entries for free, so
+    it never sees a blocked suit: North led the 9♥ from 9-6 into South's
+    K-10-8-5 and had no heart left to put South in. Seated +0.005 tricks
+    (t 0.57); defence after the lead 1.62 → 1.60 a board; table-server
+    timing unchanged (slowest card 5.3 s, 5.7 s without it).
   - The solver is injected (`ai.SAMPLED_SOLVER`, TS `setSampledSolver`); every
     exact solver gives the same values, so it changes the speed, never the
     card. The page (`main.ts`) and the Cloudflare tables (`table-object.ts`)
@@ -274,6 +304,14 @@ user's boards behind most of them; the deal numbers are challenge deals.
   card isn't useless: under partner's lead it pushes partner's card into second
   place.
 - `SAMPLED_DEFENCE_LEAD`, above.
+- `TENACE_LEAD` (2026-12-21, `_away_from_tenace`, `_dummy_choice_last`): after
+  the opening lead, a defender doesn't lead a suit dummy plays last in holding
+  a choice: two cards with an unseen card between them, its best above every
+  unseen card (`TENACE_LEAD_ABOVE = 0`), and my best above dummy's lowest
+  (`TENACE_LEAD_MINE`). Dummy waits for the other three and picks the card
+  that makes its side's second-highest. It leads a safe suit instead (not
+  trumps, not one dummy can ruff), by `_fallback_lead`. The user's 2♠: South's
+  5♦ from K543 into dummy's Q6. It is this game's "don't lead Kx into AQ".
 - **Off**: `RUFF_LEAD`, `FORCE_DUMMY`, `SINGLETON_LEAD`; measured and dropped
   with no code kept: a trump switch against dummy's short suit, not leading into
   dummy's void.
@@ -284,6 +322,13 @@ user's boards behind most of them; the deal numbers are challenge deals.
   partner unseen, plays the suit out over the layouts between partner and
   declarer (`_unseen_partner_plan`), falling back to `_partner_chances`.
   `SECOND_HAND_COVER_DUMMY_LED`: the same with dummy leading, declarer third.
+  `COVER_PARTNER_SIGHT` (2026-12-21, off since 12-22: it gave away tricks card
+  by card; `COVER_PARTNER_SIGHT_SHARE = 0.15`): the
+  plan lets partner see every card of the suit, so of the cards within 15% of
+  its best, second hand plays the one with partner's best `_partner_chances`,
+  the lowest of those. The user's 2♠: West's 9♥ through Q♥ 10♥ 4♥, where the
+  10 lets South's A♥ or K♥ win and the 4 left South to guess. At 0.10 it
+  covers with the Q.
 - `_cover_for_partner`: second hand with partner last and in view covers to
   promote partner's card. `COVER_SUIT_PLAN` (`_cover_suit_plan`,
   `COVER_PLAN_LOW`, `COVER_KEEP_MASTER`): ties broken by playing the suit out,

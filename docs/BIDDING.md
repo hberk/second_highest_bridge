@@ -209,8 +209,9 @@ leave to judgement, where `ai.py`'s previous logic answers.
   the user's DONT-like system; the notrump bidder never uses Stayman or
   transfers.
 - **Cappelletti** over their 1NT, direct only (`CAPPELLETTI_DIRECT_ONLY`):
-  6-4 in the majors bids 2♣, not 2♦ (`CAPPELLETTI_SIX_FOUR`); the 2♦ relay is
-  answered (`RELAY_ANSWER`); our 2♣ over 1NT is the one-suiter, 10+ and not
+  6-4 in the majors bids 2♣, not 2♦ (`CAPPELLETTI_SIX_FOUR`); a six-card major
+  bids below 10 HCP from 8 JP (`CAPPELLETTI_SIX_JP`); the 2♦ relay is
+  answered (`RELAY_ANSWER`); our 2♣ over 1NT is the one-suiter, 10+ (8 JP with a six-card major) and not
   game forcing (`OVER_1NT_2C`, `OVERCALL_AFTER_RESPONSE`).
 - **After their notrump**: a takeout double only over a plain two-level
   transfer completion (`NT_TAKEOUT_TRANSFER_ONLY`). Fourth seat over 1x-P-1NT

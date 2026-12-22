@@ -58,6 +58,23 @@ impl SecondHighest {
         SecondHighest { table }
     }
 
+    /// The highest set bit of every mask instead: ordinary bridge, the trick
+    /// rule of the BELT ruleset (bridge/rulesets.py). The name stays, since
+    /// the table is all the search reads of the rule.
+    pub fn build_highest() -> Self {
+        let size = 1usize << RANKS_PER_SUIT;
+        let mut table = vec![0u8; size];
+        for mask in 1..size {
+            table[mask] = (63 - (mask as u64).leading_zeros()) as u8;
+        }
+        SecondHighest { table }
+    }
+
+    /// True for `build_highest`'s table (BELT): the highest card wins.
+    pub fn is_highest(&self) -> bool {
+        self.table[0b11] == 1
+    }
+
     #[inline(always)]
     pub fn get(&self, mask: u64) -> u32 {
         self.table[mask as usize] as u32

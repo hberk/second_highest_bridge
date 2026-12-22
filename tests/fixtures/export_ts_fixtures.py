@@ -41,6 +41,7 @@ from bridge.scoring import score_contract  # noqa: E402
 from bridge.solver import replay  # noqa: E402
 from bridge import suit_combos  # noqa: E402
 from card import Card, SUITS, RANKS, STRAINS  # noqa: E402
+from bridge.rulesets import BELT  # noqa: E402
 from game import (AuctionState, DEALER_ROTATION, VUL_ROTATION,  # noqa: E402
                   clockwise_from, legal_plays, resolve_trick)
 
@@ -349,6 +350,119 @@ def export_suit_combos() -> list[dict]:
     return out
 
 
+def play_belt_game(hands, dealer, vul, rng: random.Random | None):
+    """One BELT board (bridge/rulesets.py) with the Belt robots (belt.py), the
+    way the web app runs it; with `rng` South is a random human."""
+    import belt
+    from bridge.rulesets import BELT
+    hands = {p: list(h) for p, h in hands.items()}
+    auction = AuctionState(dealer=dealer, vulnerability=vul, ruleset=BELT)
+    calls = []
+    while not auction.is_complete and len(calls) < GUARD:
+        who = auction.current_player()
+        legal = auction.legal_calls()
+        if rng is not None and who == 'South':
+            roll = rng.random()
+            bids = [c for c in legal if c[0].isdigit() and int(c[0]) <= 4]
+            if roll < 0.12 and 'X' in legal:
+                call = 'X'
+            elif (roll < 0.35 or 'Pass' not in legal) and bids:
+                call = rng.choice(bids[:8])
+            else:
+                call = 'Pass' if 'Pass' in legal else 'X'
+            why = None
+        else:
+            call, why = belt.bid_explained(who, hands[who], auction,
+                                           {i: c[2] for i, c in enumerate(calls) if c[2]})
+        calls.append([who, call, why, legal])
+        auction.apply_call(who, call)
+    contract = auction.get_contract()
+    record = {'dealer': dealer, 'vul': vul,
+              'hands': {p: hand_text(h) for p, h in hands.items()},
+              'calls': calls, 'contract': contract, 'plays': [],
+              'tricks': None, 'result': None}
+    if contract is None:
+        return record
+    trump, leader = contract['trump'], contract['leader']
+    shown = shown_lengths([(w, c) for w, c, _, _ in calls],
+                          {i: why for i, (_, _, why, _) in enumerate(calls) if why}, vul)
+    played: list[Card] = []
+    history: list = []
+    taken = {'N/S': 0, 'E/W': 0}
+    for _ in range(13):
+        trick = []
+        for seat in clockwise_from(leader):
+            led = trick[0][1].suit if trick else None
+            if rng is not None and seat == 'South':
+                card = rng.choice(legal_plays(hands[seat], led))
+            else:
+                card = belt.play(seat, hands[seat], trick, trump, played,
+                                 visible=visible_hands(seat, contract, hands),
+                                 history=history, shown=shown)
+            hands[seat].remove(card)
+            trick.append((seat, card))
+            record['plays'].append([seat, tok(card)])
+        winner = resolve_trick(trick, trump, BELT)
+        taken['N/S' if winner in ('North', 'South') else 'E/W'] += 1
+        played.extend(c for _, c in trick)
+        history.append(list(trick))
+        leader = winner
+    record['tricks'] = taken
+    record['result'] = score_contract(contract, taken)
+    return record
+
+
+def _belt_game(i: int, hands) -> dict:
+    human = random.Random(i) if i % 2 else None
+    return play_belt_game(hands, DEALER_ROTATION[i % 4], VUL_ROTATION[i % 16], human)
+
+
+def _belt_solver() -> None:
+    from research.sampled_solver import use_rust_for_belt_if_built
+    use_rust_for_belt_if_built()
+
+
+#: BELT boards replayed by the port's parity test (belt.test.ts).
+BELT_GAMES = 64
+
+
+#: Belt Challenge boards replayed by challenge parity (belt.test.ts): every
+#: tenth deal of the Belt library, robots in all four seats, graded.
+BELT_CHALLENGE_STEP = 10
+
+
+def _belt_challenge_deal(deal_id: int) -> dict:
+    dealer = DEALER_ROTATION[deal_id % 4]
+    vul = VUL_ROTATION[deal_id % 16]
+    table = challenge.robot_table(deal_id, dealer, vul, BELT)
+    return {
+        'deal_id': deal_id, 'dealer': dealer, 'vul': vul,
+        'calls': table['calls'],
+        'alerts': {str(k): v for k, v in table['alerts'].items()},
+        'contract': table['contract'],
+        'plays': [[p, tok(c)] for t in table['tricks_log'] for p, c in t['plays']],
+        'tricks_taken': table['tricks_taken'],
+        'result': table['result'],
+        'grade': challenge.grade(deal_id, 'N/S', table['contract'],
+                                 table['declarer_tricks'], vul, ruleset=BELT),
+        'par': {v: {s: challenge.par(deal_id, s, v, BELT) for s in ('N/S', 'E/W')}
+                for v in VULS},
+    }
+
+
+def export_belt_challenge() -> list[dict]:
+    ids = challenge.deal_ids(BELT)[::BELT_CHALLENGE_STEP]
+    with ProcessPoolExecutor(os.cpu_count(), initializer=_belt_solver) as pool:
+        return list(pool.map(_belt_challenge_deal, ids, chunksize=2))
+
+
+def export_belt_games(n: int) -> list[dict]:
+    rng = random.Random(20261221)
+    deals = [random_deal(rng) for _ in range(n)]
+    with ProcessPoolExecutor(os.cpu_count(), initializer=_belt_solver) as pool:
+        return list(pool.map(_belt_game, range(n), deals, chunksize=4))
+
+
 def write(name: str, data) -> None:
     path = OUT / name
     path.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False),
@@ -362,6 +476,10 @@ def main() -> None:
         sys.exit("export_ts_fixtures.py needs Python 3.12+ (see the docstring); "
                  "on Windows: ./.venv/Scripts/python.exe")
     OUT.mkdir(parents=True, exist_ok=True)
+    write('belt_games.json', export_belt_games(BELT_GAMES))
+    write('belt_challenge.json', export_belt_challenge())
+    if '--only-belt' in sys.argv:
+        return
     games = export_games(GAMES)
     write('games.json', games)
     write('evals.json', export_evals(games))

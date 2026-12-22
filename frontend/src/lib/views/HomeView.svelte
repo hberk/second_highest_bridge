@@ -1,9 +1,11 @@
-<!-- The front door: the name, the one rule that makes this game different, and
-     a way in. The table, the challenge, the rules and the history are all one
+<!-- The front door: pick a game (second highest or Buy it or belt it), then a
+     way in. The table, the challenge, the rules and the history are all one
      tap from here. -->
 <script lang="ts">
   import type { Game } from '../game.svelte';
   import SessionScore from '../components/SessionScore.svelte';
+  import { settings } from '../settings.svelte';
+  import { BELT } from '../engine/rulesets';
 
   let { game, onplay, ontraining, onchallenge, onhowto, onhistory, onsettings, onfriends, shareNotice = false, onsharenoticed }: {
     game: Game;
@@ -22,7 +24,8 @@
 
   /** A board you've started is waiting for you on the table. */
   const started = $derived(game.phase !== 'bidding' || game.calls.some(([p]) => p === game.mySeat));
-  const live = $derived(started && !game.boardOver);
+  const live = $derived(started && !game.boardOver && game.ruleset === settings.game);
+  const belt = $derived(settings.game === BELT);
 </script>
 
 <div class="home">
@@ -42,22 +45,34 @@
     </div>
   {/if}
   <div class="home-hero">
-    <!-- A heart trick: A K 9 4, and the king takes it. -->
+    <!-- A heart trick: A K 9 4. The king takes it in second highest, the ace in Belt. -->
     <div class="home-felt" aria-hidden="true">
-      <div class="home-card" style:transform="rotate(-12deg) translateY(10px)"><span>A</span><span class="home-pip">♥</span></div>
-      <div class="home-card home-winner" style:transform="translateY(-18px)"><span>K</span><span class="home-pip">♥</span></div>
+      <div class="home-card" class:home-winner={belt} style:transform={belt ? 'translateY(-18px)' : 'rotate(-12deg) translateY(10px)'}><span>A</span><span class="home-pip">♥</span></div>
+      <div class="home-card" class:home-winner={!belt} style:transform={belt ? 'rotate(4deg) translateY(8px)' : 'translateY(-18px)'}><span>K</span><span class="home-pip">♥</span></div>
       <div class="home-card" style:transform="rotate(6deg) translateY(6px)"><span>9</span><span class="home-pip">♥</span></div>
       <div class="home-card" style:transform="rotate(14deg) translateY(16px)"><span>4</span><span class="home-pip">♥</span></div>
     </div>
-    <h1 class="home-title">Second-Highest<br />Bridge</h1>
-    <p class="home-tagline">Contract bridge with one twist: the <span class="accent">second-highest</span> card takes the trick.</p>
+    <h1 class="home-title">Bridge, with the rules changed</h1>
+    <p class="home-tagline">Pick a game, then how to play it.</p>
+  </div>
+
+  <div class="games" role="radiogroup" aria-label="Game">
+    <button class="game-tile" role="radio" aria-checked={!belt} onclick={() => (settings.game = 'second_highest')}>
+      <span class="game-name">Second highest</span>
+      <span class="game-rule">The second-highest card takes the trick.</span>
+    </button>
+    <button class="game-tile" role="radio" aria-checked={belt} onclick={() => (settings.game = BELT)}>
+      <span class="game-name">Buy it or belt it</span>
+      <span class="game-rule">Normal bridge. Every contract ends doubled.</span>
+    </button>
   </div>
 
   <nav class="home-actions" aria-label="Start">
     <button class="btn primary full huge" onclick={onplay}>{live ? `Resume board ${game.boardNum}` : 'Play'}</button>
-    <button class="btn ghost full big" onclick={ontraining}>Training</button>
+    <button class="btn ghost full big" onclick={ontraining}>{belt ? 'Bidding training' : 'Training'}</button>
     <button class="btn ghost full big" onclick={onchallenge}>Challenge the robots</button>
-    <button class="btn ghost full big" onclick={onfriends}>Play with friends</button>
+    <button class="btn ghost full big" onclick={onfriends} disabled={belt}>Play with friends</button>
+    <p class="games-note">Friends: second highest only for now</p>
     <div class="home-links">
       <button class="link-btn" onclick={onhowto}>How to play</button>
       <button class="link-btn" onclick={onhistory}>Hand history</button>
@@ -67,6 +82,18 @@
 </div>
 
 <style>
+  .home-title { max-width: 340px; }
+  .games { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 16px; }
+  .game-tile {
+    display: grid; gap: 4px; align-content: start; text-align: left;
+    padding: 14px 14px; border-radius: 16px; border: 1px solid var(--line-2);
+    background: transparent; color: var(--text); font: inherit; cursor: pointer;
+  }
+  .game-tile[aria-checked="true"] { border-color: var(--gold); background: rgba(255, 255, 255, 0.07); }
+  .game-tile[aria-checked="true"] .game-name { color: var(--gold-hi); }
+  .game-name { font-weight: 700; font-size: 17px; }
+  .game-rule { color: var(--dim); font-size: 14px; line-height: 1.35; }
+  .games-note { margin: -4px 0 0; text-align: center; color: var(--dim); font-size: 13px; }
   .share-notice { display: flex; align-items: center; gap: 2px 12px; flex-wrap: wrap; margin: 0 0 8px; }
   .share-notice > span:first-child { flex: 1 1 200px; }
   .share-notice-actions { display: flex; gap: 8px; margin-left: auto; }

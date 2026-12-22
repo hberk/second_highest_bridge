@@ -7,6 +7,7 @@ import { toLin } from './lin';
 import type { CallRecord } from './engine/auction';
 import type { ChallengeLogEntry, HistoryRecord } from './saves';
 import pkg from '../../package.json';
+import { BELT } from './engine/rulesets';
 
 export const SHARE_MODES = ['solo', 'challenge', 'training', 'suit'] as const;
 /** Boards one request carries, and its size, at most (the server's limits). */
@@ -24,6 +25,9 @@ export interface SharedBoard {
   mode: (typeof SHARE_MODES)[number];
   /** The app's version, so a robot change can be told apart in the data. */
   app: string;
+  /** Buy it or belt it's boards say so; left out, second highest. Belt's
+   *  challenge and training ids are its own libraries'. */
+  ruleset?: typeof BELT;
   /** Solo and challenge: the board as LIN, without names or alerts. */
   lin?: string;
   /** Challenge: data/solved_deals.json; training: data/training_deals.json. */
@@ -42,19 +46,21 @@ export interface SharedBoard {
 /** A solo or challenge board, from its Hand history record. */
 export function playedShare(record: HistoryRecord, challenge: ChallengeLogEntry | null): SharedBoard {
   const lin = toLin({ ...record, bid_alerts: {}, label: undefined });
-  if (!challenge) return { v: 1, mode: 'solo', app: pkg.version, lin };
+  const game = record.ruleset === BELT ? { ruleset: BELT as typeof BELT } : {};
+  if (!challenge) return { v: 1, mode: 'solo', app: pkg.version, ...game, lin };
   const { you, robot, your_bidding_loss, your_play_loss, robot_bidding_loss, robot_play_loss } = challenge;
   return {
-    v: 1, mode: 'challenge', app: pkg.version, lin, deal_id: challenge.deal_id,
+    v: 1, mode: 'challenge', app: pkg.version, ...game, lin, deal_id: challenge.deal_id,
     challenge: { you, robot, your_bidding_loss, your_play_loss, robot_bidding_loss, robot_play_loss },
   };
 }
 
 /** A Bidding training board: the deal by its id, and your calls with the robots'. */
 export function trainingShare(dealId: number, boardNum: number, calls: CallRecord[],
-  scores: { score: number; par: number; robotScore: number }): SharedBoard {
+  scores: { score: number; par: number; robotScore: number }, ruleset: string | null = null): SharedBoard {
   return {
-    v: 1, mode: 'training', app: pkg.version, deal_id: dealId, board_num: boardNum,
+    v: 1, mode: 'training', app: pkg.version, ...(ruleset === BELT ? { ruleset: BELT as typeof BELT } : {}),
+    deal_id: dealId, board_num: boardNum,
     calls: calls.map(([, c]) => c),
     training: { score: scores.score, par: scores.par, robot_score: scores.robotScore },
   };

@@ -3352,9 +3352,7 @@ function jamOpenerLott(ctx: Ctx): Decision | null {
 }
 
 function replay(auction: AuctionState, n: number): AuctionState {
-  const a = new AuctionState(auction.dealer, auction.vulnerability);
-  for (const [who, call] of auction.calls.slice(0, n)) a.applyCall(who, call);
-  return a;
+  return auction.replay(n);
 }
 
 /** Any branch's game bid in the jam seat reads the jam's alert, so the same
@@ -6752,7 +6750,7 @@ function defend(ctx: Ctx): Decision | null {
   if (opening === '1NT') {
     const xOk = hcp >= 15 && ctx.ok('X');
     if (xOk && (NT_X_SHAPE === null || h.balanced)) return ['X', '15+ HCP. Penalty.'];
-    if (hcp >= 10) {
+    if (hcp >= 10 || lightOneSuiter(h)) {
       const sixFour = CAPPELLETTI_SIX_FOUR && Math.max(h.len.H, h.len.S) >= 6
         && Math.min(h.len.H, h.len.S) === 4;
       if (sixFour) return ['2C', 'One long suit, 6+. Artificial.'];
@@ -6916,6 +6914,21 @@ export const CAPPELLETTI_DIRECT_ONLY = true;
 /** 6-4 in the majors over their 1NT bids 2♣ (one long suit), not 2♦; 2♦ is
  * for 5-4, 5-5 and 6-5 (the user's pick, 2026-11-22). */
 export const CAPPELLETTI_SIX_FOUR = true;
+
+/** A six-card major overcalls their 1NT below 10 HCP at 8+ judgement
+ * points (the user's pick, 2026-12-21; measured +0.27/+0.46/+0.90 a filtered
+ * board). Null turns each floor off; MAJOR_ONLY keeps it to a major. */
+export const CAPPELLETTI_SIX_JP: number | null = 8;
+export const CAPPELLETTI_SIX_HCP: number | null = null;
+export const CAPPELLETTI_SIX_MAJOR_ONLY = true;
+
+/** A 6+ card suit that may overcall 1NT below 10 HCP. */
+function lightOneSuiter(h: Hand): boolean {
+  if (h.shape[0] < 6) return false;
+  if (CAPPELLETTI_SIX_MAJOR_ONLY && Math.max(h.len.H, h.len.S) < 6) return false;
+  return (CAPPELLETTI_SIX_JP !== null && h.judge >= CAPPELLETTI_SIX_JP)
+    || (CAPPELLETTI_SIX_HCP !== null && h.hcp >= CAPPELLETTI_SIX_HCP);
+}
 
 /** Is partner's first call the first bid after their opening? */
 function directOverOpening(ctx: Ctx): boolean {

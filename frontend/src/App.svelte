@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { Game, type HistoryRecord } from './lib/game.svelte';
   import { Trainer } from './lib/trainer.svelte';
+  import { BELT } from './lib/engine/rulesets';
   import { settings } from './lib/settings.svelte';
   import HomeView from './lib/views/HomeView.svelte';
   import TableView from './lib/views/TableView.svelte';
@@ -36,8 +37,10 @@
     try { navigator.sendBeacon('/visit', document.referrer); } catch { /* never in the way */ }
   }
 
-  const game = new Game();
+  const game = new Game(undefined, undefined, undefined, settings.game);
   const trainer = new Trainer();
+  /** Buy it or belt it's bidding training: its own deals and log. */
+  const beltTrainer = new Trainer(undefined, undefined, BELT);
   const suit = new SuitTrainer();
 
   /** Finished boards, shared anonymously once each is over (share.ts,
@@ -49,12 +52,14 @@
     game.onBoardDone = (record, graded) => {
       if (settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
     };
-    trainer.onRecap = (recap, board) => {
-      if (settings.shareResults) {
-        shareBoard(shareStorage, trainingShare(board.dealId, board.boardNum, board.calls,
-          { score: recap.score, par: recap.par.score, robotScore: recap.robotScore }));
-      }
-    };
+    for (const t of [trainer, beltTrainer]) {
+      t.onRecap = (recap, board) => {
+        if (settings.shareResults) {
+          shareBoard(shareStorage, trainingShare(board.dealId, board.boardNum, board.calls,
+            { score: recap.score, par: recap.par.score, robotScore: recap.robotScore }, t.ruleset));
+        }
+      };
+    }
     suit.onFinish = (play) => {
       if (settings.shareResults) shareBoard(shareStorage, suitShare(play.puzzle.id, play.west, play.tricks, play.kept));
     };
@@ -130,6 +135,13 @@
     window.scrollTo(0, 0);
   }
 
+  /** Play the game picked on Home. A board of the other game is put away
+   *  for a new one under the picked rules; your own board carries on. */
+  function play(): void {
+    if (game.ruleset !== settings.game) game.newBoard();
+    go('table');
+  }
+
   /** From a finished challenge board to the review of both boards. */
   async function review(): Promise<void> {
     go('challenge');
@@ -140,6 +152,11 @@
   $effect(() => {
     settings.applyDeck();
     settings.save();
+  });
+  // The next solo board is dealt under the game picked on Home.
+  $effect(() => {
+    const picked = settings.game;
+    untrack(() => { game.nextRuleset = picked; });
   });
   // Reacts to the setting only; switching it on mid-trick plays a card that
   // is already forced.
@@ -156,7 +173,7 @@
 
 {#snippet section()}
   {#if screen === 'training'}
-    <TrainingView {trainer} {suit} />
+    <TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} {suit} belt={settings.game === BELT} />
   {:else if screen === 'challenge'}
     <ChallengeView {game} ondealt={() => go('table')} />
   {:else if screen === 'howto'}
@@ -167,7 +184,7 @@
 {/snippet}
 
 {#if screen === 'home'}
-  <HomeView {game} onplay={() => go('table')} ontraining={() => go('training')} onchallenge={() => go('challenge')}
+  <HomeView {game} onplay={play} ontraining={() => go('training')} onchallenge={() => go('challenge')}
     onhowto={() => go('howto')} onhistory={() => go('history')} onsettings={() => (settingsOpen = true)}
     onfriends={playWithFriends} shareNotice={SHARING && settings.shareResults && !settings.shareNoticeSeen}
     onsharenoticed={() => (settings.shareNoticeSeen = true)} />
@@ -193,7 +210,7 @@
 {:else if screen === 'training'}
   <div class="tabbed-table">
     <TabStrip {screen} {game} onnav={go} />
-    <div class="tabbed"><TrainingView {trainer} {suit} /></div>
+    <div class="tabbed"><TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} {suit} belt={settings.game === BELT} /></div>
   </div>
 {:else if screen !== 'howto'}
   <div class="screen">

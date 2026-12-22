@@ -12,6 +12,8 @@ import { grade, robotTable } from '../../../frontend/src/lib/engine/challenge';
 import { contractScore, robotAuction, trainingPar } from '../../../frontend/src/lib/trainingDeals';
 import type { ChallengeLogEntry, HistoryRecord } from '../../../frontend/src/lib/saves';
 import type { CallRecord } from '../../../frontend/src/lib/engine/auction';
+import { BELT } from '../../../frontend/src/lib/engine/rulesets';
+import { setSampledCards } from '../../../frontend/src/lib/engine/belt';
 
 const DAY = '2026-11-28';
 const RANKS = 'AKQJT98765432';
@@ -119,6 +121,49 @@ describe('a shared board becomes one anonymous row', () => {
     expect(rowFor({ ...b, deal_id: 99_999 }, DAY)).toBe('deal');
   });
 
+  it('labels every row with its game: second highest unless the board says Belt', () => {
+    expect((rowFor(solo(), DAY) as BoardRow).ruleset).toBe('second_highest');
+    expect((rowFor(challengeBoard(), DAY) as BoardRow).ruleset).toBe('second_highest');
+    expect(rowFor({ ...solo(), ruleset: 'poker' } as never, DAY)).toBe('ruleset');
+    // A second highest board sent as Belt: 1♠ can't be passed out there.
+    expect(rowFor({ ...solo(), ruleset: BELT }, DAY)).toBe('lin');
+  });
+
+  it('grades a Belt challenge board on Belt\'s own deal, rules and par', () => {
+    setSampledCards(4);     // the robots' sampled play is slow without WebAssembly
+    const t = robotTable(0, 'North', 'None', BELT);
+    setSampledCards(10);
+    const record = { board_num: 1, ruleset: BELT, dealer: 'North', vulnerability: 'None', initial_hands: t.initial_hands,
+      auction_calls: t.calls, bid_alerts: {}, contract: t.contract, passed_out: t.contract === null,
+      tricks_log: t.tricks_log, tricks_taken: t.tricks_taken, result: t.result } as HistoryRecord;
+    const g = grade(0, 'N/S', t.contract, t.declarer_tricks, 'None', BELT);
+    const entry: ChallengeLogEntry = { deal_id: 0, ruleset: BELT, board_num: 1, you: g.actual, robot: g.actual, margin: 0,
+      your_bidding_loss: g.bidding_loss, your_play_loss: g.play_loss,
+      robot_bidding_loss: g.bidding_loss, robot_play_loss: g.play_loss };
+    const shared = playedShare(record, entry);
+    expect(shared.ruleset).toBe(BELT);
+    const row = rowFor(shared, DAY) as BoardRow;
+    expect(row).toMatchObject({ mode: 'challenge', ruleset: 'belt', deal_id: 0, you: g.actual, par: g.par.score,
+      robot_bidding_loss: g.bidding_loss });
+    expect(row.contract === null || /X/.test(row.contract)).toBe(true);
+    // The same board without the label is refused: it doesn't replay under
+    // second highest's rules, and second highest's deal 0 has other cards.
+    expect(['lin', 'deal']).toContain(rowFor({ ...shared, ruleset: undefined }, DAY));
+    // A solo Belt board keeps its label too.
+    expect((rowFor(playedShare(record, null), DAY) as BoardRow).ruleset).toBe('belt');
+  });
+
+  it('scores a Belt training board on Belt\'s own deals', () => {
+    const { robots } = robotAuction(5, 1, BELT);
+    const calls = robots.calls as CallRecord[];
+    const robot = contractScore(5, robots.getContract(), BELT).score;
+    const b = trainingShare(5, 1, calls, { score: 0, par: 0, robotScore: robot }, BELT);
+    const row = rowFor(b, DAY) as BoardRow;
+    expect(row).toMatchObject({ mode: 'training', ruleset: 'belt', deal_id: 5, you: robot, robot,
+      par: trainingPar(5, 'None', BELT).score });
+    expect(rowFor({ ...b, mode: 'suit' } as never, DAY)).toBe('ruleset');
+  });
+
   it('checks a full batch in a few milliseconds (a Worker request gets 10 ms of CPU)', () => {
     const text = JSON.stringify({ boards: Array.from({ length: 20 }, (_, i) => (i % 2 ? challengeBoard() : solo())) });
     rowsFor(text);
@@ -202,7 +247,7 @@ describe('the Worker stores a batch in D1', () => {
     expect((await post(JSON.stringify({ boards: [solo()] }), 'null', 'same-origin')).status).toBe(200);
     const rows = await (await fetch(`${url}/dev/boards`)).json() as BoardRow[];
     expect(rows.length).toBe(2);
-    expect(rows[0]).toMatchObject({ mode: 'solo', contract: '1S', tricks: 13, claimed: 0 });
+    expect(rows[0]).toMatchObject({ mode: 'solo', contract: '1S', tricks: 13, claimed: 0, ruleset: 'second_highest' });
     expect(rows[0].day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(JSON.stringify(rows)).not.toContain('127.0.0.1');
     // Nothing to store costs no limit; the limit counts boards, not requests.

@@ -6,7 +6,8 @@
 //! calls `load`, then `analyse(i)` for the decisions it wants, latest first:
 //! the endgame is cheap and fills the table the earlier tricks reuse.
 //!
-//! Input words: [leader seat, trump (0-3 = C D H S, 4 = notrump), table slots,
+//! Input words: [leader seat, trump (0-3 = C D H S, 4 = notrump; plus
+//! HIGHEST_FLAG for BELT, where the highest card wins), table slots,
 //! play count, then each seat's hand as two words (low 32 bits, high 20),
 //! North East South West, then the plays as card numbers (13 * suit + rank,
 //! rank 0 = the 2), in play order]. Seats are 0-3 = North East South West.
@@ -25,6 +26,9 @@ use solver_rs::bitstate::{Position, SecondHighest};
 use solver_rs::search::Search;
 use std::cell::RefCell;
 
+/// Set in the trump word to solve under BELT's rule (the highest card wins).
+const HIGHEST_FLAG: u32 = 0x100;
+
 struct Board {
     engine: Search<'static>,
     /// The position before each play.
@@ -36,6 +40,8 @@ struct Board {
 
 thread_local! {
     static SH: &'static SecondHighest = Box::leak(Box::new(SecondHighest::build()));
+    /// BELT's rule, the highest card wins: asked for by HIGHEST_FLAG.
+    static HIGH: &'static SecondHighest = Box::leak(Box::new(SecondHighest::build_highest()));
     static BOARD: RefCell<Option<Board>> = const { RefCell::new(None) };
     static INPUT: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
     static OUTPUT: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
@@ -68,7 +74,9 @@ pub extern "C" fn load() -> i32 {
     if words.len() < 12 {
         return -1;
     }
-    let (leader, trump_word, limit, count) = (words[0], words[1], words[2], words[3] as usize);
+    let (leader, rule_word, limit, count) = (words[0], words[1], words[2], words[3] as usize);
+    let highest = rule_word & HIGHEST_FLAG != 0;
+    let trump_word = rule_word & !HIGHEST_FLAG;
     if leader > 3 || trump_word > 4 || words.len() != 12 + count || count > 52 {
         return -1;
     }
@@ -86,7 +94,7 @@ pub extern "C" fn load() -> i32 {
     if hands.iter().any(|h| h.count_ones() != size) || count > 4 * size as usize {
         return -2;
     }
-    let sh = SH.with(|s| *s);
+    let sh = if highest { HIGH.with(|s| *s) } else { SH.with(|s| *s) };
     let mut position = Position::new(hands, leader, trump);
     let mut positions = Vec::with_capacity(count);
     for (i, &card) in words[12..].iter().enumerate() {

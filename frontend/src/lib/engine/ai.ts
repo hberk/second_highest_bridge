@@ -3,14 +3,16 @@
 // ai.py and docs/BIDDING.md -- read those before changing anything. engine.test.ts
 // holds this file to the Python engine's exact calls, alerts and cards.
 import {
-  RANKS, RANK_VALUE, SUITS, maxBy, minBy, parseBid, value, cardKey, card, sortHand,
+  RANKS, RANK_VALUE, SUITS, maxBy, minBy, parseBid, value, cardKey, card, sameCard, sortHand,
   type Card, type Seat, type Suit, type Vulnerability,
 } from './card';
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
 import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, LOTT_MAX, nameTheSuit, REOPEN, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
-// meanings.ts imports this module; its functions are only called, never at load.
+import { BELT, type Ruleset } from './rulesets';
+// belt.ts and meanings.ts import this module; their functions are only called, never at load.
+import { beltBidExplained } from './belt';
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
 
 const AI_TAG = '__ai__';
@@ -1066,8 +1068,7 @@ function doubleIsFree(auction: AuctionState): boolean {
   const key = `${auction.dealer}|${auction.vulnerability}|${auction.calls.map(([, c]) => c).join(' ')}`;
   let free = FREE.get(key);
   if (free === undefined) {
-    const here = new AuctionState(auction.dealer, auction.vulnerability);
-    for (const [p, c] of auction.calls) here.applyCall(p, c);
+    const here = auction.replay();
     const who = here.currentPlayer();
     const rnd = prng(seedOf(here));
     sampling = true;
@@ -2345,12 +2346,13 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   let choice: Card;
   if (!trick.length) {
     let sure: Card | null = null;
+    let ruffed: Card | null = null;
     const draw = DRAW_TRUMPS ? drawPlan(player, hand, trump, played, visible, history, shown, count) : null;
     const chosen = (draw === FUTILE_DRAW ? null : draw)
       ?? (ENTRY_TO_DRAW ? entryToDraw(player, hand, trump, played, visible, history, shown, count) : null)
       ?? (RUFF_LEAD ? ruffLead(player, hand, trump, played, visible, count) : null)
       ?? (RUN_LONG_SUIT ? runLongSuit(player, hand, trump, played, visible, history, shown, count) : null)
-      ?? (RUFF_RETURN && !(PARTNERS[player] in visible) ? ruffReturn(player, hand, trump, history, visible, shown, count) : null)
+      ?? (RUFF_RETURN && !(PARTNERS[player] in visible) ? (ruffed = ruffReturn(player, hand, trump, history, visible, shown, count)) : null)
       ?? (SURE_LEAD ? (sure = sureLead(player, hand, trump, played, visible, history, count)) : null)
       ?? (shown && !(PARTNERS[player] in visible) ? fitLead(player, hand, trump, shown, history, visible, count) : null)
       ?? (NT_DEFENCE_SUIT ? ntDefenceSuit(player, hand, trump, history, visible, count) : null)
@@ -2384,6 +2386,10 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
         choice = sureLeadDeclarer(player, hand, trump, played, visible, history, choice.suit, count) ?? choice;
       }
       if (FORCE_DUMMY && choice.suit === trump) choice = forceDummy(player, hand, trump, visible, played, count) ?? choice;
+    }
+    if (TENACE_LEAD && played.length && !(sure !== null && sameCard(choice, sure))
+        && !(ruffed !== null && sameCard(choice, ruffed))) {
+      choice = awayFromTenace(player, hand, trump, played, visible, history, shown, choice, count);
     }
   }
   else if (trick.length === 3) {
@@ -2444,7 +2450,8 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   if (!searched && SAMPLED_SEARCH && history !== null && Object.keys(visible).length > 0
       && legal.length > 1
       && (PARTNERS[player] in visible ? hand.length <= SAMPLED_SEARCH_CARDS
-        : SAMPLED_DEFENCE_LEAD && !trick.length && trump !== null && (SUITS as readonly string[]).includes(trump)
+        : SAMPLED_DEFENCE_LEAD && !trick.length
+          && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT)
           && hand.length <= SAMPLED_DEFENCE_CARDS)) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, history, legal, shown, count);
     if (totals) {
@@ -2719,6 +2726,10 @@ function discardSuitPlan(player: Seat, hand: Card[], trick: AnyPlay[], trump: st
 // ── Second hand, dummy third and partner last, unseen (see ai.py) ───────────
 
 export const SECOND_HAND_COVER = true;
+/** Of the cards the suit plan scores within COVER_PARTNER_SIGHT_SHARE of its
+ *  best, second hand plays the one with partner's best one-trick chances (see ai.py). */
+export const COVER_PARTNER_SIGHT: boolean = false;
+export const COVER_PARTNER_SIGHT_SHARE = 0.15;
 /** ...and also when dummy led, declarer third and partner last (see ai.py). */
 export const SECOND_HAND_COVER_DUMMY_LED = true;
 
@@ -2871,8 +2882,17 @@ function coverUnseenPartner(player: Seat, hand: Card[], legal: Card[], trick: An
     scores = partnerChances(player, hand, legal, trick, trump, played, visible, history, count);
   }
   const best = Math.max(...scores.values());
-  if (scores.get(cardKey(choice))! >= best - 1e-9) return choice;
-  return minBy(legal.filter((c) => scores!.get(cardKey(c))! >= best - 1e-9), (c) => [value(c)]);
+  let tied = COVER_PARTNER_SIGHT
+    ? legal.filter((c) => scores!.get(cardKey(c))! >= best * (1 - COVER_PARTNER_SIGHT_SHARE) - 1e-9)
+    : legal.filter((c) => scores!.get(cardKey(c))! >= best - 1e-9);
+  if (COVER_PARTNER_SIGHT && tied.length > 1 && PLAYERS[(PLAYERS.indexOf(player) + 1) % 4] in visible) {
+    // Partner can't see my cards: the cover that lets partner's honour win (see ai.py).
+    const chances = partnerChances(player, hand, tied, trick, trump, played, visible, history, count);
+    const top = Math.max(...chances.values());
+    tied = tied.filter((c) => chances.get(cardKey(c))! >= top - 1e-9);
+  }
+  if (tied.some((c) => sameCard(c, choice))) return choice;
+  return minBy(tied, (c) => [value(c)]);
 }
 
 /** After dummy's best reply to each card, the chance partner holds a card that
@@ -2913,9 +2933,11 @@ export const SHARED_POSITIONS = true;
 const POSITION_MEMO = new Map<number, Map<string, number>>();
 const POSITION_MEMO_MAX = 600_000;
 
-function positionMemo(trump: number): Map<string, number> {
-  let table = POSITION_MEMO.get(trump);
-  if (!table) { table = new Map(); POSITION_MEMO.set(trump, table); }
+function positionMemo(trump: number, highest = false): Map<string, number> {
+  // Belt's rule (the highest card wins) keeps its own tables: same positions, other values.
+  const id = highest ? 100 + trump : trump;
+  let table = POSITION_MEMO.get(id);
+  if (!table) { table = new Map(); POSITION_MEMO.set(id, table); }
   if (table.size > POSITION_MEMO_MAX) table.clear();
   return table;
 }
@@ -2943,6 +2965,54 @@ export const PARTNER_LEAD_MIN = 5;
 export const PARTNER_HONOUR_LEAD = true;
 export const PARTNER_HONOUR_JUDGE = 4;
 export const FIT_LEAD_MIN = 3;
+
+/** A defender after the opening lead doesn't lead a suit where dummy plays last
+ *  with a choice while another suit is safe (see ai.py, "Leading into dummy's choice"). */
+export const TENACE_LEAD = true;
+export const TENACE_LEAD_MINE = 1;
+export const TENACE_LEAD_ABOVE = 0;
+
+/** Dummy plays fourth to my lead in `suit` holding two of its cards with an
+ *  unseen card between them, its best above all but TENACE_LEAD_ABOVE unseen. */
+export function dummyChoiceLast(player: Seat, hand: Card[], suit: string,
+  visible: Partial<Record<Seat, Card[]>>, count: TableCount): boolean {
+  const dummy = PLAYERS[(PLAYERS.indexOf(player) + 3) % 4];
+  const cards = (visible[dummy] ?? []).filter((c) => c.suit === suit).map(value).sort((a, b) => a - b);
+  if (cards.length < 2) return false;
+  const unseen = count.unseenIn(suit);
+  let gap = false;
+  for (let k = 0; k + 1 < cards.length && !gap; k++) {
+    gap = unseen.some((u) => cards[k] < u && u < cards[k + 1]);
+  }
+  if (!gap) return false;
+  if (unseen.filter((u) => u > cards[cards.length - 1]).length > TENACE_LEAD_ABOVE) return false;
+  if (TENACE_LEAD_MINE) {
+    const mine = hand.filter((c) => c.suit === suit).map(value);
+    return mine.length > 0 && Math.max(...mine) > cards[0];
+  }
+  return true;
+}
+
+/** `choice`, or a lead in another suit when `choice` leads into dummy's choice
+ *  and a safe suit is left: not trumps, not dummy's choice, not one dummy can ruff. */
+function awayFromTenace(player: Seat, hand: Card[], trump: string | null, played: Card[],
+  visible: Partial<Record<Seat, Card[]>>, history: AnyPlay[][] | null, shown: Shown | null,
+  choice: Card, count: TableCount): Card {
+  const partner = PARTNERS[player];
+  const dummy = PLAYERS[(PLAYERS.indexOf(player) + 3) % 4];
+  if (partner in visible || !(dummy in visible)) return choice;
+  if (!dummyChoiceLast(player, hand, choice.suit, visible, count)) return choice;
+  const dummySuits = new Set<string>(visible[dummy]!.map((c) => c.suit));
+  const safe = hand.filter((c) => c.suit !== trump && c.suit !== choice.suit
+    && !dummyChoiceLast(player, hand, c.suit, visible, count)
+    && (trump === null || !dummySuits.has(trump) || dummySuits.has(c.suit)));
+  if (!safe.length) return choice;
+  let pick = fallbackLead(player, safe, trump, played, visible, count);
+  if (DEFENDER_SUIT_PLAN) {
+    pick = defenderSuitPlan(player, hand, trump, played, visible, history, shown, pick, count) ?? pick;
+  }
+  return pick;
+}
 export const RUFF_RETURN = true;
 export const SHORT_LEAD_RETURN = true;
 export const SHORT_LEAD_PCT = 20;
@@ -2957,6 +3027,8 @@ export interface ShownAuction {
   vulnerability: Vulnerability;
   calls: [Seat, string][];
   alerts: Record<number, string>;
+  /** Belt's play marks its auctions, so the Belt bidder is asked. */
+  ruleset?: Ruleset;
   key?: string;
 }
 
@@ -3181,7 +3253,7 @@ type BitHands = number[];
 /** A play in a trick: seat * 64 + 13 * suit + rank. */
 const NS_SEAT = [true, false, true, false];
 /** The seat winning a full trick: resolveTrick's rule on bit numbers. */
-function bitWinner(trick: number[], trump: number): number {
+function bitWinner(trick: number[], trump: number, highest = false): number {
   let suit = ((trick[0] & 63) / 13) | 0;
   if (trump >= 0 && trick.some((t) => (((t & 63) / 13) | 0) === trump)) suit = trump;
   let top = -1, second = -1, topSeat = -1, secondSeat = -1;
@@ -3191,7 +3263,7 @@ function bitWinner(trick: number[], trump: number): number {
     if (b > top) { second = top; secondSeat = topSeat; top = b; topSeat = t >> 6; }
     else if (b > second) { second = b; secondSeat = t >> 6; }
   }
-  return second >= 0 ? secondSeat : topSeat;
+  return second >= 0 && !highest ? secondSeat : topSeat;
 }
 
 /** The memory's key: the leader and each suit's unplayed cards renumbered
@@ -3219,13 +3291,13 @@ function relativeKey(leader: number, hands: BitHands): string {
 /** Tricks for N/S from here, both sides perfect (see ai.py `_bit_search`).
  *  The memo holds (lo, hi) bounds packed as lo * 16 + hi; `trump` is -1 in NT. */
 function bitSearch(hands: BitHands, trick: number[], leader: number, trump: number,
-  memo: Map<string, number>, alpha = -1, beta = 14): number {
+  memo: Map<string, number>, alpha = -1, beta = 14, highest = false): number {
   if (trick.length === 4) {
-    const winner = bitWinner(trick, trump);
+    const winner = bitWinner(trick, trump, highest);
     const won = NS_SEAT[winner] ? 1 : 0;
     const w = 4 * winner;
     if (!(hands[w] | hands[w + 1] | hands[w + 2] | hands[w + 3])) return won;
-    return won + bitSearch(hands, [], winner, trump, memo, alpha - won, beta - won);
+    return won + bitSearch(hands, [], winner, trump, memo, alpha - won, beta - won, highest);
   }
   let key: string | null = null;
   if (!trick.length) {
@@ -3272,7 +3344,7 @@ function bitSearch(hands: BitHands, trick: number[], leader: number, trump: numb
       previous = r;
       hands[s4 + suit] = held ^ low;
       trick.push(seat * 64 + 13 * suit + r);
-      const v = bitSearch(hands, trick, leader, trump, memo, alpha, beta);
+      const v = bitSearch(hands, trick, leader, trump, memo, alpha, beta, highest);
       trick.pop();
       hands[s4 + suit] = held;
       if (ours) { if (v > best) { best = v; if (best > alpha) alpha = best; } }
@@ -3320,7 +3392,7 @@ const REPLAY_AUCTIONS = 8;
 function callsAlike(seat: Seat, cards: Card[], auction: ShownAuction): number {
   const calls = auction.calls;
   if (auction.key === undefined) {
-    auction.key = JSON.stringify([auction.vulnerability, calls,
+    auction.key = JSON.stringify([auction.ruleset ?? null, auction.vulnerability, calls,
       Object.entries(auction.alerts).sort((x, y) => Number(x[0]) - Number(y[0]))]);
   }
   const hand = sortHand(cards);
@@ -3333,20 +3405,91 @@ function callsAlike(seat: Seat, cards: Card[], auction: ShownAuction): number {
   const memoKey = `${seat}|${hand.map(cardKey).join(',')}`;
   const hit = memo.get(memoKey);
   if (hit !== undefined) return hit;
-  const state = new AuctionState(calls[0][0], auction.vulnerability);
+  const bidder = auction.ruleset === BELT ? beltBidExplained : aiBidExplained;
+  const state = new AuctionState(calls[0][0], auction.vulnerability, auction.ruleset ?? null);
   let alike = 0;
   for (let i = 0; i < calls.length; i++) {
     const [who, call] = calls[i];
     if (who === seat) {
       const said: Record<number, string> = {};
       for (const [j, a] of Object.entries(auction.alerts)) if (Number(j) < i) said[Number(j)] = a;
-      if (aiBidExplained(seat, hand, state, said)[0] !== call) break;
+      if (bidder(seat, hand, state, said)[0] !== call) break;
       alike++;
     }
     state.applyCall(who, call);
   }
   if (memo.size > REPLAY_MEMO_MAX) memo.clear();
   memo.set(memoKey, alike);
+  return alike;
+}
+
+// ── The endgame search reads partner's plays (see ai.py) ─────────────────────
+
+/** The endgame search keeps the layouts in which partner (hidden) plays the
+ *  most of its cards as it did, from the first (measurement switch). */
+export const PARTNER_PLAY_REPLAY = true;
+/** Only partner's discards are asked (leads and cards that follow suit run the
+ *  robots' suit plans, which made the replay cost 2.7x the play time). */
+export const PARTNER_REPLAY_DISCARDS = true;
+let inPlayReplay = false;
+/** seat, thirteen cards, the plays so far -> the card the robots play. */
+const PLAY_REPLAY_MEMO = new Map<string, Card>();
+const PLAY_REPLAY_MEMO_MAX = 200_000;
+
+/** How many of `seat`'s plays (discards only with PARTNER_REPLAY_DISCARDS),
+ *  from the first, the robots' card play makes holding these thirteen
+ *  `cards`. A hand in view held then its cards now and those it played after
+ *  that moment. */
+function playsAlike(seat: Seat, cards: Card[], history: AnyPlay[][], trick: AnyPlay[],
+  trump: string | null, visible: Partial<Record<Seat, Card[]>>, shown: Shown | null): number {
+  const tricks: AnyPlay[][] = [...history, ...(trick.length ? [[...trick]] : [])];
+  // Sorted as a dealt hand is: the rules break some ties by the hand's order.
+  let hand = sortHand(cards);
+  const played: Card[] = [];
+  let alike = 0;
+  const handKey = sortHand(cards).map(cardKey).join(',');
+  const shownKey = JSON.stringify(shown ?? null);
+  const saved = inPlayReplay;
+  inPlayReplay = true;
+  try {
+    for (let i = 0; i < tricks.length; i++) {
+      const plays = tricks[i];
+      for (let j = 0; j < plays.length; j++) {
+        const [who, c] = plays[j];
+        if (who !== seat) continue;
+        if (PARTNER_REPLAY_DISCARDS && (j === 0 || c.suit === plays[0][1].suit)) {
+          hand = hand.filter((x) => cardKey(x) !== cardKey(c));   // a lead or a card that follows: not asked
+          continue;
+        }
+        const view: Partial<Record<Seat, Card[]>> = {};
+        for (const [other, now] of Object.entries(visible) as [Seat, Card[]][]) {
+          if (other === seat) continue;
+          const later = [plays.slice(j), ...tricks.slice(i + 1)]
+            .flatMap((t) => t.filter(([p]) => p === other).map(([, x]) => x));
+          view[other] = [...now, ...later];
+        }
+        const key = [seat, trump, handKey,
+          tricks.slice(0, i).flat().map(([p, x]) => p + cardKey(x)).join(','),
+          plays.slice(0, j).map(([p, x]) => p + cardKey(x)).join(','),
+          (Object.entries(view) as [Seat, Card[]][]).sort((x, y) => (x[0] < y[0] ? -1 : 1))
+            .map(([o, v]) => o + ':' + sortHand(v).map(cardKey).join(',')).join(';'),
+          shownKey].join('|');
+        let got = PLAY_REPLAY_MEMO.get(key);
+        if (got === undefined) {
+          got = aiPlay(seat, [...hand], plays.slice(0, j), trump, [...played], view,
+            tricks.slice(0, i).map((t) => [...t]), shown);
+          if (PLAY_REPLAY_MEMO.size >= PLAY_REPLAY_MEMO_MAX) PLAY_REPLAY_MEMO.clear();
+          PLAY_REPLAY_MEMO.set(key, got);
+        }
+        if (cardKey(got) !== cardKey(c)) return alike;
+        alike++;
+        hand = hand.filter((x) => cardKey(x) !== cardKey(c));
+      }
+      for (const [, x] of plays) played.push(x);
+    }
+  } finally {
+    inPlayReplay = saved;
+  }
   return alike;
 }
 
@@ -3390,8 +3533,8 @@ function endgameTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
       if (best) fitting = fitting.filter((_, i) => alike[i] === best);
     });
   }
+  const values: Map<string, number>[] = [];
   for (const [a, b] of fitting) {
-    layouts++;
     const hands: Record<string, Card[]> = {};
     for (const [seat, cards] of Object.entries(known)) hands[seat] = [...cards];
     hands[first] = a;
@@ -3407,14 +3550,36 @@ function endgameTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
     let cardsLeft = trick.length;
     for (const p of PLAYERS) cardsLeft += hands[p].length;
     const left = cardsLeft / 4;
+    const tricks = new Map<string, number>();
     for (const c of legal) {
       const at = 4 * me + suitIndex(c.suit);
       masks[at] ^= 1 << value(c);
       const ns = bitSearch(masks, [...bitsTrick, me * 64 + 13 * suitIndex(c.suit) + value(c)],
         PLAYERS.indexOf(leader), trumpBit, bounds);
-      totals.set(cardKey(c), totals.get(cardKey(c))! + (side === 'N/S' ? ns : left - ns));
+      tricks.set(cardKey(c), side === 'N/S' ? ns : left - ns);
       masks[at] ^= 1 << value(c);
     }
+    values.push(tricks);
+  }
+  // Partner's plays only matter when the layouts disagree on the best cards:
+  // if every layout has the same best cards, so does every sum over them.
+  const partner = PARTNERS[player];
+  const tops = new Set(values.map((v) => {
+    const top = Math.max(...v.values());
+    return [...v].filter(([, n]) => n === top).map(([c]) => c).sort().join(',');
+  }));
+  let kept = values;
+  if (PARTNER_PLAY_REPLAY && !inPlayReplay && (partner === first || partner === second)
+    && tops.size > 1) {
+    const k = partner === first ? 0 : 1;
+    const gone = [...history, trick].flatMap((plays) => plays.filter(([p]) => p === partner).map(([, c]) => c));
+    const alike = fitting.map((lay) => playsAlike(partner, [...lay[k], ...gone], history, trick, trump, visible, shown));
+    const best = Math.max(...alike);
+    if (best) kept = values.filter((_, i) => alike[i] === best);
+  }
+  for (const tricks of kept) {
+    layouts++;
+    for (const c of legal) totals.set(cardKey(c), totals.get(cardKey(c))! + tricks.get(cardKey(c))!);
   }
   return layouts ? totals : null;
 }
@@ -3429,6 +3594,9 @@ export const SAMPLED_SEARCH_CARDS = 8;
 /** A defender's lead in a suit contract after the opening lead is chosen the
  *  same way (ai.py SAMPLED_DEFENCE_LEAD), from SAMPLED_DEFENCE_CARDS in hand. */
 export const SAMPLED_DEFENCE_LEAD = true;
+/** ...and in notrump too (ai.py SAMPLED_DEFENCE_LEAD_NT): the suit plan hands
+ *  out entries for free, so it never sees a blocked suit; solved layouts do. */
+export const SAMPLED_DEFENCE_LEAD_NT = true;
 export const SAMPLED_DEFENCE_CARDS = 8;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;
@@ -3460,7 +3628,7 @@ function positionSeed(player: Seat, hand: Card[], unseen: Card[]): number {
 
 /** SAMPLED_SOLVER's default: `bitSearch` on one layout, every legal card. */
 export function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader: Seat,
-  trump: string | null, legal: Card[]): Map<string, number> {
+  trump: string | null, legal: Card[], highest = false): Map<string, number> {
   const held: Record<string, Card[]> = {};
   for (const p of PLAYERS) held[p] = [...hands[p]];
   for (const [p, c] of trick) held[p] = held[p].filter((x) => cardKey(x) !== cardKey(c));
@@ -3470,18 +3638,23 @@ export function bitSolver(hands: Record<Seat, Card[]>, trick: AnyPlay[], leader:
   }
   const bitsTrick = trick.map(([p, c]) => PLAYERS.indexOf(p as Seat) * 64 + 13 * suitIndex(c.suit) + value(c));
   const trumpBit = trump !== null && (SUITS as readonly string[]).includes(trump) ? suitIndex(trump as Suit) : -1;
-  const bounds = SHARED_POSITIONS ? positionMemo(trumpBit) : new Map<string, number>();
+  const bounds = SHARED_POSITIONS ? positionMemo(trumpBit, highest) : new Map<string, number>();
   const seat = (PLAYERS.indexOf(leader) + trick.length) % 4;
   const out = new Map<string, number>();
   for (const c of legal) {
     const at = 4 * seat + suitIndex(c.suit);
     masks[at] ^= 1 << value(c);
     out.set(cardKey(c), bitSearch(masks, [...bitsTrick, seat * 64 + 13 * suitIndex(c.suit) + value(c)],
-      PLAYERS.indexOf(leader), trumpBit, bounds));
+      PLAYERS.indexOf(leader), trumpBit, bounds, -1, 14, highest));
     masks[at] ^= 1 << value(c);
   }
   return out;
 }
+
+/** `bitSolver` under Belt's rule, the highest card wins: Belt's sampled play
+ *  until the WebAssembly solver loads (the same values, only slower). */
+export const beltBitSolver: SampledSolver = (hands, trick, leader, trump, legal) =>
+  bitSolver(hands, trick, leader, trump, legal, true);
 
 /** The sampler deals the cards the count already places first (ai.py). */
 export const SAMPLED_PLACE_KNOWN = true;
@@ -3516,9 +3689,10 @@ function placeKnown(order: number[], unseen: Card[], first: Seat, second: Seat, 
   return toFirst.size === room ? [...toFirst] : null;
 }
 
-function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
+export function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>>, history: AnyPlay[][],
-  legal: Card[], shown: Shown | null = null, count: TableCount | null = null): Map<string, number> | null {
+  legal: Card[], shown: Shown | null = null, count: TableCount | null = null,
+  solverFor: SampledSolver | null = null): Map<string, number> | null {
   const tc = count ?? new TableCount(player, hand, trick, trump, played, visible, history, shown);
   const known: Record<string, Card[]> = { [player]: [...hand] };
   for (const [seat, cards] of Object.entries(visible) as [Seat, Card[]][]) {
@@ -3574,7 +3748,7 @@ function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   const side = PARTNERSHIP[player];
   const left = hand.length;
   const totals = new Map<string, number>(legal.map((c) => [cardKey(c), 0]));
-  const solver = sampledSolver ?? bitSolver;
+  const solver = solverFor ?? sampledSolver ?? bitSolver;
   for (const [a, b] of fitting) {
     const held: Record<string, Card[]> = {};
     for (const [seat, cards] of Object.entries(known)) held[seat] = [...cards];

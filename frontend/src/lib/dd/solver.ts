@@ -1,6 +1,7 @@
 // The double dummy solver (research/solver-rs, compiled to WebAssembly by
 // `npm run wasm`) for one played board. Runs anywhere WebAssembly does: the
 // History replayer's worker, and Node in dd.test.ts.
+import { highestWins } from '../engine/rulesets';
 import { RANKS, SUITS, type Card, type Seat, type Strain } from '../engine/card';
 
 const SEATS: readonly Seat[] = ['North', 'East', 'South', 'West'];
@@ -27,7 +28,12 @@ export interface PlayedBoard {
   strain: Strain;
   /** Every card played, in order. A claimed board stops early. */
   plays: Card[];
+  /** bridge/rulesets: under BELT the highest card wins. Absent: second highest. */
+  ruleset?: string | null;
 }
+
+/** Set in the trump word for BELT's rule (wasm/src/lib.rs HIGHEST_FLAG). */
+const HIGHEST_FLAG = 0x100;
 
 const index = (c: Card): number => 13 * SUITS.indexOf(c.suit) + RANKS.indexOf(c.rank);
 const fromIndex = (i: number): string => `${RANKS[i % 13]}${SUITS[Math.floor(i / 13)]}`;
@@ -45,7 +51,8 @@ export class DdSolver {
 
   /** Load a board. Throws, naming the problem, on one the solver can't read. */
   load(board: PlayedBoard, limit = TABLE_LIMIT): void {
-    const words = [SEATS.indexOf(board.leader), board.strain === 'NT' ? 4 : SUITS.indexOf(board.strain),
+    const trump = board.strain === 'NT' ? 4 : SUITS.indexOf(board.strain);
+    const words = [SEATS.indexOf(board.leader), trump | (highestWins(board.ruleset) ? HIGHEST_FLAG : 0),
       limit, board.plays.length];
     for (const seat of SEATS) {
       let lo = 0, hi = 0;

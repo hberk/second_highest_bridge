@@ -6,6 +6,7 @@ import library from '$root/data/solved_deals.json';
 import { PLAYERS } from '../engine/auction';
 import { STRAINS, cardKey, type Card, type Seat, type Side, type Strain, type Vulnerability } from '../engine/card';
 import { parFromTricks, type Par } from '../engine/challenge';
+import { highestWins } from '../engine/rulesets';
 import { browserStorage } from '../saves';
 import workerUrl from './tableWorker.ts?worker&url';
 
@@ -63,8 +64,9 @@ export function complete(t: Tricks): boolean {
 }
 
 /** Par from N/S's side, both sides bidding. */
-export function parOf(t: Tricks, vulnerability: Vulnerability): Par {
-  return parFromTricks((strain, side) => Math.max(...SIDES[side].map((p) => t[strain]![p])), 'N/S', vulnerability);
+export function parOf(t: Tricks, vulnerability: Vulnerability, ruleset: string | null = null): Par {
+  return parFromTricks((strain, side) => Math.max(...SIDES[side].map((p) => t[strain]![p])), 'N/S', vulnerability,
+    ruleset);
 }
 
 export class DdTable {
@@ -74,9 +76,12 @@ export class DdTable {
   private worker: Worker | null = null;
   private key: string;
 
-  constructor(private hands: Record<Seat, Card[]>) {
-    this.key = dealKey(hands);
-    const known = STORED.get(this.key) ?? fromRow(loadCache()[this.key]);
+  /** `ruleset` picks the trick rule: Belt's tables are cached apart, and the
+   *  stored library tables are second highest's. */
+  constructor(private hands: Record<Seat, Card[]>, private ruleset: string | null = null) {
+    const belt = highestWins(ruleset);
+    this.key = (belt ? 'belt|' : '') + dealKey(hands);
+    const known = (belt ? undefined : STORED.get(this.key)) ?? fromRow(loadCache()[this.key]);
     if (known) this.tricks = known;
   }
 
@@ -111,7 +116,7 @@ export class DdTable {
       this.error = e.message ? `stopped (${e.message}).` : 'the solver stopped.';
       this.stop();
     };
-    worker.postMessage({ hands: $state.snapshot(this.hands) });
+    worker.postMessage({ hands: $state.snapshot(this.hands), ruleset: this.ruleset });
   }
 
   stop(): void {

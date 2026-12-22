@@ -3,6 +3,7 @@
 // so this changes how fast the declaring side thinks, never which card it plays.
 import type { Card, Seat } from '../engine/card';
 import { setSampledSolver, type SampledSolver } from '../engine/ai';
+import { setBeltSolver } from '../engine/belt';
 import { DdSolver } from './solver';
 
 /** Table slots for one sampled layout: eight cards a hand needs few, and a
@@ -11,10 +12,10 @@ export const SAMPLED_TABLE_LIMIT = 65_536;
 
 const key = (c: Card): string => `${c.rank}${c.suit}`;
 
-export function wasmSampledSolver(dd: DdSolver): SampledSolver {
+export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): SampledSolver {
   return (hands, trick, leader, trump, legal) => {
     const plays = [...trick.map(([, c]) => c), legal[0]];
-    dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays },
+    dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays, ruleset },
       SAMPLED_TABLE_LIMIT);
     const values = dd.analyse(trick.length);
     const out = new Map<string, number>();
@@ -25,9 +26,13 @@ export function wasmSampledSolver(dd: DdSolver): SampledSolver {
 
 /** The page's own copy of the solver for the robots' sampled search, fetched
  *  once at start-up. Until it arrives (or if it can't), the engine's bit
- *  search plays the same cards, only slower. */
+ *  search plays the same cards, only slower (Belt's robots play by their
+ *  habits alone until it does). */
 export async function installWasmSampledSolver(url: string): Promise<void> {
   const r = await fetch(url);
   if (!r.ok) return;
-  setSampledSolver(wasmSampledSolver(await DdSolver.fromBytes(await r.arrayBuffer())));
+  const dd = await DdSolver.fromBytes(await r.arrayBuffer());
+  setSampledSolver(wasmSampledSolver(dd));
+  // Belt's robots play from trick 4 by the same solver under the highest-card rule.
+  setBeltSolver(wasmSampledSolver(dd, 'belt'));
 }

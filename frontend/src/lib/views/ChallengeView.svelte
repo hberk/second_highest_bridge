@@ -3,15 +3,20 @@
 <script lang="ts">
   import { dealIds } from '../engine/challenge';
   import { PLAYERS } from '../engine/auction';
-  import type { Game, HistoryRecord } from '../game.svelte';
+  import { sameGame, type Game, type HistoryRecord } from '../game.svelte';
+  import { settings } from '../settings.svelte';
+  import { BELT } from '../engine/rulesets';
   import HistoryView from './HistoryView.svelte';
   import MatchTotal from '../components/MatchTotal.svelte';
   import Scorecard from '../components/Scorecard.svelte';
 
   let { game, ondealt }: { game: Game; ondealt: () => void } = $props();
 
-  const ids = dealIds();
-  const remaining = $derived(ids.length - new Set(game.challengeLog.map((r) => r.deal_id)).size);
+  // The game picked on Home: its own deals, its own match total.
+  const ids = $derived(dealIds(settings.game));
+  const log = $derived(game.challengeLog.filter((e) => sameGame(e, settings.game)));
+  const remaining = $derived(ids.length - new Set(log.map((r) => r.deal_id)).size);
+  const belt = $derived(settings.game === BELT);
   const last = $derived(game.challenge);
   const records = $derived.by((): HistoryRecord[] => {
     if (!last) return [];
@@ -36,7 +41,7 @@
   {#if last}
     <div class="eyebrow hv-h">Board {last.board_num}</div>
     <Scorecard result={last} />
-    <MatchTotal log={game.challengeLog} />
+    <MatchTotal {log} />
     {#if game.challengeId !== null && !game.boardOver}
       <p class="res-detail hv-note hv-center">A challenge board is in play at the table.</p>
     {/if}
@@ -44,7 +49,7 @@
     <p class="caption hv-center">{remaining} of {ids.length} unplayed</p>
   {:else}
     <section class="res-card">
-      <div class="eyebrow accent">Challenge the robots</div>
+      <div class="eyebrow accent">Challenge the robots{belt ? ' · Buy it or belt it' : ''}</div>
       <p class="res-detail">Play a solved deal, then compare with four robots on the same cards.</p>
       {#if game.challengeId !== null && !game.boardOver}
         <p class="res-detail hv-note">A challenge board is in play at the table.</p>
@@ -52,7 +57,7 @@
       <button class="btn primary full big" disabled={!remaining} onclick={deal}>Deal a challenge board</button>
       <p class="caption hv-center">{remaining} of {ids.length} unplayed</p>
     </section>
-    <MatchTotal log={game.challengeLog} />
+    <MatchTotal {log} />
   {/if}
 
   {#if records.length}

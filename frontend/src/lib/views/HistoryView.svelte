@@ -168,12 +168,12 @@
   const tables = new Map<string, DdTable>();
   const table = $derived.by(() => {
     if (!hb) return null;
-    const k = dealKey(hb.initial_hands);
+    const k = (hb.ruleset ?? '') + '|' + dealKey(hb.initial_hands);
     let t = tables.get(k);
-    if (!t) tables.set(k, (t = new DdTable(hb.initial_hands)));
+    if (!t) tables.set(k, (t = new DdTable(hb.initial_hands, hb.ruleset ?? null)));
     return t;
   });
-  const par = $derived(table?.done ? parOf(table.tricks, hb.vulnerability) : null);
+  const par = $derived(table?.done ? parOf(table.tricks, hb.vulnerability, hb.ruleset ?? null) : null);
   function solveTable(): void {
     for (const t of tables.values()) if (t !== table) t.stop();
     table?.start();
@@ -189,8 +189,8 @@
     ? Object.fromEntries(PLAYERS.map((p) => [p, `${p} · ${role(hb.contract!, p).toLowerCase()}`])) as Record<Seat, string>
     : null);
   const trickLine = $derived(!view || !view.trick.length || !hb?.contract ? ''
-    : view.winner ? trickTaken(view.trick, hb.contract.trump, view.winner, view.trickNum)
-      : winningSoFar(view.trick, hb.contract.trump));
+    : view.winner ? trickTaken(view.trick, hb.contract.trump, view.winner, view.trickNum, 'South', hb.ruleset ?? null)
+      : winningSoFar(view.trick, hb.contract.trump, 'South', hb.ruleset ?? null));
 
   // On a phone West and East get a third of the width, too narrow for marks
   // under the cards: the side to play gets the wider column.
@@ -220,7 +220,7 @@
   {#if table}
     <section class="res-card hv-tricks" aria-live="polite">
       {#if par}
-        <div class="hv-par">Par {#if par.strain}<Strain level={par.level} strain={par.strain} />{par.doubled === 'X' ? 'X' : ''} {parBy(par, table.tricks)}{:else}pass{/if} <b>{signed(par.score)}</b></div>
+        <div class="hv-par">Par {#if par.strain}<Strain level={par.level} strain={par.strain} />{par.doubled === 'None' ? '' : par.doubled} {parBy(par, table.tricks)}{:else}pass{/if} <b>{signed(par.score)}</b></div>
       {/if}
       {#if Object.keys(table.tricks).length}
         <DdTricks tricks={table.tricks} seats={['North', 'South', 'East', 'West']} {par}
@@ -422,7 +422,7 @@
       {#if records.length}
         <button class="btn" onclick={() => download('second-highest-session.lin', toLinFile(records))}>Download all boards (.lin)</button>
       {/if}
-      <p class="caption">Paste LIN text or open a .lin file. Each board is replayed under second-highest rules; one played under ordinary rules will usually be refused, because its tricks go to different hands.</p>
+      <p class="caption">Paste LIN text or open a .lin file. Each board is replayed under second-highest rules, or Belt’s if it was saved from Belt; one played under ordinary rules will usually be refused, because its tricks go to different hands.</p>
       <textarea rows="4" spellcheck="false" maxlength={MAX_LIN_BYTES} placeholder="pn|...|md|3SAKQ...|sv|o|mb|1S|..." bind:value={linText}></textarea>
       <div class="lin-actions">
         <button class="btn" disabled={!linText.trim()} onclick={() => importLin(linText)}>Import</button>

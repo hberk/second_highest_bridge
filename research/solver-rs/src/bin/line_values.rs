@@ -35,6 +35,9 @@ const SEATS: [&str; 4] = ["North", "East", "South", "West"];
 struct Input {
     hands: std::collections::HashMap<String, String>,
     strain: String,
+    /// "belt": the highest card wins (bridge/rulesets.py); else second highest.
+    #[serde(default)]
+    ruleset: String,
     leader: String,
     plays: Vec<String>,
 }
@@ -65,7 +68,7 @@ fn run(input: Input) -> Result<String, String> {
         Some(trump_to_index(&input.strain).ok_or_else(|| format!("{:?} is not a strain", input.strain))?)
     };
 
-    let sh = SecondHighest::build();
+    let sh = if input.ruleset == "belt" { SecondHighest::build_highest() } else { SecondHighest::build() };
     let mut engine = Search::new(trump, &sh);
     let mut position = Position::new(hands, seat_index(&input.leader)?, trump);
     let mut won: i32 = 0;

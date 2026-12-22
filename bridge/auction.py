@@ -1,6 +1,7 @@
 from __future__ import annotations
 import re
 from card import SUITS, STRAINS, LEVELS, parse_bid, bid_index
+from bridge.rulesets import check as check_ruleset, forced_double
 
 PLAYERS = ['North', 'East', 'South', 'West']
 PARTNERS = {'North': 'South', 'South': 'North', 'East': 'West', 'West': 'East'}
@@ -31,9 +32,12 @@ def clockwise_from(player: str) -> list[str]:
 class AuctionState:
     """Manages the full Bridge Auction / Bidding phase."""
 
-    def __init__(self, dealer: str = 'North', vulnerability: str = 'None'):
+    def __init__(self, dealer: str = 'North', vulnerability: str = 'None',
+                 ruleset: str | None = None):
         self.dealer = dealer
         self.vulnerability = vulnerability
+        #: ``bridge.rulesets``: under BELT the auction cannot end undoubled.
+        self.ruleset = check_ruleset(ruleset)
         self.calls: list[tuple[str, str]] = []  # [(player, call_str), ...]
         self.highest_bid: tuple[int, str, str] | None = None  # (level, strain, player)
         self.doubled: str = 'None'  # 'None' | 'X' | 'XX'
@@ -50,7 +54,7 @@ class AuctionState:
         if self.is_complete:
             return []
 
-        calls = ['Pass']
+        calls = [] if self.must_belt() else ['Pass']
         curr_p = self.current_player()
         curr_side = PARTNERSHIP[curr_p]
 
@@ -75,6 +79,16 @@ class AuctionState:
                     calls.append(f"{lvl}{strain}")
 
         return calls
+
+    def must_belt(self) -> bool:
+        """BELT: the seat to call would pass out an undoubled bid, so it may
+        not pass -- it doubles ("belt it") or bids on ("buy it"). That seat
+        is always an opponent of the bidder: two passes followed the bid."""
+        return (forced_double(self.ruleset) and not self.is_complete
+                and self.highest_bid is not None and self.doubled == 'None'
+                and len(self.calls) >= 3
+                and self.calls[-1][1] == 'Pass' and self.calls[-2][1] == 'Pass'
+                and parse_bid(self.calls[-3][1]) is not None)
 
     def apply_call(self, player: str, call: str) -> None:
         """Apply a call (Pass, X, XX, or bid) made by player."""
@@ -105,6 +119,14 @@ class AuctionState:
             if parsed is not None:
                 self.highest_bid = (parsed[0], parsed[1], player)
                 self.doubled = 'None'
+
+    def replay(self, n: int | None = None) -> AuctionState:
+        """A fresh copy of the first `n` calls (all of them by default), under
+        the default ruleset: the bidding system knows only the calls."""
+        a = AuctionState(dealer=self.dealer, vulnerability=self.vulnerability)
+        for who, call in self.calls[:n]:
+            a.apply_call(who, call)
+        return a
 
     def get_contract(self) -> dict | None:
         """Returns final contract dictionary once auction is complete."""

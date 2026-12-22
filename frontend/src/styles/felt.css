@@ -273,20 +273,36 @@ button { touch-action: manipulation; }
 
 /* ── The auction on the felt ─────────────────────────────────────────────── */
 
+/* North's calls, the alert and your row stack in flow, so a long alert
+   can't run over the cards: the felt grows a little instead. West and East
+   stand on its sides. */
 .auction-felt {
     position: relative;
-    height: clamp(176px, 25dvh, 204px);
+    min-height: clamp(176px, 25dvh, 204px);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 10px 0;
     margin-top: 6px;
     border-radius: 102px;
     background: var(--felt);
     border: 1px solid var(--felt-line);
 }
 .af-seat { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.af-north { top: 10px; left: 50%; transform: translateX(-50%); }
-.af-south { bottom: 10px; left: 50%; transform: translateX(-50%); }
+.af-north, .af-south { position: static; }
+.af-north { order: 0; }
+.af-south { order: 2; }
 .af-west { top: 50%; left: 18px; transform: translateY(-50%); }
 .af-east { top: 50%; right: 18px; transform: translateY(-50%); }
 .af-who { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+/* Vulnerability, as on a bridge board: red tag vulnerable, white not. */
+.af-who.af-vul, .af-who.af-nv { padding: 2px 8px; border-radius: 4px; font-weight: 700; }
+.af-who.af-vul { background: #c8323c; color: #fff; }
+.af-who.af-nv { background: #f4f1e8; color: #1d2a24; }
+.af-west .af-who.af-vul, .af-west .af-who.af-nv, .af-east .af-who.af-vul, .af-east .af-who.af-nv { padding: 8px 2px; }
 /* Bid cards: each seat's calls overlap like a real bidding box, the newest on
    top and the earlier ones showing a strip with their label. West and East
    lie sideways facing the middle of the table, as at a real table, so the
@@ -356,11 +372,8 @@ button { touch-action: manipulation; }
 .dk-felt .bc-top { font-size: 19px; padding: 0; }
 .dk-felt .bc-yours { font-size: 16px; padding: 0 12px; }
 .af-center {
-    position: absolute;
-    top: calc(50% + 2px);
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(170px, 44%);
+    order: 1;
+    width: min(240px, calc(100% - 150px));
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -795,6 +808,7 @@ button { touch-action: manipulation; }
 .dk-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 170px; gap: 20px; align-items: center; }
 .dk-felt { min-width: 0; }
 .dk-felt .auction-felt, .dk-felt .trick-felt { height: clamp(220px, 30vh, 300px); border-radius: 150px; margin-top: 0; }
+.dk-felt .auction-felt { height: auto; min-height: clamp(220px, 30vh, 300px); }
 .dk-felt .tf-west { left: 30px; }
 .dk-felt .tf-east { right: 30px; }
 
@@ -1233,3 +1247,30 @@ button { touch-action: manipulation; }
 .bt-desk .bt-top { display: block; text-align: center; }
 .bt-desk .table-body { padding-top: 0; }
 .bt-reset { display: flex; justify-content: flex-end; align-items: baseline; gap: 12px; font-size: 12.5px; color: var(--dim); }
+
+/* Buy it or belt it: the board's game, beside its number. */
+.belt-chip {
+    display: inline-block; vertical-align: 2px; margin-left: 6px;
+    padding: 1px 9px; border: 1.5px solid var(--gold); border-radius: 999px;
+    color: var(--gold-hi); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+}
+
+/* Training history: a list of the boards (or puzzles) trained, newest first. */
+.bh-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 2px 2px 0; font-size: 15px; }
+.bh-head .link-btn { font-size: 13px; white-space: nowrap; }
+.bh-chips { display: flex; gap: 6px; }
+.bh-chips button { background: none; border: 1px solid var(--line-2); color: var(--dim); border-radius: 14px; padding: 3px 11px; font-size: 12.5px; font-weight: 600; }
+.bh-chips button.on { border-color: var(--gold); color: var(--gold); }
+.bh-empty { text-align: center; margin-top: 30px; }
+.bh-row {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 9px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line);
+    color: var(--text); font: inherit; font-size: 14px; text-align: left;
+}
+.bh-n { width: 2.2em; color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.bh-c { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bh-c .dim { font-weight: 500; }
+.bh-d { width: 3.6em; text-align: right; font-weight: 700; color: var(--good); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.bh-d.bad { color: var(--warn); }
+.bh-d small { display: block; font-size: 10px; font-weight: 500; color: var(--dim); }
+.bh-go { color: var(--dim); font-size: 18px; }
