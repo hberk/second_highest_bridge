@@ -232,14 +232,17 @@ first commit (2026-10-03):
 ## Buy it or belt it
 
 The Belt robots (`belt.py`), measured under Belt's rules and scoring. Tricks
-are gross mistakes a board (`research/belt_play_report.py`): declaring side /
-opening lead / defence.
+are gross mistakes a board: declaring side / opening lead / defence.
+Each combined PR adds a "Belt card play, mistakes added up" row from
+`research/belt_play_check.py` (200 fixed boards, paired with
+`research/data/belt_lines.jsonl`).
 
 | date | change | measured | result | status |
 |---|---|---|---|---|
 | 2026-12-22 | `BELT_REPLAY`: the sampled play asks the Belt bidder which hidden hands bid as they did. Asking GIB, which never makes the forced double, threw out the doubler's true hand (PR 93 review) | 237 fresh boards played both ways | 0.98 / 0.27 / 0.76 to **0.91 / 0.27 / 0.73**; declaring side -0.072 (se 0.029), defence -0.030 (se 0.022) | on |
 | 2026-12-22 | `FORCED_AS_PASS`: once a person runs from a forced double, GIB reads it as a pass, not a takeout double partner must answer | the 800 solved Belt deals, bidding only: the declaring side runs to its longest other suit, the robots bid on, scored double dummy for the doubling side | opener runs: **+77.0** a board (se 14.0; 188 of 606 auctions changed); partner runs: **+20.4** (se 10.2; 160 of 677) | on |
 | 2026-12-22 | Pass a redoubled forced double too, instead of GIB's rescue | the same deals, the declaring side redoubling | -56.6 (se 18.0) after opener's redouble, -80.2 (se 11.8) after partner's | not kept |
+| 2026-12-22 | Belt card play, mistakes added up: the first baseline (v0.1.17-alpha), `research/data/belt_lines.jsonl` | 200 fixed fresh boards (198 played), `belt_play_check.py` | **0.92 / 0.27 / 0.74** | baseline |
 
 Data: `/mnt/project-files/dec21-combined/review-fixes/`.
 

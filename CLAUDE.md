@@ -36,6 +36,7 @@ python tests/test_belt.py                 # Buy it or belt it: highest-card tric
 python tests/test_belt_robots.py          # the Belt robots (belt.py): forced double, habits, whole boards
 python tests/test_belt_challenge.py       # Belt's own Challenge and training deals, the Belt robot table
 python tests/test_tenace_lead.py          # no lead into dummy's tenace; cover so partner can see
+python tests/test_belt_play_check.py      # Belt's card play report: switches, pairing, the committed baseline
 ```
 
 The solver suites (`test_solver_*.py`, `test_dd_dataset.py`) are listed in
@@ -228,6 +229,12 @@ The owner's standing rules for working here. They apply to every session.
   ROBOT_PROGRESS; `research/data/robot_lines.jsonl` and
   `robot_line_values.jsonl` are refreshed in the same PR. Never call the net
   double dummy figure "near double dummy": the two sides' mistakes cancel in it.
+  **Belt gets its own table**, from its own robots on its own boards:
+  `python research/belt_play_check.py --out <belt_after>.jsonl --compare research/data/belt_lines.jsonl`
+  (200 boards, about 8 minutes on 4 cores). It goes in the PR body next to
+  the other one, with a row in ROBOT_PROGRESS's Belt section, and
+  `<belt_after>.jsonl` is copied over `research/data/belt_lines.jsonl` in the
+  same PR. `--set belt.NAME=VALUE` checks one Belt rule the same way.
 - **Commit messages and PR descriptions carry no Claude session links and no
   "Generated with Claude Code" line.**
 - **Robot bidding:** more conservative, not less; don't propose changes that
