@@ -3046,6 +3046,28 @@ export function supportXRaise(calls: readonly (readonly [Seat, string])[], playe
         && calls.filter(([w, c]) => w !== player && w !== pd && c !== 'Pass').length === 1)));
 }
 
+// Opener's 1NT after 1x P P 1y, their natural one-level balance: 18-19 HCP,
+// balanced, y stopped (the user's rule, 2026-12-22). HCP, as REBID_2NT.
+export const BALANCED_AFTER_BALANCE = true;
+
+function balancedAfterBalance(ctx: Ctx): Decision | null {
+  if (!BALANCED_AFTER_BALANCE || !ctx.iAmOpener()) return null;
+  const i = ctx.calls.findIndex(([, c]) => c !== 'Pass');
+  if (i < 0 || ctx.calls[i][0] !== ctx.me || ctx.calls.length !== i + 4) return null;
+  const [[, c0], [, c1], [, c2], [w3, c3]] = ctx.calls.slice(i);
+  const y = strainOf(c3);
+  if (levelOf(c0) !== 1 || c1 !== 'Pass' || c2 !== 'Pass' || w3 === ctx.pd
+    || levelOf(c3) !== 1 || !isSuit(y) || theirArtificial(ctx, i + 3)) {
+    return null;
+  }
+  const h = ctx.h;
+  if (h.balanced && REBID_2NT[0] <= h.hcp && h.hcp <= REBID_2NT[1] && h.stopper(y)
+    && ctx.ok('1NT')) {
+    return ['1NT', `${REBID_2NT[0]}-${REBID_2NT[1]} HCP, balanced, ${SYM[y]} stopper.`];
+  }
+  return null;
+}
+
 /** Support redouble (the user's board, 2026-11-04): after 1x (P) 1y (X),
  *  opener redoubles with exactly three of y, so a raise of y shows four and
  *  any other call denies three. Responder answers it as a support double.
@@ -3967,6 +3989,8 @@ function weOpenedContested(ctx: Ctx): Decision | null {
   }
   const sxx = supportRedouble(ctx) ?? afterSupportPass(ctx);
   if (sxx) return sxx;
+  const balancedNt = balancedAfterBalance(ctx);
+  if (balancedNt) return balancedNt;
   const hb = ctx.auction.highestBid;
   if (ctx.iAmOpener() && levelOf(first) === 1 && seq.length === 1 && !artificial
     && h.hcp >= 18 && ctx.ok('X') && hb && hb[2] !== ctx.me && hb[2] !== ctx.pd) {

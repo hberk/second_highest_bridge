@@ -233,6 +233,9 @@ leave to judgement, where `ai.py`'s previous logic answers.
   with 4+ in a lower fourth suit and at most two of partner's, opener bids it
   at the two level (`ai.USBC_OPENER_NEW_SUIT`).
 - **Opener no longer doubles for "extra values"** (`EXTRAS_DOUBLE = False`).
+- **Opener's 1NT after their balance** (`BALANCED_AFTER_BALANCE`, 2026-12-22):
+  1x P P 1y 1NT is 18-19 HCP, balanced, y stopped (`REBID_2NT`'s range); it
+  had no meaning and every such hand passed.
 - **Support doubles**: a raise beside one shows four (`support_x_raise`);
   free bids after they bid again (`SUPPORT_X_FREE = 5`, `SUPPORT_X_INVITE`).
   `SUPPORT_X_2NT` is **off**.
