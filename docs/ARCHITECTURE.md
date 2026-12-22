@@ -62,7 +62,7 @@ Every research script, for finding the right one (each file's docstring has the 
 | `robot_line_report.py` | the gross card-play mistakes report on a presolved file |
 | `play_rule_trace.py` | which play rule in `ai.py` chose each costly card |
 | `sampled_solver.py` | plugs the Rust solver into `ai.SAMPLED_SEARCH` for tests and fixtures, when the binary is built |
-| `make_suit_puzzles.py` | the Suit play training puzzles, ranked easy to hard (`data/suit_puzzles.json`) |
+| `make_suit_puzzles.py` | the Suit play training puzzles, ranked easy to hard (`data/suit_puzzles.json`; `--ruleset belt`: `data/belt_suit_puzzles.json`) |
 | `usbc_import.py` | imports the USBC vugraph deals (`research/data/usbc_deals.jsonl.gz`) |
 | `usbc_robots.py` | today's robots against the USBC experts, call by call |
 | `usbc_report.py` | ranks where the robots lose to the experts, from `usbc_robots.py` |

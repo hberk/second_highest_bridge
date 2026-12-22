@@ -330,6 +330,9 @@ def export_dd(games: list[dict]) -> list[dict]:
 SUIT_CASES = [('A9432', 'K5', 4), ('A9432', 'K5', 2), ('QJ32', 'A54', 2), ('QJ32', 'A54', 4),
               ('AQT2', '543', 2), ('K2', '543', 2), ('A32', 'QJT', 1), ('AKJ2', '543', 2),
               ('KJ3', '542', 2), ('AQ', '32', 1)]
+# Belt's (the highest card wins), the same function on its own cases
+BELT_SUIT_CASES = [('AQ', '32', 2), ('AJT', '432', 2), ('KJ32', 'A54', 3), ('AQ2', '543', 2),
+                   ('AK1098', '32', 4), ('A9432', 'K5', 4)]
 
 
 def export_suit_combos() -> list[dict]:
@@ -338,15 +341,16 @@ def export_suit_combos() -> list[dict]:
     against a few layouts, and the search's node count. suitCombos.test.ts
     checks the TS port against each."""
     out = []
-    for n, s, target in SUIT_CASES:
-        sol = suit_combos.solve(n, s, target)
+    for n, s, target, ruleset in [c + (None,) for c in SUIT_CASES] + [c + (BELT,) for c in BELT_SUIT_CASES]:
+        sol = suit_combos.solve(n, s, target, ruleset)
         k = len(sol.splits)
         lines = {i: [[[seat, r] for seat, r in plays] + [w] for plays, w in sol.line(i)]
                  for i in sorted({0, k // 3, k // 2, k - 1})}
         out.append({'north': n, 'south': s, 'target': target, 'value': sol.value, 'exact': sol.exact,
                     'first': list(sol.first) if sol.first else None, 'per_layout': sol.per_layout,
                     'first_cards': [list(x) for x in sol.first_cards()], 'difficulty': sol.difficulty(),
-                    'lines': lines, 'nodes': len(sol.search.memo)})
+                    'lines': lines, 'nodes': len(sol.search.memo),
+                    **({'ruleset': ruleset} if ruleset else {})})
     return out
 
 

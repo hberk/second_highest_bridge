@@ -6,6 +6,7 @@
 <script lang="ts">
   import { holdingText, rankName, type DSeat, type PSeat, type Play } from '../engine/suitCombos';
   import { LEVELS, type Level, type SuitTrainer } from '../suitTrainer.svelte';
+  import { BELT } from '../engine/rulesets';
 
   let { suit, history = $bindable(false) }: { suit: SuitTrainer; history?: boolean } = $props();
 
@@ -173,7 +174,11 @@
           <b>{NAME[view.turn]} to play</b> · trick {view.tricksPlayed + 1}
         {/if}
       </p>
-      <p class="sp-strip"><b>The rule:</b> the second-highest card wins. A lone card wins. Two cards: the <b>lower</b> wins.</p>
+      {#if suit.ruleset === BELT}
+        <p class="sp-strip"><b>The rule:</b> the highest card wins, as in bridge.</p>
+      {:else}
+        <p class="sp-strip"><b>The rule:</b> the second-highest card wins. A lone card wins. Two cards: the <b>lower</b> wins.</p>
+      {/if}
       {@const lost = view.tricksPlayed - view.won}
       <div class="sp-count" aria-label="Tricks: we have {view.won}, they have {lost}">
         <div class="sp-pile">

@@ -3,8 +3,10 @@
 // played, so the puzzles' levels can be checked against how people do.
 //
 // As with boards, the row is rebuilt from the play itself: the puzzle must be
-// one of data/suit_puzzles.json, West's cards must be some of the cards North
-// and South lack, and every card is replayed under this game's rules (each
+// one of data/suit_puzzles.json (Buy it or belt it's: data/belt_suit_puzzles.json),
+// West's cards must be some of the cards North and South lack, and every card
+// is replayed under its game's rules (the second-highest card or, in Belt, the
+// highest takes the trick; each
 // seat plays from its own cards, follows while it can, and declarer leads
 // every trick from North or South until both are out). The tricks, and so
 // whether the target was made, are counted here. The one number taken from
@@ -12,10 +14,13 @@
 // solver that grades it takes far longer than a Worker may, so it is only
 // range-checked here, and research/ can grade the stored play again offline.
 import puzzles from '../../../data/suit_puzzles.json';
+import beltPuzzles from '../../../data/belt_suit_puzzles.json';
 import { ORDER, parseHolding, winner, type DSeat, type PSeat, type Play } from '../../../frontend/src/lib/engine/suitCombos';
+import { BELT, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 
 interface Puzzle { id: number; north: string; south: string; target: number; chance: number; difficulty: number; level: string }
-const PUZZLES = new Map((puzzles as Puzzle[]).map((p) => [p.id, p]));
+const byId = (list: unknown) => new Map((list as Puzzle[]).map((p) => [p.id, p]));
+const PUZZLES: Record<Ruleset, Map<number, Puzzle>> = { [SECOND_HIGHEST]: byId(puzzles), [BELT]: byId(beltPuzzles) };
 
 export const SUIT_SCHEMA = `CREATE TABLE IF NOT EXISTS suit_plays (
   id INTEGER PRIMARY KEY,
@@ -30,8 +35,13 @@ export const SUIT_SCHEMA = `CREATE TABLE IF NOT EXISTS suit_plays (
   kept REAL NOT NULL,
   best REAL NOT NULL,
   difficulty REAL NOT NULL,
-  plays TEXT NOT NULL
+  plays TEXT NOT NULL,
+  ruleset TEXT
 )`;
+
+/** `ruleset` (2026-12-22) came after the table was made: added where it is
+ *  missing. A row without one is second highest's. */
+export const SUIT_ADD_COLUMNS = ['ALTER TABLE suit_plays ADD COLUMN ruleset TEXT'];
 
 export interface SuitRow {
   day: string;
@@ -46,17 +56,19 @@ export interface SuitRow {
   best: number;
   difficulty: number;
   plays: string;
+  ruleset: Ruleset;
 }
 
 export const SUIT_COLUMNS: (keyof SuitRow)[] = ['day', 'app', 'puzzle_id', 'level', 'target', 'west', 'tricks', 'made',
-  'kept', 'best', 'difficulty', 'plays'];
+  'kept', 'best', 'difficulty', 'plays', 'ruleset'];
 export const SUIT_INSERT = `INSERT INTO suit_plays (${SUIT_COLUMNS.join(', ')}) VALUES (${SUIT_COLUMNS.map(() => '?').join(', ')})`;
 
 const R = '23456789TJQKA';
 const ALL = (1 << 13) - 1;
 
 /** Replay a play string: the tricks declarer won, or null if any card is wrong. */
-export function replaySuit(north: number, south: number, west: number, plays: string): number | null {
+export function replaySuit(north: number, south: number, west: number, plays: string,
+  ruleset: Ruleset = SECOND_HIGHEST): number | null {
   const hands: Record<PSeat, number> = { N: north, S: south, W: west, E: ALL & ~north & ~south & ~west };
   const tricks = plays.split(' / ');
   if (tricks.length > 13) return null;
@@ -84,17 +96,17 @@ export function replaySuit(north: number, south: number, west: number, plays: st
       hands[seat] &= ~(1 << r);
       trick.push([seat, r]);
     }
-    const w = winner(trick);
+    const w = winner(trick, ruleset === BELT);
     if (w === 'N' || w === 'S') won++;
   }
   return hands.N || hands.S ? null : won;             // played out to the end
 }
 
 /** The row for one shared puzzle, or why it was refused. */
-export function suitRowFor(b: Record<string, unknown>, day: string): SuitRow | string {
+export function suitRowFor(b: Record<string, unknown>, day: string, ruleset: Ruleset = SECOND_HIGHEST): SuitRow | string {
   const s = b.suit as Record<string, unknown> | undefined;
   if (typeof s !== 'object' || s === null) return 'suit';
-  const p = PUZZLES.get(s.puzzle as number);
+  const p = PUZZLES[ruleset].get(s.puzzle as number);
   if (!p) return 'puzzle';
   if (typeof s.west !== 'string' || !/^([2-9TJQKA]{1,13}|-)$/.test(s.west)) return 'west';
   const north = parseHolding(p.north), south = parseHolding(p.south);
@@ -103,11 +115,12 @@ export function suitRowFor(b: Record<string, unknown>, day: string): SuitRow | s
   if (ranks.some((r, i) => i > 0 && r >= ranks[i - 1])) return 'west';   // high to low, each once
   if (west & (north | south)) return 'west';
   if (typeof s.plays !== 'string' || s.plays.length > 400) return 'plays';
-  const tricks = replaySuit(north, south, west, s.plays);
+  const tricks = replaySuit(north, south, west, s.plays, ruleset);
   if (tricks === null) return 'plays';
   if (typeof s.kept !== 'number' || !Number.isFinite(s.kept) || s.kept < 0 || s.kept > 1) return 'kept';
   return {
     day, app: b.app as string, puzzle_id: p.id, level: p.level, target: p.target, west: s.west,
     tricks, made: tricks >= p.target ? 1 : 0, kept: s.kept, best: p.chance, difficulty: p.difficulty, plays: s.plays,
+    ruleset,
   };
 }

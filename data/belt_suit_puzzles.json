@@ -1,0 +1,1352 @@
+[
+{
+"north": "Q9632",
+"south": "87",
+"target": 1,
+"chance": 1.0,
+"difficulty": 0.103,
+"id": 1,
+"level": "easy"
+},
+{
+"north": "AKQ73",
+"south": "94",
+"target": 4,
+"chance": 0.8519,
+"difficulty": 0.104,
+"id": 2,
+"level": "easy"
+},
+{
+"north": "AQT85",
+"south": "92",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.104,
+"id": 3,
+"level": "easy"
+},
+{
+"north": "AK82",
+"south": "JT74",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.105,
+"id": 4,
+"level": "easy"
+},
+{
+"north": "T953",
+"south": "K76",
+"target": 1,
+"chance": 0.9677,
+"difficulty": 0.109,
+"id": 5,
+"level": "easy"
+},
+{
+"north": "AJ84",
+"south": "T753",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.11,
+"id": 6,
+"level": "easy"
+},
+{
+"north": "AQT63",
+"south": "98",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.112,
+"id": 7,
+"level": "easy"
+},
+{
+"north": "T8642",
+"south": "Q95",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.112,
+"id": 8,
+"level": "easy"
+},
+{
+"north": "KJ92",
+"south": "643",
+"target": 1,
+"chance": 0.9239,
+"difficulty": 0.125,
+"id": 9,
+"level": "easy"
+},
+{
+"north": "J982",
+"south": "QT75",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.13,
+"id": 10,
+"level": "easy"
+},
+{
+"north": "T853",
+"south": "Q94",
+"target": 1,
+"chance": 1.0,
+"difficulty": 0.13,
+"id": 11,
+"level": "easy"
+},
+{
+"north": "T932",
+"south": "Q84",
+"target": 1,
+"chance": 1.0,
+"difficulty": 0.132,
+"id": 12,
+"level": "easy"
+},
+{
+"north": "A632",
+"south": "K94",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.133,
+"id": 13,
+"level": "easy"
+},
+{
+"north": "K6432",
+"south": "T95",
+"target": 2,
+"chance": 0.9609,
+"difficulty": 0.135,
+"id": 14,
+"level": "easy"
+},
+{
+"north": "JT632",
+"south": "A5",
+"target": 2,
+"chance": 0.9441,
+"difficulty": 0.137,
+"id": 15,
+"level": "easy"
+},
+{
+"north": "T9874",
+"south": "KJ2",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.142,
+"id": 16,
+"level": "easy"
+},
+{
+"north": "A9652",
+"south": "874",
+"target": 2,
+"chance": 0.9804,
+"difficulty": 0.145,
+"id": 17,
+"level": "easy"
+},
+{
+"north": "KT932",
+"south": "A74",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.146,
+"id": 18,
+"level": "easy"
+},
+{
+"north": "9875",
+"south": "AJ62",
+"target": 2,
+"chance": 0.9239,
+"difficulty": 0.148,
+"id": 19,
+"level": "easy"
+},
+{
+"north": "QJ974",
+"south": "K65",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.152,
+"id": 20,
+"level": "easy"
+},
+{
+"north": "KT85",
+"south": "AJ6",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.159,
+"id": 21,
+"level": "easy"
+},
+{
+"north": "76542",
+"south": "Q8",
+"target": 2,
+"chance": 0.4037,
+"difficulty": 0.169,
+"id": 22,
+"level": "easy"
+},
+{
+"north": "Q865",
+"south": "AK3",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.172,
+"id": 23,
+"level": "easy"
+},
+{
+"north": "QJT97",
+"south": "A43",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.172,
+"id": 24,
+"level": "easy"
+},
+{
+"north": "AT62",
+"south": "K54",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.177,
+"id": 25,
+"level": "easy"
+},
+{
+"north": "7542",
+"south": "J986",
+"target": 1,
+"chance": 0.8391,
+"difficulty": 0.181,
+"id": 26,
+"level": "easy"
+},
+{
+"north": "KJ875",
+"south": "Q6",
+"target": 3,
+"chance": 0.9441,
+"difficulty": 0.181,
+"id": 27,
+"level": "easy"
+},
+{
+"north": "KJT8",
+"south": "AQ65",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.181,
+"id": 28,
+"level": "easy"
+},
+{
+"north": "K432",
+"south": "A75",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.187,
+"id": 29,
+"level": "easy"
+},
+{
+"north": "J754",
+"south": "K962",
+"target": 1,
+"chance": 1.0,
+"difficulty": 0.191,
+"id": 30,
+"level": "easy"
+},
+{
+"north": "8762",
+"south": "J943",
+"target": 1,
+"chance": 0.8391,
+"difficulty": 0.195,
+"id": 31,
+"level": "easy"
+},
+{
+"north": "T863",
+"south": "J754",
+"target": 1,
+"chance": 0.9435,
+"difficulty": 0.195,
+"id": 32,
+"level": "easy"
+},
+{
+"north": "AT83",
+"south": "9754",
+"target": 2,
+"chance": 0.9239,
+"difficulty": 0.204,
+"id": 33,
+"level": "easy"
+},
+{
+"north": "Q9765",
+"south": "T32",
+"target": 2,
+"chance": 0.9804,
+"difficulty": 0.213,
+"id": 34,
+"level": "easy"
+},
+{
+"north": "KJ865",
+"south": "73",
+"target": 2,
+"chance": 0.9118,
+"difficulty": 0.214,
+"id": 35,
+"level": "easy"
+},
+{
+"north": "J6532",
+"south": "K84",
+"target": 2,
+"chance": 0.9609,
+"difficulty": 0.223,
+"id": 36,
+"level": "easy"
+},
+{
+"north": "AJ875",
+"south": "Q6",
+"target": 3,
+"chance": 0.9562,
+"difficulty": 0.239,
+"id": 37,
+"level": "easy"
+},
+{
+"north": "J982",
+"south": "QT43",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.25,
+"id": 38,
+"level": "easy"
+},
+{
+"north": "QJ94",
+"south": "K73",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.255,
+"id": 39,
+"level": "easy"
+},
+{
+"north": "KT953",
+"south": "74",
+"target": 2,
+"chance": 0.8351,
+"difficulty": 0.258,
+"id": 40,
+"level": "easy"
+},
+{
+"north": "KJ43",
+"south": "A965",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.26,
+"id": 41,
+"level": "easy"
+},
+{
+"north": "J9862",
+"south": "74",
+"target": 2,
+"chance": 0.4602,
+"difficulty": 0.263,
+"id": 42,
+"level": "easy"
+},
+{
+"north": "KJT3",
+"south": "8765",
+"target": 2,
+"chance": 0.9239,
+"difficulty": 0.263,
+"id": 43,
+"level": "easy"
+},
+{
+"north": "AQJ96",
+"south": "T3",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.272,
+"id": 44,
+"level": "easy"
+},
+{
+"north": "J974",
+"south": "KT63",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.278,
+"id": 45,
+"level": "easy"
+},
+{
+"north": "K6543",
+"south": "J9",
+"target": 2,
+"chance": 0.7469,
+"difficulty": 0.282,
+"id": 46,
+"level": "easy"
+},
+{
+"north": "AQ832",
+"south": "T75",
+"target": 3,
+"chance": 0.9717,
+"difficulty": 0.288,
+"id": 47,
+"level": "easy"
+},
+{
+"north": "J982",
+"south": "QT3",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.294,
+"id": 48,
+"level": "easy"
+},
+{
+"north": "T9875",
+"south": "A3",
+"target": 3,
+"chance": 0.646,
+"difficulty": 0.297,
+"id": 49,
+"level": "easy"
+},
+{
+"north": "JT632",
+"south": "A5",
+"target": 3,
+"chance": 0.6621,
+"difficulty": 0.303,
+"id": 50,
+"level": "easy"
+},
+{
+"north": "J984",
+"south": "A532",
+"target": 2,
+"chance": 0.9239,
+"difficulty": 0.321,
+"id": 51,
+"level": "medium"
+},
+{
+"north": "T653",
+"south": "KQ74",
+"target": 2,
+"chance": 0.9717,
+"difficulty": 0.321,
+"id": 52,
+"level": "medium"
+},
+{
+"north": "A9652",
+"south": "874",
+"target": 3,
+"chance": 0.6783,
+"difficulty": 0.339,
+"id": 53,
+"level": "medium"
+},
+{
+"north": "T985",
+"south": "QJ64",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.348,
+"id": 54,
+"level": "medium"
+},
+{
+"north": "KQ73",
+"south": "J962",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.355,
+"id": 55,
+"level": "medium"
+},
+{
+"north": "K743",
+"south": "962",
+"target": 1,
+"chance": 0.7705,
+"difficulty": 0.36,
+"id": 56,
+"level": "medium"
+},
+{
+"north": "KJ72",
+"south": "Q854",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.371,
+"id": 57,
+"level": "medium"
+},
+{
+"north": "8732",
+"south": "Q96",
+"target": 1,
+"chance": 0.7099,
+"difficulty": 0.373,
+"id": 58,
+"level": "medium"
+},
+{
+"north": "JT82",
+"south": "AQ63",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.374,
+"id": 59,
+"level": "medium"
+},
+{
+"north": "KJT7",
+"south": "6542",
+"target": 2,
+"chance": 0.8957,
+"difficulty": 0.382,
+"id": 60,
+"level": "medium"
+},
+{
+"north": "8753",
+"south": "AQ94",
+"target": 2,
+"chance": 0.9239,
+"difficulty": 0.397,
+"id": 61,
+"level": "medium"
+},
+{
+"north": "AK62",
+"south": "7543",
+"target": 3,
+"chance": 0.6783,
+"difficulty": 0.41,
+"id": 62,
+"level": "medium"
+},
+{
+"north": "AK985",
+"south": "Q62",
+"target": 4,
+"chance": 0.9804,
+"difficulty": 0.417,
+"id": 63,
+"level": "medium"
+},
+{
+"north": "T987",
+"south": "AK5",
+"target": 3,
+"chance": 0.718,
+"difficulty": 0.428,
+"id": 64,
+"level": "medium"
+},
+{
+"north": "AQ543",
+"south": "92",
+"target": 3,
+"chance": 0.5975,
+"difficulty": 0.433,
+"id": 65,
+"level": "medium"
+},
+{
+"north": "AKQJ5",
+"south": "T86",
+"target": 5,
+"chance": 1.0,
+"difficulty": 0.449,
+"id": 66,
+"level": "medium"
+},
+{
+"north": "KQJT5",
+"south": "943",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.449,
+"id": 67,
+"level": "medium"
+},
+{
+"north": "AKQJ4",
+"south": "T6",
+"target": 5,
+"chance": 1.0,
+"difficulty": 0.457,
+"id": 68,
+"level": "medium"
+},
+{
+"north": "AQ84",
+"south": "KJ9",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.465,
+"id": 69,
+"level": "medium"
+},
+{
+"north": "J6532",
+"south": "K84",
+"target": 3,
+"chance": 0.5426,
+"difficulty": 0.47,
+"id": 70,
+"level": "medium"
+},
+{
+"north": "JT72",
+"south": "AK83",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.472,
+"id": 71,
+"level": "medium"
+},
+{
+"north": "AKQ4",
+"south": "JT5",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.485,
+"id": 72,
+"level": "medium"
+},
+{
+"north": "AJT84",
+"south": "Q5",
+"target": 4,
+"chance": 0.8882,
+"difficulty": 0.486,
+"id": 73,
+"level": "medium"
+},
+{
+"north": "K8543",
+"south": "AQ",
+"target": 4,
+"chance": 0.8398,
+"difficulty": 0.493,
+"id": 74,
+"level": "medium"
+},
+{
+"north": "KJ854",
+"south": "A72",
+"target": 4,
+"chance": 0.9043,
+"difficulty": 0.495,
+"id": 75,
+"level": "medium"
+},
+{
+"north": "Q543",
+"south": "A862",
+"target": 2,
+"chance": 0.9239,
+"difficulty": 0.508,
+"id": 76,
+"level": "medium"
+},
+{
+"north": "QT64",
+"south": "J953",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.521,
+"id": 77,
+"level": "medium"
+},
+{
+"north": "T9543",
+"south": "AQ6",
+"target": 4,
+"chance": 0.6274,
+"difficulty": 0.532,
+"id": 78,
+"level": "medium"
+},
+{
+"north": "Q9632",
+"south": "87",
+"target": 2,
+"chance": 0.6298,
+"difficulty": 0.533,
+"id": 79,
+"level": "medium"
+},
+{
+"north": "QJT85",
+"south": "K73",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.534,
+"id": 80,
+"level": "medium"
+},
+{
+"north": "KQJ8",
+"south": "A542",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.536,
+"id": 81,
+"level": "medium"
+},
+{
+"north": "AQJT5",
+"south": "642",
+"target": 4,
+"chance": 0.9804,
+"difficulty": 0.553,
+"id": 82,
+"level": "medium"
+},
+{
+"north": "J9865",
+"south": "AQ2",
+"target": 4,
+"chance": 0.9326,
+"difficulty": 0.568,
+"id": 83,
+"level": "medium"
+},
+{
+"north": "87654",
+"south": "AQT",
+"target": 4,
+"chance": 0.6274,
+"difficulty": 0.573,
+"id": 84,
+"level": "medium"
+},
+{
+"north": "AJT86",
+"south": "KQ7",
+"target": 5,
+"chance": 1.0,
+"difficulty": 0.577,
+"id": 85,
+"level": "medium"
+},
+{
+"north": "A9763",
+"south": "QT8",
+"target": 4,
+"chance": 0.76,
+"difficulty": 0.583,
+"id": 86,
+"level": "medium"
+},
+{
+"north": "KT932",
+"south": "A74",
+"target": 4,
+"chance": 0.8761,
+"difficulty": 0.589,
+"id": 87,
+"level": "medium"
+},
+{
+"north": "K6432",
+"south": "T95",
+"target": 3,
+"chance": 0.5087,
+"difficulty": 0.592,
+"id": 88,
+"level": "medium"
+},
+{
+"north": "AQJ4",
+"south": "K873",
+"target": 4,
+"chance": 1.0,
+"difficulty": 0.595,
+"id": 89,
+"level": "medium"
+},
+{
+"north": "AK832",
+"south": "65",
+"target": 3,
+"chance": 0.8398,
+"difficulty": 0.662,
+"id": 90,
+"level": "medium"
+},
+{
+"north": "QT64",
+"south": "A972",
+"target": 2,
+"chance": 1.0,
+"difficulty": 0.683,
+"id": 91,
+"level": "medium"
+},
+{
+"north": "K764",
+"south": "AQ93",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.696,
+"id": 92,
+"level": "medium"
+},
+{
+"north": "K432",
+"south": "A75",
+"target": 3,
+"chance": 0.3553,
+"difficulty": 0.749,
+"id": 93,
+"level": "medium"
+},
+{
+"north": "KJ983",
+"south": "AQ",
+"target": 5,
+"chance": 0.864,
+"difficulty": 0.757,
+"id": 94,
+"level": "medium"
+},
+{
+"north": "J632",
+"south": "AK98",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.762,
+"id": 95,
+"level": "medium"
+},
+{
+"north": "K876",
+"south": "QT93",
+"target": 3,
+"chance": 0.5622,
+"difficulty": 0.772,
+"id": 96,
+"level": "medium"
+},
+{
+"north": "AJ98",
+"south": "K642",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.792,
+"id": 97,
+"level": "medium"
+},
+{
+"north": "KQ73",
+"south": "J962",
+"target": 3,
+"chance": 0.8674,
+"difficulty": 0.792,
+"id": 98,
+"level": "medium"
+},
+{
+"north": "K6543",
+"south": "J9",
+"target": 3,
+"chance": 0.2487,
+"difficulty": 0.816,
+"id": 99,
+"level": "medium"
+},
+{
+"north": "JT542",
+"south": "KQ7",
+"target": 4,
+"chance": 0.9609,
+"difficulty": 0.817,
+"id": 100,
+"level": "medium"
+},
+{
+"north": "AQJ73",
+"south": "964",
+"target": 4,
+"chance": 0.8761,
+"difficulty": 0.825,
+"id": 101,
+"level": "hard"
+},
+{
+"north": "Q543",
+"south": "A862",
+"target": 3,
+"chance": 0.3391,
+"difficulty": 0.852,
+"id": 102,
+"level": "hard"
+},
+{
+"north": "J743",
+"south": "KQT2",
+"target": 3,
+"chance": 1.0,
+"difficulty": 0.853,
+"id": 103,
+"level": "hard"
+},
+{
+"north": "KQJ76",
+"south": "T2",
+"target": 4,
+"chance": 0.8519,
+"difficulty": 0.857,
+"id": 104,
+"level": "hard"
+},
+{
+"north": "K983",
+"south": "AQ7",
+"target": 4,
+"chance": 0.4699,
+"difficulty": 0.862,
+"id": 105,
+"level": "hard"
+},
+{
+"north": "K8543",
+"south": "AQ",
+"target": 5,
+"chance": 0.3553,
+"difficulty": 0.888,
+"id": 106,
+"level": "hard"
+},
+{
+"north": "AK832",
+"south": "65",
+"target": 4,
+"chance": 0.3553,
+"difficulty": 0.912,
+"id": 107,
+"level": "hard"
+},
+{
+"north": "KT432",
+"south": "AQ9",
+"target": 5,
+"chance": 0.8478,
+"difficulty": 0.917,
+"id": 108,
+"level": "hard"
+},
+{
+"north": "8753",
+"south": "QT96",
+"target": 2,
+"chance": 0.5339,
+"difficulty": 0.979,
+"id": 109,
+"level": "hard"
+},
+{
+"north": "AT532",
+"south": "KQ9",
+"target": 5,
+"chance": 0.8478,
+"difficulty": 0.992,
+"id": 110,
+"level": "hard"
+},
+{
+"north": "KJ875",
+"south": "Q6",
+"target": 4,
+"chance": 0.3876,
+"difficulty": 0.993,
+"id": 111,
+"level": "hard"
+},
+{
+"north": "AQ983",
+"south": "KT6",
+"target": 5,
+"chance": 0.8674,
+"difficulty": 1.0,
+"id": 112,
+"level": "hard"
+},
+{
+"north": "KJ732",
+"south": "AT",
+"target": 5,
+"chance": 0.2584,
+"difficulty": 1.004,
+"id": 113,
+"level": "hard"
+},
+{
+"north": "AK98",
+"south": "Q763",
+"target": 4,
+"chance": 0.7913,
+"difficulty": 1.011,
+"id": 114,
+"level": "hard"
+},
+{
+"north": "KJ43",
+"south": "A965",
+"target": 3,
+"chance": 1.0,
+"difficulty": 1.031,
+"id": 115,
+"level": "hard"
+},
+{
+"north": "AK82",
+"south": "JT74",
+"target": 4,
+"chance": 0.4717,
+"difficulty": 1.051,
+"id": 116,
+"level": "hard"
+},
+{
+"north": "8753",
+"south": "AQ94",
+"target": 3,
+"chance": 0.5678,
+"difficulty": 1.059,
+"id": 117,
+"level": "hard"
+},
+{
+"north": "Q9765",
+"south": "T32",
+"target": 3,
+"chance": 0.4296,
+"difficulty": 1.061,
+"id": 118,
+"level": "hard"
+},
+{
+"north": "JT72",
+"south": "AK83",
+"target": 4,
+"chance": 0.4717,
+"difficulty": 1.162,
+"id": 119,
+"level": "hard"
+},
+{
+"north": "AT943",
+"south": "J87",
+"target": 4,
+"chance": 0.76,
+"difficulty": 1.163,
+"id": 120,
+"level": "hard"
+},
+{
+"north": "T953",
+"south": "K76",
+"target": 2,
+"chance": 0.3625,
+"difficulty": 1.17,
+"id": 121,
+"level": "hard"
+},
+{
+"north": "KQ632",
+"south": "T98",
+"target": 4,
+"chance": 0.5313,
+"difficulty": 1.178,
+"id": 122,
+"level": "hard"
+},
+{
+"north": "AK985",
+"south": "Q62",
+"target": 5,
+"chance": 0.7348,
+"difficulty": 1.193,
+"id": 123,
+"level": "hard"
+},
+{
+"north": "Q865",
+"south": "AK3",
+"target": 4,
+"chance": 0.386,
+"difficulty": 1.23,
+"id": 124,
+"level": "hard"
+},
+{
+"north": "KQJ97",
+"south": "82",
+"target": 4,
+"chance": 0.6056,
+"difficulty": 1.235,
+"id": 125,
+"level": "hard"
+},
+{
+"north": "KJ763",
+"south": "AQ4",
+"target": 5,
+"chance": 0.9609,
+"difficulty": 1.238,
+"id": 126,
+"level": "hard"
+},
+{
+"north": "J632",
+"south": "AK98",
+"target": 4,
+"chance": 0.3278,
+"difficulty": 1.275,
+"id": 127,
+"level": "hard"
+},
+{
+"north": "AKQ73",
+"south": "94",
+"target": 5,
+"chance": 0.3553,
+"difficulty": 1.334,
+"id": 128,
+"level": "hard"
+},
+{
+"north": "QT96",
+"south": "832",
+"target": 2,
+"chance": 0.4839,
+"difficulty": 1.404,
+"id": 129,
+"level": "hard"
+},
+{
+"north": "AQJ85",
+"south": "K3",
+"target": 5,
+"chance": 0.8398,
+"difficulty": 1.437,
+"id": 130,
+"level": "hard"
+},
+{
+"north": "T9874",
+"south": "KJ2",
+"target": 4,
+"chance": 0.3674,
+"difficulty": 1.474,
+"id": 131,
+"level": "hard"
+},
+{
+"north": "9875",
+"south": "AJ62",
+"target": 3,
+"chance": 0.4039,
+"difficulty": 1.538,
+"id": 132,
+"level": "hard"
+},
+{
+"north": "KT873",
+"south": "J95",
+"target": 4,
+"chance": 0.4804,
+"difficulty": 1.55,
+"id": 133,
+"level": "hard"
+},
+{
+"north": "JT63",
+"south": "A982",
+"target": 3,
+"chance": 0.76,
+"difficulty": 1.576,
+"id": 134,
+"level": "hard"
+},
+{
+"north": "QJT97",
+"south": "A43",
+"target": 5,
+"chance": 0.3674,
+"difficulty": 1.579,
+"id": 135,
+"level": "hard"
+},
+{
+"north": "T653",
+"south": "KQ74",
+"target": 3,
+"chance": 0.4748,
+"difficulty": 1.587,
+"id": 136,
+"level": "hard"
+},
+{
+"north": "KQT42",
+"south": "A6",
+"target": 5,
+"chance": 0.5168,
+"difficulty": 1.651,
+"id": 137,
+"level": "hard"
+},
+{
+"north": "AJ98",
+"south": "K642",
+"target": 4,
+"chance": 0.4152,
+"difficulty": 1.652,
+"id": 138,
+"level": "hard"
+},
+{
+"north": "J9865",
+"south": "AQ2",
+"target": 5,
+"chance": 0.1639,
+"difficulty": 1.691,
+"id": 139,
+"level": "hard"
+},
+{
+"north": "K764",
+"south": "AQ93",
+"target": 4,
+"chance": 0.7543,
+"difficulty": 1.706,
+"id": 140,
+"level": "hard"
+},
+{
+"north": "AQ543",
+"south": "92",
+"target": 4,
+"chance": 0.1776,
+"difficulty": 1.82,
+"id": 141,
+"level": "hard"
+},
+{
+"north": "KJT7",
+"south": "6542",
+"target": 3,
+"chance": 0.4435,
+"difficulty": 1.884,
+"id": 142,
+"level": "hard"
+},
+{
+"north": "KJT3",
+"south": "8765",
+"target": 3,
+"chance": 0.4435,
+"difficulty": 1.891,
+"id": 143,
+"level": "hard"
+},
+{
+"north": "7643",
+"south": "AKQ5",
+"target": 4,
+"chance": 0.6783,
+"difficulty": 1.941,
+"id": 144,
+"level": "hard"
+},
+{
+"north": "JT82",
+"south": "AQ63",
+"target": 4,
+"chance": 0.3957,
+"difficulty": 2.0,
+"id": 145,
+"level": "hard"
+},
+{
+"north": "KJ854",
+"south": "A72",
+"target": 5,
+"chance": 0.39,
+"difficulty": 2.106,
+"id": 146,
+"level": "hard"
+},
+{
+"north": "AQJ96",
+"south": "T3",
+"target": 5,
+"chance": 0.2705,
+"difficulty": 2.144,
+"id": 147,
+"level": "hard"
+},
+{
+"north": "AQJ73",
+"south": "964",
+"target": 5,
+"chance": 0.3674,
+"difficulty": 2.285,
+"id": 148,
+"level": "hard"
+},
+{
+"north": "AQJT5",
+"south": "642",
+"target": 5,
+"chance": 0.4804,
+"difficulty": 2.344,
+"id": 149,
+"level": "hard"
+},
+{
+"north": "AJT84",
+"south": "Q5",
+"target": 5,
+"chance": 0.1938,
+"difficulty": 2.698,
+"id": 150,
+"level": "hard"
+}
+]

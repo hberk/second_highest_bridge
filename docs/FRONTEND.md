@@ -59,8 +59,10 @@ remains the reference.
   from `data/belt_challenge_deals.json` with its own log entries
   (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
   `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on
-  `data/belt_training_deals.json`, and Suit play stays second highest (the
-  switch hides under Belt). Shared Belt boards carry `ruleset: 'belt'`
+  `data/belt_training_deals.json`, and Belt Suit play is a second
+  `SuitTrainer` (`ruleset` BELT, key `shb-suit-belt-v1`) on its own puzzles,
+  `data/belt_suit_puzzles.json`, solved with the highest card winning
+  (2026-12-22, BT11). Shared Belt boards carry `ruleset: 'belt'`
   (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
   tables are second highest only. Tests: `beltGame.test.ts`.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
@@ -214,7 +216,12 @@ remains the reference.
   are kept in `shb-suit-v1` (`suitTrainer.svelte.ts`), and each finished
   puzzle is shared like a finished board (mode `suit`,
   [SHARED_BOARDS.md](SHARED_BOARDS.md)), so the levels can be checked against
-  how people actually do.
+  how people actually do. Buy it or belt it has its own 150 puzzles
+  (`data/belt_suit_puzzles.json`, `make_suit_puzzles.py --ruleset belt`, its
+  own seed), solved with the highest card winning (`ruleset` through
+  `Search`, `Solution`, `solve` and `perfect`, Python and TS alike), its own
+  save (`shb-suit-belt-v1`) and the one changed line on screen, the rule
+  strip: "the highest card wins, as in bridge."
 - **Two-tap bidding with meanings** (`BidPad.svelte`, `meanings.ts`). Every
   call is a button. The first tap opens a box saying what the call would mean
   here; tapping the same button again makes it; the box also takes a
