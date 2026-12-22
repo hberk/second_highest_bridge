@@ -14,6 +14,7 @@ import TableView from './views/TableView.svelte';
 import DesktopTableView from './views/DesktopTableView.svelte';
 import HistoryView from './views/HistoryView.svelte';
 import ChallengeView from './views/ChallengeView.svelte';
+import { boardsLimit } from '../test-limits';
 
 let openingLeads = 0;
 let sideDummies = 0;
@@ -134,26 +135,26 @@ describe('table flow', () => {
     expect(declarerHands, 'no suit contract declared by you was exercised').toBeGreaterThan(0);
     expect(game.history.length).toBe(finished);
     expect(game.history.every((h) => h.tricks_log.length === 13)).toBe(true);
-  }, 180_000);   // 40 boards with the sampled search: about 60 s on a slow machine
+  }, boardsLimit(40));   // 40 boards with the sampled search: 104 s on a busy machine (2026-12-22)
 
-  it('seats the player anywhere: you are always at the bottom, partner across', () => {
-    for (const seat of ['North', 'East', 'West'] as Seat[]) {
-      const game = new Game(null, prng(30), seat);
-      let finished = 0;
-      for (let i = 0; i < 10; i++) {
-        playBoard(game);
-        if (game.phase === 'done') {
-          finished++;
-          expect(game.tricksTaken['N/S'] + game.tricksTaken['E/W']).toBe(13);
-          // The result is told from your side.
-          const side = seat === 'North' ? 'N/S' : 'E/W';
-          expectBoth(renderAll(game), `<div class="res-to">to ${side}</div>`);
-        }
-        game.newBoard();
+  // One test a seat: the three seats together were 30 boards of robot play,
+  // 52-61 s on a busy machine against the 60 s limit (2026-12-22).
+  it.each(['North', 'East', 'West'] as Seat[])('seats the player anywhere (%s): you are always at the bottom, partner across', (seat) => {
+    const game = new Game(null, prng(30), seat);
+    let finished = 0;
+    for (let i = 0; i < 10; i++) {
+      playBoard(game);
+      if (game.phase === 'done') {
+        finished++;
+        expect(game.tricksTaken['N/S'] + game.tricksTaken['E/W']).toBe(13);
+        // The result is told from your side.
+        const side = seat === 'North' ? 'N/S' : 'E/W';
+        expectBoth(renderAll(game), `<div class="res-to">to ${side}</div>`);
       }
-      expect(finished, `${seat}: no board finished`).toBeGreaterThan(2);
+      game.newBoard();
     }
-  });
+    expect(finished, `${seat}: no board finished`).toBeGreaterThan(2);
+  }, boardsLimit(10));
 
   it('reprices logged challenge boards against two-sided par', () => {
     // Board 76, deal 169, N/S vulnerable, as the user played it: -450 both
@@ -192,9 +193,9 @@ describe('table flow', () => {
     // Every board is logged, passed-out ones included, each deal once.
     expect(game.challengeLog.length).toBe(25);
     expect(new Set(game.challengeLog.map((r) => r.deal_id)).size).toBe(25);
-    // 25 whole boards of robot play: 61-62 s on CI twice (Nov 30, Dec 1)
-    // against the 60 s default, so it gets its own limit.
-  }, 180_000);
+    // 25 whole boards of robot play, at both tables: 61-62 s on CI twice
+    // (Nov 30, Dec 1), 119 s on a busy machine (2026-12-22).
+  }, boardsLimit(25, 25));
 
   it('grades a challenge board that passes out', () => {
     // Find a library deal the robots pass out when South passes too.
