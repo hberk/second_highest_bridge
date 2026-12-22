@@ -50,7 +50,7 @@ class _Patched:
         self.lines, self.order = lines, solved_order
 
     def __enter__(self):
-        self.saved = (pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids, pre.resolve_values)
+        self.saved = (pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids, pre.resolve_values, pre.stale_binary)
         record = _real_record()
 
         def fake_solve(line):
@@ -64,11 +64,12 @@ class _Patched:
         # The solver check: by default a changed solver re-solves differently.
         pre.resolve_values = lambda entry: {'key': entry['key'], 'decisions': [], 'nodes': -1}
         pre.LINE_EXE = Path(__file__)          # exists
+        pre.stale_binary = lambda: None
         pre.challenge.deal_ids = lambda: [1]
         return self
 
     def __exit__(self, *exc):
-        (pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids, pre.resolve_values) = self.saved
+        (pre.plan, pre.solve, pre.LINE_EXE, pre.challenge.deal_ids, pre.resolve_values, pre.stale_binary) = self.saved
 
 
 def _read(path: Path):
@@ -316,3 +317,26 @@ def test_rule_check_first_changed_card():
     result = rc.compare([off], [on])
     side = change['side']
     assert result['sides'][side]['worse'] == 1 and result['sides'][side]['better'] == 0
+
+
+def test_a_binary_older_than_the_solver_source_is_refused():
+    # The PR 94 review: search.rs edited, binary not rebuilt; the carry-over
+    # probes matched the old values and the new hash was recorded as the same.
+    import os, tempfile
+    saved = (pre.LINE_EXE, pre.SOLVER_SOURCES)
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / 'src'
+        src.mkdir()
+        rs, exe = src / 'search.rs', Path(tmp) / 'line_values'
+        rs.write_text('fn main() {}')
+        exe.write_text('')
+        try:
+            pre.LINE_EXE, pre.SOLVER_SOURCES = exe, src
+            os.utime(rs, (1_000, 1_000))
+            os.utime(exe, (2_000, 2_000))
+            assert pre.stale_binary() is None
+            os.utime(rs, (3_000, 3_000))
+            assert pre.stale_binary() == rs
+            assert pre.main(['--deals', '1', '--out', str(Path(tmp) / 'out.jsonl')]) == 1
+        finally:
+            pre.LINE_EXE, pre.SOLVER_SOURCES = saved

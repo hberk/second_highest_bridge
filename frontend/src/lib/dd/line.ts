@@ -3,7 +3,7 @@
 // hands. Plain functions over plays; the view keeps the line and its
 // double dummy values.
 import { PARTNERSHIP, resolveTrick, type Play } from '../engine/auction';
-import { RANK_VALUE, type Seat } from '../engine/card';
+import { RANK_VALUE, cardKey, type Seat } from '../engine/card';
 import type { HistoryRecord } from '../game.svelte';
 import type { TrickLog } from '../engine/challenge';
 
@@ -59,4 +59,28 @@ export function firstSplit(a: HistoryRecord, b: HistoryRecord): number | null {
     if (PARTNERSHIP[x.winner] !== PARTNERSHIP[y.winner]) return t + 1;
   }
   return null;
+}
+
+/** A line the replayer holds, with the board it left. */
+export type HeldLine = { rec: HistoryRecord; plays: Play[] };
+
+/** The held line's plays on board `rec`, or null: a line never shows on
+ *  another board, even for the render before the switch resets it. */
+export function lineOn(held: HeldLine | null, rec: HistoryRecord | undefined): Play[] | null {
+  return held && rec && held.rec === rec ? held.plays : null;
+}
+
+/** The board's N/S tricks to set beside a line `done` tricks in: those it
+ *  won in its first `done` tricks, or, once the line has passed the board's
+ *  claim, the claimed total. */
+export function boardNsBy(rec: HistoryRecord, done: number): { ns: number; claimed: boolean } {
+  if (done > rec.tricks_log.length) return { ns: rec.tricks_taken['N/S'], claimed: true };
+  return { ns: rec.tricks_log.slice(0, done).filter((t) => PARTNERSHIP[t.winner] === 'N/S').length, claimed: false };
+}
+
+/** Playing `k` at decision `step` of a line that left the board at `from`
+ *  returns to the board when `k` is the board's own card there. */
+export function rejoinsBoard(rec: HistoryRecord, from: number, step: number, k: string): boolean {
+  const b = rec.tricks_log.flatMap((t) => t.plays)[step];
+  return step <= from && !!b && cardKey(b[1]) === k;
 }

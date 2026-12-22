@@ -152,6 +152,17 @@ def version_with(sets: Dict[str, object]) -> str:
     return base + '+' + ','.join(f"{k}={sets[k]!r}" for k in sorted(sets))
 
 
+def stale_binary() -> Optional[Path]:
+    """The newest solver source file changed after line_values was built, if
+    any. A stale binary solves with the old code while its results are
+    recorded under the new source's hash, and the solver carry-over would
+    accept it: its probes trivially match the old values."""
+    built = LINE_EXE.stat().st_mtime
+    sources = [*SOLVER_SOURCES.rglob('*.rs'), SOLVER_SOURCES.parent / 'Cargo.toml']
+    newer = [p for p in sources if p.exists() and p.stat().st_mtime > built]
+    return max(newer, key=lambda p: p.stat().st_mtime) if newer else None
+
+
 def solver_version() -> str:
     """A hash of the Rust solver's source: the cache's values are only reused
     under the solver that computed them."""
@@ -515,6 +526,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if not LINE_EXE.exists():
         print(f"{LINE_EXE} is missing: run `cargo build --release` in research/solver-rs/")
+        return 1
+    stale = stale_binary()
+    if stale:
+        print(f"{LINE_EXE} is older than {stale}: run `cargo build --release` "
+              "in research/solver-rs/ (a stale binary would record old values under the new solver)")
         return 1
 
     sets = parse_sets(args.sets)

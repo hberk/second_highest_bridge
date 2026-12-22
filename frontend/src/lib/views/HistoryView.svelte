@@ -17,7 +17,7 @@
   import DdTricks from '../components/DdTricks.svelte';
   import { trickTaken, winningSoFar } from '../trickText';
   import { parBy, signed, rankText } from '../components/format';
-  import { bestCard, firstSplit, lineRecord, nextSeat } from '../dd/line';
+  import { bestCard, boardNsBy, firstSplit, lineOn, lineRecord, nextSeat, rejoinsBoard, type HeldLine } from '../dd/line';
 
   /** `onimport` adds the boards it hasn't already got and says how many.
    *  `analysis` shows double dummy values on the replayer (History and Challenge). */
@@ -87,18 +87,25 @@
   $effect(() => {
     sel; // a different board starts from the opening lead
     step = 0;
-    line = null;
+    lineOf = null;
+    autoOf = null;
   });
 
   // ── Try another line ────────────────────────────────────────────────────────
   // Tap a card the board didn't play and the replay leaves the board: from
   // there you play every hand (or let double dummy play), with each card's
   // value as you go. `line` holds every card from the opening lead.
-  let line = $state<Play[] | null>(null);
+  // A line belongs to the board it left: on another board (the picker, the
+  // arrows, Challenge's two boards) it is simply not there, from the first
+  // render, before any effect has run; so is Best to the end.
+  let lineOf = $state.raw<HeldLine | null>(null);   // raw: rec is compared by identity
+  const line = $derived(lineOn(lineOf, hb));
   /** The decision where the line left the board. */
   let lineFrom = $state(0);
   /** Double dummy plays both sides to the end. */
-  let auto = $state(false);
+  let autoOf = $state.raw<HistoryRecord | null>(null);
+  const auto = $derived(!!line && autoOf === hb);
+  const setAuto = (on: boolean) => { autoOf = on ? hb : null; };
   const lr = $derived(line && hb ? lineRecord(hb, line) : null);
   /** The record being replayed: the line when there is one, else the board. */
   const cur = $derived(lr ?? hb);
@@ -244,15 +251,22 @@
       step++;
       return;
     }
+    // The board's own card where the line left it (or before): back to the board.
+    if (line && rejoinsBoard(hb, lineFrom, step, k)) {
+      lineOf = null;
+      autoOf = null;
+      step++;
+      return;
+    }
     if (!line || step < lineFrom) lineFrom = step;
-    line = [...base.slice(0, step), [seat, parseCard(k)]];
+    lineOf = { rec: hb, plays: [...base.slice(0, step), [seat, parseCard(k)]] };
     step++;
   }
 
   function leaveLine(): void {
     step = Math.min(lineFrom, total);
-    line = null;
-    auto = false;
+    lineOf = null;
+    autoOf = null;
   }
 
   /** The board's card at decision `i`, if the line still matches the board
@@ -267,7 +281,7 @@
     if (!auto || !line || !lineAt?.values || step !== line.length) return;
     pick(bestCard(lineAt.values, lineAt.seat, boardCard(step)));
   });
-  $effect(() => { if (line && line.length >= 52) auto = false; });
+  $effect(() => { if (line && line.length >= 52) autoOf = null; });
 
   /** The seat to play next at this step, with its marks (null while pending). */
   const toPlay = $derived(line ? (lineAt ? { seat: lineAt.seat, marks: lineAt.marks, played: lineAt.played } : null)
@@ -410,8 +424,8 @@
         </div>
         <p class="hv-line-what">Trick {Math.floor(lineFrom / 4) + 1}: {lp[0]} plays {@render card(lp[1])}{#if bp}{' '}instead of {@render card(bp[1])}{/if}</p>
         <div class="hv-line-vs">
-          <div class="hv-line-col"><span class="dim">Board</span>{#if bm && bp}<span class="dd-mark dd-{bm[key(bp[1])].tone}">{bm[key(bp[1])].text}</span>{/if}</div>
-          <div class="hv-line-col"><span class="dim">Your line</span>{#if lm}<span class="dd-mark dd-{lm[key(last[1])].tone}">{lm[key(last[1])].text}</span>{:else}<span class="dd-dim">…</span>{/if}</div>
+          <div class="hv-line-col"><span class="dim">Board</span>{#if bm && bp && bm[key(bp[1])]}<span class="dd-mark dd-{bm[key(bp[1])].tone}">{bm[key(bp[1])].text}</span>{/if}</div>
+          <div class="hv-line-col"><span class="dim">Your line</span>{#if lm && lm[key(last[1])]}<span class="dd-mark dd-{lm[key(last[1])].tone}">{lm[key(last[1])].text}</span>{:else}<span class="dd-dim">…</span>{/if}</div>
         </div>
         <p class="caption">Double dummy from there on: both sides play perfectly.</p>
       </section>
@@ -463,11 +477,11 @@
     {#if line && step === line.length && line.length < 52}
       <div class="hv-line-actions">
         {#if auto}
-          <button class="chip-btn" onclick={() => (auto = false)}>Stop</button>
+          <button class="chip-btn" onclick={() => setAuto(false)}>Stop</button>
           <span class="dd-dim">Playing best cards…</span>
         {:else if lineAt?.values}
           <button class="chip-btn" onclick={() => lineAt?.values && pick(bestCard(lineAt.values, lineAt.seat, boardCard(step)))}>Best card</button>
-          <button class="chip-btn" onclick={() => (auto = true)}>Best to the end</button>
+          <button class="chip-btn" onclick={() => setAuto(true)}>Best to the end</button>
         {:else}
           <span class="dd-dim">Working out {lineAt?.seat}'s cards…</span>
         {/if}
@@ -484,6 +498,7 @@
       {@const done = lr.tricks_log.filter((t) => t.plays.length === 4).length}
       {@const split = firstSplit(hb, lr)}
       {#if done > from}
+        {@const bn = boardNsBy(hb, done)}
         <div class="dd-losses">
           <div class="eyebrow hv-h">Board and your line</div>
           {#if split}<p class="caption">They part at trick {split}: {PARTNERSHIP[lr.tricks_log[split - 1].winner]} win it in your line.</p>{/if}
@@ -499,7 +514,7 @@
                 </tr>
               {/each}
             </tbody>
-            <tfoot><tr><td></td><td>N/S {hb.tricks_log.slice(0, done).filter((t) => PARTNERSHIP[t.winner] === 'N/S').length}</td><td>N/S {lr.tricks_taken['N/S']}</td></tr></tfoot>
+            <tfoot><tr><td></td><td>N/S {bn.ns}{#if bn.claimed} <span class="dim">claimed</span>{/if}</td><td>N/S {lr.tricks_taken['N/S']}</td></tr></tfoot>
           </table>
         </div>
       {/if}

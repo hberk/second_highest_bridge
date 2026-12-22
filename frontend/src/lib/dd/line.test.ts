@@ -6,7 +6,7 @@ import dd from '../engine/__fixtures__/dd.json';
 import { PARTNERSHIP, type Play } from '../engine/auction';
 import { parseCard, parseHand, type Seat, type Strain } from '../engine/card';
 import type { HistoryRecord } from '../game.svelte';
-import { bestCard, firstSplit, lineRecord, nextSeat } from './line';
+import { bestCard, boardNsBy, firstSplit, lineOn, lineRecord, nextSeat, rejoinsBoard } from './line';
 import { DdSolver, type PlayedBoard } from './solver';
 import wasmData from './solver.wasm?inline';
 
@@ -95,6 +95,29 @@ describe('try another line', () => {
       expect(lr.tricks_taken['N/S']).toBe(before + d.values[worst]);
       if (lr.tricks_taken['N/S'] !== r.tricks_taken['N/S']) expect(firstSplit(r, lr)).not.toBeNull();
     }
+  });
+
+  it('keeps a line on its own board, totals a claimed board, rejoins on the board\'s card', () => {
+    // PR 94 review: switching boards with a line open drew the old line over
+    // the new board (and crashed on its marks); a claimed board's total
+    // counted only the tricks played; the board's own card kept the line open.
+    const fx = dd.find((f) => f.plays.length === 52)!;
+    const a = recordOf(boardOf(fx)), b = recordOf(boardOf(dd.find((f) => f !== fx && f.plays.length === 52)!));
+    const held = { rec: a, plays: playsOf(a).slice(0, 5) };
+    expect(lineOn(held, a)).toBe(held.plays);
+    expect(lineOn(held, b)).toBeNull();
+    expect(lineOn(null, a)).toBeNull();
+
+    const claimed = { ...a, tricks_log: a.tricks_log.slice(0, 8), tricks_taken: { 'N/S': 10, 'E/W': 3 } } as HistoryRecord;
+    const ns8 = a.tricks_log.slice(0, 8).filter((t) => PARTNERSHIP[t.winner] === 'N/S').length;
+    expect(boardNsBy(claimed, 8)).toEqual({ ns: ns8, claimed: false });
+    expect(boardNsBy(claimed, 10)).toEqual({ ns: 10, claimed: true });
+
+    const boardCard = (i: number) => { const c = playsOf(a)[i][1]; return `${c.rank}${c.suit}`; };
+    expect(rejoinsBoard(a, 6, 6, boardCard(6))).toBe(true);
+    expect(rejoinsBoard(a, 6, 3, boardCard(3))).toBe(true);
+    expect(rejoinsBoard(a, 6, 7, boardCard(7))).toBe(false);
+    expect(rejoinsBoard(a, 6, 6, boardCard(7))).toBe(false);
   });
 
   it('plays a Belt board by Belt\'s rules: the highest card wins', async () => {
