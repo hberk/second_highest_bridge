@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { unstable_dev, type Unstable_DevWorker } from 'wrangler';
-import { legalPlays } from '../../../frontend/src/lib/engine/auction';
+import { AuctionState, legalPlays } from '../../../frontend/src/lib/engine/auction';
 import type { Seat } from '../../../frontend/src/lib/engine/card';
 import type { ClientMessage, ServerMessage, TableView } from '../../../frontend/src/lib/table/protocol';
 
@@ -55,8 +55,8 @@ async function serve(vars: Record<string, string> = {}, persistTo?: string) {
   return { w, url: `http://127.0.0.1:${w.port}`, port: w.port };
 }
 
-async function createTable(url: string, headers: Record<string, string> = { origin: ORIGIN }) {
-  const res = await fetch(`${url}/tables`, { method: 'POST', headers });
+async function createTable(url: string, headers: Record<string, string> = { origin: ORIGIN }, game?: string) {
+  const res = await fetch(`${url}/tables${game === undefined ? '' : `?game=${game}`}`, { method: 'POST', headers });
   return { status: res.status, body: await res.json() as { id?: string; error?: string } };
 }
 
@@ -134,7 +134,12 @@ async function playOut(c: Client) {
     const b = c.view!.board!;
     if (b.phase === 'done') return b;
     const at = b.at;
-    if (b.phase === 'bidding') c.send({ type: 'call', id: `c${n++}`, at, call: 'Pass' });
+    if (b.phase === 'bidding') {
+      // Pass, or under Belt, when the last seat may not pass, belt it.
+      const auction = new AuctionState(b.dealer, b.vulnerability, b.ruleset);
+      for (const [p, call] of b.calls) auction.applyCall(p, call);
+      c.send({ type: 'call', id: `c${n++}`, at, call: auction.legalCalls().includes('Pass') ? 'Pass' : 'X' });
+    }
     else {
       const seat = b.toAct!;
       const led = b.trick.length ? b.trick[0][1].suit : null;
@@ -182,6 +187,31 @@ describe('the Cloudflare table server', () => {
     for (const k of costs) {
       expect(k.rows).toBeLessThan(250);
       expect(k.alarms).toBeLessThan(120);
+    }
+  });
+
+  it('opens a Belt table when asked: Belt boards, forced doubles, the Belt robots; no game is second highest', async () => {
+    const s = await serve();
+    expect((await createTable(s.url, { origin: ORIGIN }, 'poker')).status).toBe(400);
+    const plain = await createTable(s.url);
+    const p = await Client.open(s.port, plain.body.id!);
+    await p.join('Sam', 'South');
+    expect(p.view!.ruleset).toBeUndefined();
+    p.close();
+
+    const { status, body } = await createTable(s.url, { origin: ORIGIN }, 'belt');
+    expect(status).toBe(201);
+    const c = await Client.open(s.port, body.id!);
+    await c.join('Alex', 'South');
+    expect(c.view!.ruleset).toBe('belt');
+    for (let i = 0; i < 2; i++) {
+      c.send({ type: 'deal' });
+      await c.until(() => c.view?.board?.num === i + 1, `board ${i + 1}`);
+      const board = await playOut(c);
+      expect(board.ruleset).toBe('belt');
+      expect(board.record?.ruleset).toBe('belt');
+      if (board.contract) expect(board.contract.doubled).not.toBe('None');
+      else expect(board.passedOut).toBe(true);
     }
   });
 

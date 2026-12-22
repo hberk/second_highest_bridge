@@ -71,8 +71,7 @@
     <button class="btn primary full huge" onclick={onplay}>{live ? `Resume board ${game.boardNum}` : 'Play'}</button>
     <button class="btn ghost full big" onclick={ontraining}>{belt ? 'Bidding training' : 'Training'}</button>
     <button class="btn ghost full big" onclick={onchallenge}>Challenge the robots</button>
-    <button class="btn ghost full big" onclick={onfriends} disabled={belt}>Play with friends</button>
-    <p class="games-note">Friends: second highest only for now</p>
+    <button class="btn ghost full big" onclick={onfriends}>Play with friends</button>
     <div class="home-links">
       <button class="link-btn" onclick={onhowto}>How to play</button>
       <button class="link-btn" onclick={onhistory}>Hand history</button>
@@ -93,7 +92,6 @@
   .game-tile[aria-checked="true"] .game-name { color: var(--gold-hi); }
   .game-name { font-weight: 700; font-size: 17px; }
   .game-rule { color: var(--dim); font-size: 14px; line-height: 1.35; }
-  .games-note { margin: -4px 0 0; text-align: center; color: var(--dim); font-size: 13px; }
   .share-notice { display: flex; align-items: center; gap: 2px 12px; flex-wrap: wrap; margin: 0 0 8px; }
   .share-notice > span:first-child { flex: 1 1 200px; }
   .share-notice-actions { display: flex; gap: 8px; margin-left: auto; }

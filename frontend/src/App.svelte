@@ -110,7 +110,8 @@
     creating = true;
     createError = null;
     try {
-      const res = await fetch('tables', { method: 'POST' });
+      // The table plays the game picked on Home, for good (BT10).
+      const res = await fetch(settings.game === BELT ? 'tables?game=belt' : 'tables', { method: 'POST' });
       // Cloudflare answers a spent Worker allowance with its own page, not JSON.
       const body = await res.json().catch(() => ({})) as { id?: string; error?: string };
       const resting = body.error === 'resting' || (!body.error && res.status === 429);

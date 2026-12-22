@@ -9,6 +9,7 @@
   import { NAME_KEY, type RemoteTable } from '../table/remote.svelte';
   import { NAME_MAX, NOTE_MAX, restingAt } from '../table/protocol';
   import { partnerOf, seatAt } from '../seats';
+  import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
   import TopBar from '../components/TopBar.svelte';
   import Sheet from '../components/Sheet.svelte';
   import TableView from './TableView.svelte';
@@ -21,6 +22,7 @@
   const v = $derived(table.view);
   const you = $derived(v?.you ?? null);
   const board = $derived(v?.board ?? null);
+  const belt = $derived(v?.ruleset === BELT);
 
   function savedName(): string {
     try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; }
@@ -34,7 +36,7 @@
     const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
     try {
       if (nav.share) {
-        await nav.share({ title: 'Second-Highest Bridge', text: 'Join my table', url: link });
+        await nav.share({ title: 'Second-Highest Bridge', text: belt ? 'Join my Buy it or belt it table' : 'Join my table', url: link });
         return;
       }
     } catch { /* cancelled, or refused: fall back to copying */ }
@@ -113,6 +115,19 @@
   {/if}
 {/snippet}
 
+{#snippet gameCard()}
+  <div class="rt-game" aria-label="The game at this table">
+    <span class="eyebrow">Game</span>
+    <span class="rt-game-name">{belt ? 'Buy it or belt it' : 'Second highest'}</span>
+    <span class="caption">{belt ? 'Normal bridge. Every contract ends doubled.' : 'The second-highest card takes the trick.'}</span>
+    {#if you?.isHost && !board}
+      <button class="chip-btn rt-game-change" onclick={() => table.pickGame(belt ? SECOND_HIGHEST : BELT)}>
+        Switch to {belt ? 'second highest' : 'Buy it or belt it'}
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet seatStrip()}
   <div class="rt-strip" aria-label="Who is at the table">
     {#each around as p (p)}
@@ -177,6 +192,7 @@
     <TopBar title="Join the table" onback={onhome} />
     <main class="page rt-page">
       {@render banner()}
+      {@render gameCard()}
       <form class="rt-form" onsubmit={(e) => { e.preventDefault(); if (name.trim()) table.join(name.trim()); }}>
         <label class="eyebrow" for="rt-name">Your name at the table</label>
         <input id="rt-name" class="rt-input" bind:value={name} maxlength={NAME_MAX} autocomplete="nickname"
@@ -194,6 +210,7 @@
     <TopBar title="Your table" sub={v.locked ? 'Locked' : 'Open to anyone with the link'} onback={onhome} />
     <main class="page rt-page">
       {@render banner()}
+      {@render gameCard()}
       <section class="rt-seats" aria-label="Seats">
         {#each SEATS as p (p)}
           {@const s = v.seats[p]}
@@ -313,6 +330,12 @@
   .rt-north { grid-area: north; } .rt-south { grid-area: south; }
   .rt-west { grid-area: west; } .rt-east { grid-area: east; }
   .rt-occupant { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+  .rt-game {
+    display: flex; flex-direction: column; gap: 2px; padding: 10px 14px;
+    border: 1px solid var(--gold); border-radius: 12px; background: rgba(255, 255, 255, 0.05);
+  }
+  .rt-game-change { align-self: flex-start; margin-top: 6px; }
+  .rt-game-name { font-weight: 700; font-size: 17px; color: var(--gold-hi); }
   .rt-share { display: flex; flex-direction: column; gap: 8px; }
   .rt-link {
     font-size: 13px; color: var(--dim-2); padding: 10px 12px; border: 1px dashed var(--line-2);
