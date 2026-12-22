@@ -57,3 +57,34 @@ describe('the switch (belt.OWN_SYSTEM)', () => {
     }
   });
 });
+
+describe('a person bids at the seven level (PR 95 review)', () => {
+  it('the robots answer it, and the pad reads every call after it', async () => {
+    const { prng } = await import('../meanings');
+    const { RANKS, SUITS, card, sortHand } = await import('./card');
+    const seats: Seat[] = ['North', 'East', 'South', 'West'];
+    const rnd = prng(95);
+    for (const opening of ['1C', '1H', '1S', '1NT', '2C']) {
+      for (let passes = 0; passes < 3; passes++) {
+        for (const strain of ['C', 'D', 'H', 'S', 'NT']) {
+          for (let n = 0; n < 4; n++) {
+            const deck = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
+            for (let i = deck.length - 1; i > 0; i--) {
+              const j = Math.floor(rnd() * (i + 1));
+              [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            const hands = Object.fromEntries(seats.map((p, i) => [p, sortHand(deck.slice(13 * i, 13 * i + 13))]));
+            const a = new AuctionState('North', 'None', BELT);
+            for (const c of [opening, ...Array(passes).fill('Pass'), `7${strain}`]) a.applyCall(a.currentPlayer(), c);
+            while (!a.isComplete) {
+              expect(beltCallMeanings(a)).toBeInstanceOf(Map);
+              const who = a.currentPlayer();
+              const [call] = beltSystemBid(who, hands[who], a);
+              a.applyCall(who, call);
+            }
+          }
+        }
+      }
+    }
+  });
+});

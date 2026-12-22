@@ -527,7 +527,7 @@ export class Game {
    *  human's calls as the robots would mean them, never the self-alerts. */
   private robotAlerts(): Record<number, string> {
     const read = robotReadings(this.dealer, this.vulnerability, this.calls, this.alerts, this.isHumanCall,
-      this.gibReadings);
+      this.gibReadings, this.ruleset);
     // Your forced double shows nothing, as the robots' own does.
     if (this.ruleset === BELT) for (const i of forcedDoubles(this.auction)) read[i] = FORCED_ALERT;
     return read;

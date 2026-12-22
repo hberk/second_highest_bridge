@@ -51,7 +51,8 @@ ROLES = ('declarer', 'lead', 'defence')
 #: sampled solver's source. A change to any of them plays the boards again.
 ROBOT_SOURCES = ('belt.py', 'ai.py', 'gib.py', 'game.py', 'card.py',
                  'bridge/trick.py', 'bridge/auction.py', 'bridge/rulesets.py',
-                 'bridge/scoring.py', 'research/sampled_solver.py', 'research/belt_sim.py')
+                 'bridge/scoring.py', 'research/sampled_solver.py', 'research/belt_sim.py',
+                 'belt_bidding.py')
 SOLVER_SOURCES = ROOT / 'research' / 'solver-rs' / 'src'
 SWITCH_MODULES = {'belt': belt, 'ai': ai, 'gib': gib}
 

@@ -472,7 +472,7 @@ export function robotAction(s: TableState, readings: Readings): Action | null {
   // What the robots read of each call, as at a solo table (game.svelte.ts,
   // robotAlerts): under Belt a forced double shows nothing, a person's too.
   const read = () => {
-    const r = robotReadings(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings);
+    const r = robotReadings(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings, ruleset);
     if (ruleset === BELT) for (const i of forcedDoubles(d.auction)) r[i] = FORCED_ALERT;
     return r;
   };
@@ -485,7 +485,7 @@ export function robotAction(s: TableState, readings: Readings): Action | null {
   const contract = d.contract!;
   const shown = ruleset === BELT
     ? shownLengths(d.calls.map(([p, c]) => [p, c] as [Seat, string]), read(), b.vulnerability)
-    : robotShown(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings);
+    : robotShown(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings, ruleset);
   const card = robotPlay(ruleset, seat, d.hands[seat], d.trick, contract.trump, d.played,
     visibleHands(seat, contract, d.hands), d.tricksLog.map((e) => e.plays), shown);
   return { seat, human: false, card };

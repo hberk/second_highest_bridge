@@ -248,3 +248,18 @@ describe('Buy it or belt it at the solo table', () => {
     expect(back.map((r) => r.tricks_taken)).toEqual(boards.map((r) => r.tricks_taken));
   });
 });
+
+describe("the robots read a person's Belt call in Belt's system (PR 95 review)", () => {
+  it("1NT P 2♦ is Belt's 5+ ♦ to play, not GIB's transfer", async () => {
+    const { robotReadings } = await import('./alerts');
+    const calls: [import('./engine/card').Seat, string][] = [['North', '1NT'], ['East', 'Pass'], ['South', '2D']];
+    const isHuman = (i: number) => calls[i][0] === 'South';
+    const readings = new Map<string, string | null>();
+    const belt = robotReadings('North', 'None', calls, { 0: '15-17 BP', 1: '' }, isHuman, readings, BELT);
+    expect(belt[2]).toMatch(/5\+ ♦, to play/);
+    // The same auction at a second highest table reads GIB's transfer, from
+    // the same memo: the game is in its key.
+    const sh = robotReadings('North', 'None', calls, { 0: '15-17 BP', 1: '' }, isHuman, readings, SECOND_HIGHEST);
+    expect(sh[2]).toMatch(/Transfer/);
+  });
+});

@@ -363,7 +363,7 @@ export class Trainer {
    *  alerts, and your calls as the robots would mean them (as Game.robotAlerts). */
   private robotAlerts(upTo = this.calls.length, b: Board = this.board()): Record<number, string> {
     const read = robotReadings(b.dealer, b.vulnerability, b.calls.slice(0, upTo), b.alerts,
-      (i) => b.calls[i]?.[0] === HUMAN, this.readings);
+      (i) => b.calls[i]?.[0] === HUMAN, this.readings, this.ruleset);
     // Your forced double shows nothing, as the robots' own does.
     if (this.ruleset === BELT) {
       const auction = new AuctionState(b.dealer, b.vulnerability, BELT);

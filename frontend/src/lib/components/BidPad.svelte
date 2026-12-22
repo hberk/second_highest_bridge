@@ -71,7 +71,7 @@
     return () => { live = false; };
   });
 
-  const meaning = $derived(selected && meanings ? describeCall(selected, meanings.get(selected)) : null);
+  const meaning = $derived(selected && meanings ? describeCall(selected, meanings.get(selected), auction.ruleset) : null);
   const isHint = $derived(hinted !== null && hinted.call === selected);
 
   let passBtn = $state<HTMLButtonElement | null>(null);

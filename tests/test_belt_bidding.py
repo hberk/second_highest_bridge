@@ -52,6 +52,30 @@ def robot_games(n: int, base: int = 31_000):
         bb.STRICT = saved
 
 
+def seven_level_auctions():
+    """A person's seven-level bid after each opening, from each seat (PR 95
+    review: the tables that bid a suit at its cheapest had none left)."""
+    for opening in ('1C', '1H', '1S', '1NT', '2C'):
+        for passes in range(3):
+            for strain in ('C', 'D', 'H', 'S', 'NT'):
+                yield [opening] + ['Pass'] * passes + [f'7{strain}']
+
+
+def test_the_robots_answer_a_seven_level_bid():
+    rng = random.Random(95)
+    for calls in seven_level_auctions():
+        for _ in range(4):
+            cards = [Card(s, r) for s in 'SHDC' for r in 'AKQJT98765432']
+            rng.shuffle(cards)
+            hands = {p: cards[13 * i:13 * i + 13] for i, p in enumerate(PLAYERS)}
+            a = auction(calls)
+            while not a.is_complete:
+                assert isinstance(bb.call_meanings(a), dict)
+                who = a.current_player()
+                call, _ = bb.bid_explained(who, hands[who], a)
+                a.apply_call(who, call)
+
+
 def test_imports_nothing_from_the_second_highest_robots():
     text = (root_dir / 'belt_bidding.py').read_text()
     assert not re.search(r'^\s*(import|from)\s+(gib|ai)\b', text, re.M)

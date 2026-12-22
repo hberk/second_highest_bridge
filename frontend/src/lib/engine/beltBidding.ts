@@ -150,6 +150,13 @@ class Ctx {
     }
     return null;
   }
+
+  /** A bid is still left in every strain: the tables that raise or name a
+   *  suit at its cheapest need one (a person may have bid at the seven
+   *  level), and `generic` decides when there isn't. */
+  room(): boolean {
+    return (['C', 'D', 'H', 'S', 'NT'] as Strain[]).every((s) => this.cheapest(s) !== null);
+  }
 }
 
 function combine(ms: Meaning[]): Meaning {
@@ -570,6 +577,7 @@ function overTheir1nt(ctx: Ctx): Option[] {
 }
 
 function advanceDouble(ctx: Ctx): Option[] | null {
+  if (!ctx.room()) return null;
   if (ctx.calls[ctx.calls.length - 1][1] !== 'Pass') return null;
   const [lv, x] = parseBid(ctx.theirBids()[0][2])!;
   if (x === 'NT') return null;
@@ -606,6 +614,7 @@ function advanceDouble(ctx: Ctx): Option[] | null {
 }
 
 function contestedResponse(ctx: Ctx): Option[] | null {
+  if (!ctx.room()) return null;
   const ourBids = ctx.ourBids();
   if (ourBids.length !== 1 || ourBids[0][1] !== ctx.partner) return null;
   if (ctx.callsBy(ctx.me).some(([k]) => k > ctx.bids[0][0])) return null;
@@ -663,6 +672,7 @@ function contestedResponse(ctx: Ctx): Option[] | null {
 }
 
 function advance(ctx: Ctx): Option[] | null {
+  if (!ctx.room()) return null;
   const ours = ctx.ourBids();
   if (ours.length !== 1 || ours[0][1] !== ctx.partner) return null;
   if (ctx.callsBy(ctx.me).some(([, c]) => c !== 'Pass')) return null;

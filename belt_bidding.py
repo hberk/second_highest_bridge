@@ -187,6 +187,12 @@ class Ctx:
                 return f'{level}{strain}'
         return None
 
+    def room(self) -> bool:
+        """A bid is still left in every strain: the tables that raise or name
+        a suit at its cheapest need one (a person may have bid at the seven
+        level), and `_generic` decides when there isn't."""
+        return all(self.cheapest(s) is not None for s in ('C', 'D', 'H', 'S', 'NT'))
+
 
 def _combine(ms: list[Meaning]) -> Meaning:
     """What a seat's calls show together: the narrowest range, the longest
@@ -637,6 +643,8 @@ def _over_their_1nt(ctx: Ctx) -> list[Option]:
 
 def _advance_double(ctx: Ctx) -> list[Option] | None:
     """Partner made a takeout double of their only bid; RHO passed."""
+    if not ctx.room():
+        return None
     if ctx.calls[-1][1] != 'Pass':
         return None
     level, x = parse_bid(ctx.their_bids()[0][2])
@@ -682,6 +690,8 @@ def _advance_double(ctx: Ctx) -> list[Option] | None:
 
 def _contested_response(ctx: Ctx) -> list[Option] | None:
     """Partner opened, RHO came in, and this is my first call since."""
+    if not ctx.room():
+        return None
     if len(ctx.our_bids()) != 1 or ctx.our_bids()[0][1] != ctx.partner:
         return None
     if [c for k, c in ctx.calls_by(ctx.me) if k > ctx.bids[0][0]]:
@@ -741,6 +751,8 @@ def _contested_response(ctx: Ctx) -> list[Option] | None:
 
 def _advance(ctx: Ctx) -> list[Option] | None:
     """They opened and partner overcalled in a suit; my first call since."""
+    if not ctx.room():
+        return None
     ours = ctx.our_bids()
     if len(ours) != 1 or ours[0][1] != ctx.partner:
         return None

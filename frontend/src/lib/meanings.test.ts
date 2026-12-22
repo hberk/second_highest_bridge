@@ -4,6 +4,8 @@ import { AuctionState } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
 import { deal, type Seat, type Vulnerability } from './engine/card';
 import { callMeanings, describeCall } from './meanings';
+import { FORCED_ALERT } from './engine/belt';
+import { BELT } from './engine/rulesets';
 
 function auctionOf(dealer: Seat, calls: string[], vul: Vulnerability = 'None'): AuctionState {
   const a = new AuctionState(dealer, vul);
@@ -116,5 +118,17 @@ describe('describeCall', () => {
     const m = describeCall('2D', 'No 4-card major. Artificial.');
     expect(m.plain).toContain("doesn't promise the suit");
     expect(describeCall('2S', '5+ ♠, 12+ HCP. Game forcing.').plain).toContain('until you reach game');
+  });
+});
+
+describe("Belt's doubles in the bid pad (PR 95 review)", () => {
+  it('explains the forced double, not as a natural bid', () => {
+    const d = describeCall('X', FORCED_ALERT, BELT);
+    expect(d.title).toBe('Forced double');
+    expect(d.plain).not.toMatch(/natural/i);
+  });
+  it('reads a Belt double with no table meaning as takeout', () => {
+    expect(describeCall('X', undefined, BELT).plain).toContain('a takeout double');
+    expect(describeCall('X', undefined).plain).toContain('a penalty double');
   });
 });
