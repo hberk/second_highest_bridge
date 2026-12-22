@@ -545,7 +545,8 @@ export class Game {
   /** The lengths the bidding showed, for the robots' play (`alerts.ts`). */
   robotShown() {
     if (this.ruleset !== BELT) {
-      return robotShown(this.dealer, this.vulnerability, this.calls, this.alerts, this.isHumanCall, this.gibReadings);
+      return robotShown(this.dealer, this.vulnerability, this.calls, this.alerts, this.isHumanCall, this.gibReadings,
+        this.ruleset);
     }
     return shownLengths(this.calls.map(([p, c]) => [p, c] as [Seat, string]), this.robotAlerts(), this.vulnerability);
   }
