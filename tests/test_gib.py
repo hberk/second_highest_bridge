@@ -3623,3 +3623,32 @@ def test_their_3nt_doubled_when_our_side_showed_the_values():
         assert ai.ai_bid_explained('East', hand(east), auction, alerts) == ('X', ai.NT_PENALTY_ALERT)
     finally:
         ai.NT_PENALTY_X = saved
+
+
+def test_misfit_counts_toward_the_penalty_double():
+    """The user's board (2026-12-22): P 1H 3D X P 3H P P, North K92 T8754 AK
+    832 counted 9 JP + 4 for the fifth trump + 6 for partner's weak jump = 19
+    and passed; 3H took four tricks double dummy. East bid hearts alone and
+    West never supported them: PENALTY_MISFIT_JP adds 4."""
+    hands = {'North': 'KS 9S 2S 10H 8H 7H 5H 4H AD KD 8C 3C 2C',
+             'East': '7S 3S AH KH QH JH 6H 2H 6D 3D 2D QC 4C',
+             'South': 'JS 10S 4S 9H 3H QD JD 10D 9D 7D 4D JC 9C',
+             'West': 'AS QS 8S 6S 5S 8D 5D AC KC 10C 7C 6C 5C'}
+
+    def robots():
+        a = AuctionState(dealer='North', vulnerability='None')
+        while not a.is_complete:
+            seat = a.current_player()
+            a.apply_call(seat, ai.ai_bid_explained(seat, hand(hands[seat]), a)[0])
+        return [c for _, c in a.calls]
+
+    assert ai.PENALTY_MISFIT_JP == 4
+    calls = robots()
+    assert calls[:8] == ['Pass', '1H', '3D', 'X', 'Pass', '3H', 'Pass', 'Pass'], calls
+    assert calls[8] == 'X', calls
+    old = ai.PENALTY_MISFIT_JP
+    ai.PENALTY_MISFIT_JP = None
+    try:
+        assert robots()[8] == 'Pass'
+    finally:
+        ai.PENALTY_MISFIT_JP = old
