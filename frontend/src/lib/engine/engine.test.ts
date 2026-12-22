@@ -11,6 +11,7 @@ import { AuctionState, clockwiseFrom, legalPlays, resolveTrick, type Play } from
 import { aiBidExplained, aiPlay, evalHandSh, hcp, shownLengths, visibleHands } from './ai';
 import { scoreContract } from './scoring';
 import { ddTricks, grade, par, robotTable } from './challenge';
+import { boardsLimit } from '../../test-limits';
 
 type FxCall = [Seat, string, string | null, string[]];
 interface FxGame {
@@ -47,15 +48,23 @@ describe('hand evaluation', () => {
 });
 
 // The two replays below are the slowest tests by far: minutes, not seconds,
-// since the endgame search starts at five cards (2026-10-22; 40s and 20s at
-// four), and npm test runs the test files in parallel, so the global 60s limit
-// failed them on a busy machine. Their own limit keeps the global one tight
-// for everything else.
-const LONG = 1_200_000;
+// since the endgame search starts at five cards (2026-10-22). The 800 boards
+// were one test with a 20 minute limit: 15 minutes here with two of four
+// cores busy (2026-12-22), so a busy machine failed it. They run a hundred
+// boards a test, 95-130 s each, with the limit for a hundred boards.
+const CHUNK = 100;
+const LONG = boardsLimit(CHUNK);
+
+/** [first, end) index ranges of `n` items, `size` at a time. */
+const chunks = (n: number, size: number): [number, number][] =>
+  Array.from({ length: Math.ceil(n / size) }, (_, i) => [i * size, Math.min(n, (i + 1) * size)]);
 
 describe('games', () => {
-  it(`replays ${(games as FxGame[]).length} boards call for call and card for card`, () => {
+  // A hundred boards a test, so each test's limit is for a hundred boards and
+  // a failure names its range.
+  it.each(chunks((games as FxGame[]).length, CHUNK))('replays boards %i to %i call for call and card for card', (from, to) => {
     for (const [gi, g] of (games as FxGame[]).entries()) {
+      if (gi < from || gi >= to) continue;
       const where = `game ${gi}`;
       const hands = Object.fromEntries(
         Object.entries(g.hands).map(([s, t]) => [s, parseHand(t)])) as Record<Seat, Card[]>;
@@ -116,8 +125,8 @@ describe('games', () => {
 });
 
 describe('challenge', () => {
-  it('reproduces every robot table, grade and par in the library', () => {
-    for (const fx of challengeFx as any[]) {
+  it.each(chunks((challengeFx as any[]).length, CHUNK))('reproduces every robot table, grade and par in the library, deals %i to %i', (from, to) => {
+    for (const fx of (challengeFx as any[]).slice(from, to)) {
       const where = `deal ${fx.deal_id}`;
       const table = robotTable(fx.deal_id, fx.dealer, fx.vul);
       expect(table.calls, where).toEqual(fx.calls);
