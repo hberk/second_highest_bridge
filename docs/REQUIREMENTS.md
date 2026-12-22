@@ -14,8 +14,7 @@ and on 2026-12-19 with PRs #86 and #88 (v0.1.13 and v0.1.14-alpha): the
 sampled search for declarer and the defence, passed-out boards in History,
 the board in play kept across a reload (**P11**) and the Hint in Bidding
 training (**T8**); and on 2026-12-22 from the v0.1.17-alpha branch: Buy it
-or belt it's rows (**BT1-BT12**, the open ones proposed, waiting for the
-user's approval), every open row checked against the code.
+or belt it's rows (**BT1-BT12**, the open ones approved the same day), every open row checked against the code.
 **The priorities are a proposal until the user confirms them.**
 
 How this file relates to the others:
@@ -59,10 +58,10 @@ fixed and measured head to head, then shipped in one combined PR per batch
    finds and traces where the robots lost on them (paused: the user asked for
    no new big-loss hunt on 2026-12-17, and 169 boards are still few).
 
-Proposed 2026-12-22, waiting for the user's approval: Belt's open rows
-(**BT8**, Belt's own bidding system, approved 2026-12-22; then **BT9**
+Approved 2026-12-22: Belt's open rows (**BT8**, Belt's own bidding system,
+first; then **BT9**
 the training recap, **BT10** Friends, **BT11** Suit play, **BT12** the play
-report), and folding **K5** into **K7** (the sampled search from 8 cards
+report). Still proposed: folding **K5** into **K7** (the sampled search from 8 cards
 already covers the six-card endgame it asked for).
 
 Done since the 2026-10-26 ranking: **E5** (the flaky test seeded), **B7**
@@ -179,7 +178,7 @@ The user's second game (2026-12-21): ordinary bridge, the highest card wins,
 and every contract ends doubled. The pass-out seat may not pass an undoubled
 bid (it doubles, "belt it", or bids), but may pass a redoubled one; duplicate
 scoring. Rulesets `second_highest` and `belt` (`bridge/rulesets.py`).
-BT8-BT12 are proposals (2026-12-22), not approved yet.
+BT8-BT12 were approved by the user on 2026-12-22.
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
@@ -191,10 +190,10 @@ BT8-BT12 are proposals (2026-12-22), not approved yet.
 | BT6 | The Belt robots (until BT8 replaces their bidding) bid with GIB, make the forced double (it shows nothing), and read a run from it as a pass; they play by habits to trick 3 and by the sampled solver from 10 cards, asking the Belt bidder which hidden hands bid as they did | P1 | Met: 0.91 / 0.27 / 0.73 tricks given away a board (declaring side / lead / defence, 2026-12-22) | `test_belt_robots.py`, ROBOT_PROGRESS "Buy it or belt it" |
 | BT7 | History, LIN (`gm|belt|`), claims, try another line, shared boards (`ruleset: 'belt'`, graded by the Worker under Belt) and the daily report (each game apart) follow the board's game; How to play explains Belt | P1 | Met (v0.1.16 and v0.1.17-alpha) | `lin.test.ts`, `line.test.ts`, `boards.test.ts`, `howto.test.ts`, STATS.md |
 | BT8 | Belt has its own bidding system, written for ordinary bridge with every contract doubled: it never calls GIB (`gib.py`), the second-highest hand evaluation or any second-highest bidding rule (the user's rule, 2026-12-22). Hands are valued for ordinary bridge (high cards and length, as its own judgement points); calls are chosen for doubled scores: stop low (2♠ doubled and made is a game), redouble a contract it expects to make, run from a forced double that costs more than the next contract. Alerts follow B4; measured head to head under Belt's rules and scores, conservative | P1 | Open (approved 2026-12-22; the system's outline goes to the user first): today `belt.bid_explained` asks GIB on a second-highest copy of the auction, and always leaves the forced double in | a Belt bidding h2h, `test_belt_robots.py`, ROBOT_PROGRESS |
-| BT9 | Belt Bidding training's recap reads Belt's targets: what makes doubled and what that scores, not the second-highest "Was there a game?" JP lines it shows today | P2 | Open (proposed; mockup first) | `trainer.test.ts` |
-| BT10 | Friends tables can play Belt: the host picks the game, robots and table checks follow it, finished boards keep their ruleset | P2 | Open (proposed; mockup first): tables are second highest only (`table/core.ts` has no ruleset) | `core.test.ts`, `worker.test.ts` |
-| BT11 | Suit play puzzles for Belt, solved exactly for the highest-card rule, on their own puzzle set | P2 | Open (proposed): the Suit play switch hides under Belt; `suit_combos.py` is second highest only | `test_suit_combos.py`, `suitCombos.test.ts` |
-| BT12 | Every combined PR reports Belt's card play as tricks given away per side (`research/belt_play_report.py`), like K7's | P1 (process) | Open (proposed) | ROBOT_PROGRESS "Buy it or belt it" |
+| BT9 | Belt Bidding training's recap reads Belt's targets: what makes doubled and what that scores, not the second-highest "Was there a game?" JP lines it shows today | P2 | Open (approved 2026-12-22; mockup first) | `trainer.test.ts` |
+| BT10 | Friends tables can play Belt: the host picks the game, robots and table checks follow it, finished boards keep their ruleset | P2 | Open (approved 2026-12-22; mockup first): tables are second highest only (`table/core.ts` has no ruleset) | `core.test.ts`, `worker.test.ts` |
+| BT11 | Suit play puzzles for Belt, solved exactly for the highest-card rule, on their own puzzle set | P2 | Open (approved 2026-12-22): the Suit play switch hides under Belt; `suit_combos.py` is second highest only | `test_suit_combos.py`, `suitCombos.test.ts` |
+| BT12 | Every combined PR reports Belt's card play as tricks given away per side (`research/belt_play_report.py`), like K7's | P1 (process) | Open (approved 2026-12-22) | ROBOT_PROGRESS "Buy it or belt it" |
 
 ## 6. History and analysis
 
