@@ -857,6 +857,11 @@ def _rebid_alone(player: str, auction: AuctionState, ev: dict, groups: dict,
     return 'Pass', "Partner has passed; not enough to bid again alone."
 
 
+#: The alert for my first suit bid over partner's cuebid of their suit,
+#: when I had bid nothing: the suit is my longest, and nothing more is known.
+CUEBID_NO_SUIT_ALERT = "My longest suit, over partner's cuebid."
+
+
 def _response(player: str, partner: str, auction: AuctionState, ev: dict,
               groups: dict, best_suit: str, best_len: int, legal: list[str]) -> tuple:
     """Partner has bid. Raise with support, else show a suit -- at the two level
@@ -886,6 +891,11 @@ def _response(player: str, partner: str, auction: AuctionState, ev: dict,
         if call != 'Pass':
             why = (f"{SUIT_SYM[agreed]} again over the cuebid. "
                    f"Partner showed support, not their suit.")
+            if not mine_named:
+                # I have bid no suit, so there is none to bid "again" and no
+                # support for partner's cuebid to show: (1NT) P (2♦) 2♥ (P) 2♠
+                # on six spades was alerted "♠ again" (the 2026-12-22 survey).
+                why = CUEBID_NO_SUIT_ALERT
         return call, why
 
     if held >= SUPPORT_LENGTH:

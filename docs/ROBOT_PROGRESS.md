@@ -213,6 +213,7 @@ from the variant's side; t as above.
 | 12-22 | ...not after a takeout or responsive double by their partner (2 / 4 JP; `r2/`) | -0.03, -0.06, +0.61 / +0.06, -0.17, +0.62 | | 52, 33, 40 / 72, 47, 53 | off |
 | 12-22 | ...their partner's calls all natural bids (2 / 4 JP): gains on every seed but misses your board, a negative double | +0.10, +0.04, +0.34 / +0.08, -0.00, +0.27 | +0.89, +0.43, +3.19 (2 JP) | 31, 17, 21 / 41, 25, 30 | off |
 | 12-22 | **The v0.1.17-alpha bidding rules together**: `RESPONDER_MINOR_RAISE_FOUR`, `PENALTY_MISFIT_JP` 4 and `BALANCED_AFTER_BALANCE` against all three off; seeds 7M, 8M, 9M, 1,000 fresh deals each (`/mnt/project-files/dec22-combined/h2h/`). Without the 1NT: +0.90, -0.58, +0.94. Seed 8's biggest losses are misfit doubles of a part score that makes (deal 711, 3♦ doubled; deal 602, 3♣ doubled) and deal 742, where West no longer raises 1♦ to 2♦ on three cards, then doubles 3♣ in the pass-out seat and East leaves it in | **+0.92, -0.80, +0.94** | +2.13, -1.99, +2.73 | 133 (65, 29), 95 (31, 29), 111 (48, 22) | on |
+| 12-22 | The overcaller's second call after partner's single raise, (1x) 1y (P/X) 2y (P) ? (B2, 1.4): a game try or game on 15-16+ HCP or 11-14+ JP, accepted on 7-9, against the pass. Study, not a head to head: 70 spots in 4,000 fresh deals (seed 5M) solved double dummy, opponents silent; game made 22% of the time (`/mnt/project-files/overcaller-second-call/`) | -0.02 to -0.23 | | 70 spots | not built: the pass is right |
 
 ### The previous system (`ai_bid`)
 
