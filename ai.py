@@ -2827,18 +2827,30 @@ def _unplayed_values(suit: str, played: list[Card]) -> list[int]:
     return [v for v in _ALL_VALUES if v not in gone]
 
 
-def _gap(suit: str, hand: list[Card], played: list[Card]) -> int:
+#: `_gap` leaves out the cards of partner's hand in view: declarer's dummy, whose
+#: cards no opponent can play between declarer's two highest (K6; measurement
+#: switch). A defender's view is dummy, an opponent, so its count is unchanged.
+GAP_PARTNER_CARDS = False
+
+
+def _gap(suit: str, hand: list[Card], played: list[Card],
+         partner: list[Card] | None = None) -> int:
     """
     Cards strictly between my two highest in this suit that opponents could hold.
     A gap of 0 means no card can insert between my top and 2nd — safest lead.
+    `partner`: partner's cards in view (dummy's, for declarer), left out of the
+    count under GAP_PARTNER_CARDS.
     """
     mine = sorted([c.value() for c in hand if c.suit == suit], reverse=True)
     if len(mine) < 2:
         return 99   # singleton — avoid leading if possible
     top, second = mine[0], mine[1]
+    ours = {c.value() for c in hand if c.suit == suit}
+    if GAP_PARTNER_CARDS and partner:
+        ours |= {c.value() for c in partner if c.suit == suit}
     unplayed_not_mine = [
         v for v in _unplayed_values(suit, played)
-        if v not in {c.value() for c in hand if c.suit == suit}
+        if v not in ours
     ]
     return sum(1 for v in unplayed_not_mine if second < v < top)
 
@@ -3179,7 +3191,8 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
             # (deal 102: the count chose the Q♣, the K♠ for dummy to ruff is
             # a trick better double dummy).
             if (RUFF_NOT_DRAW and not isinstance(draw, Card)
-                    and trump in (choice.suit, _lead(hand, trump, played).suit)):
+                    and trump in (choice.suit, _lead(hand, trump, played,
+                                              (visible or {}).get(PARTNERS[player])).suit)):
                 ruff = _ruff_for_idle_trump(player, hand, trump, played, visible,
                                             count=count, defence_trumps=True)
                 if ruff is not None:
@@ -3257,8 +3270,9 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
     if (not searched and SAMPLED_SEARCH
             and history is not None and visible and len(legal) > 1
             and (len(hand) <= SAMPLED_SEARCH_CARDS if PARTNERS[player] in visible
-                 else (SAMPLED_DEFENCE_LEAD and not trick
-                       and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT)
+                 else (((SAMPLED_DEFENCE_LEAD and not trick
+                         and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT))
+                        or (SAMPLED_DEFENCE_PLAY and bool(trick)))
                        and len(hand) <= SAMPLED_DEFENCE_CARDS))):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
@@ -4826,6 +4840,13 @@ SAMPLED_DEFENCE_LEAD = True
 #: blocked South's K-T-8-5; the suit plan hands out entries for free, the
 #: solved layouts don't) (measurement switch).
 SAMPLED_DEFENCE_LEAD_NT = True
+#: ...and a defender's follow, ruff or discard too, any strain (measurement
+#: switch). Following and discarding, the defence played `_middle_play`'s and
+#: `_play_last`'s card: the cheapest that keeps or gives up this trick, and the
+#: lowest side card when void. Neither asks what the card does to the rest of
+#: the hand, nor reads dummy beyond this trick; in tricks 6 to 9 those cards
+#: gave away 0.35 tricks a board (v0.1.17, 199 deals), more than the leads.
+SAMPLED_DEFENCE_PLAY = False
 #: ...from this many cards in hand.
 SAMPLED_DEFENCE_CARDS = 8
 #: The most cards a hand at which the sampled search starts.
@@ -6286,9 +6307,11 @@ def _ruff_for_idle_trump(player: str, hand: list[Card], trump: str | None,
     return min(cards, key=lambda c: (c.value(), SUITS.index(c.suit))).suit if cards else None
 
 
-def _lead(hand: list[Card], trump: str | None, played: list[Card]) -> Card:
+def _lead(hand: list[Card], trump: str | None, played: list[Card],
+          partner: list[Card] | None = None) -> Card:
     """
     Pick the best suit using gap analysis, then lead its 2nd-highest card.
+    `partner`: partner's cards in view, for `_gap`.
     """
     groups: dict[str, list[Card]] = {}
     for c in hand:
@@ -6301,7 +6324,7 @@ def _lead(hand: list[Card], trump: str | None, played: list[Card]) -> Card:
         return cards[min(1, len(cards) - 1)]
 
     def suit_score(s: str) -> tuple:
-        g = _gap(s, hand, played)
+        g = _gap(s, hand, played, partner)
         is_trump_penalty = 1 if (trump in SUITS and s == trump) else 0
         dead = 1 if LIVE_LEAD and _dead(lead_from(s), hand, gone) else 0
         return (-dead, -g, -is_trump_penalty, len(groups[s]), SUITS.index(s))
@@ -6555,7 +6578,7 @@ def _count_discard(player: str, hand: list[Card], trick: list[tuple[str, Card]],
 def _fallback_lead(player: str, hand: list[Card], trump: str | None, played: list[Card],
                    visible: dict[str, list[Card]] | None, count: TableCount) -> Card:
     """`_lead`, its suit chosen from the count where it can be."""
-    choice = _lead(hand, trump, played)
+    choice = _lead(hand, trump, played, (visible or {}).get(PARTNERS[player]))
     if COUNT_LEAD:
         choice = _count_lead(player, hand, trump, visible, choice, count) or choice
     return choice

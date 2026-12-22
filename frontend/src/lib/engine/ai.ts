@@ -2291,11 +2291,17 @@ function unplayedValues(suit: Suit, played: Card[]): number[] {
   return ALL_VALUES.filter((v) => !gone.has(v));
 }
 
-function gap(suit: Suit, hand: Card[], played: Card[]): number {
+/** `gap` leaves out partner's cards in view, declarer's dummy (K6; see ai.py: GAP_PARTNER_CARDS). */
+export const GAP_PARTNER_CARDS = false;
+
+function gap(suit: Suit, hand: Card[], played: Card[], partner: Card[] | null = null): number {
   const mine = hand.filter((c) => c.suit === suit).map(value).sort((a, b) => b - a);
   if (mine.length < 2) return 99;
   const [top, second] = mine;
   const mineSet = new Set(mine);
+  if (GAP_PARTNER_CARDS && partner) {
+    for (const c of partner) if (c.suit === suit) mineSet.add(value(c));
+  }
   return unplayedValues(suit, played)
     .filter((v) => !mineSet.has(v) && second < v && v < top).length;
 }
@@ -2400,7 +2406,8 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
       }
       // COUNT_LEAD never leads a trump for the declaring side: ask _lead too (see ai.py).
       if (RUFF_NOT_DRAW && (draw === null || draw === FUTILE_DRAW)
-        && (choice.suit === trump || lead(hand, trump, played).suit === trump)) {
+        && (choice.suit === trump
+          || lead(hand, trump, played, visible[PARTNERS[player]] ?? null).suit === trump)) {
         const ruff = ruffForIdleTrump(player, hand, trump, played, visible, count, true);
         if (ruff !== null) choice = fallbackLead(player, hand.filter((c) => c.suit === ruff), trump, played, visible, count);
       }
@@ -2479,8 +2486,9 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   if (!searched && SAMPLED_SEARCH && history !== null && Object.keys(visible).length > 0
       && legal.length > 1
       && (PARTNERS[player] in visible ? hand.length <= SAMPLED_SEARCH_CARDS
-        : SAMPLED_DEFENCE_LEAD && !trick.length
-          && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT)
+        : ((SAMPLED_DEFENCE_LEAD && !trick.length
+            && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT))
+          || (SAMPLED_DEFENCE_PLAY && trick.length > 0))
           && hand.length <= SAMPLED_DEFENCE_CARDS)) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, history, legal, shown, count);
     if (totals) {
@@ -3626,6 +3634,8 @@ export const SAMPLED_DEFENCE_LEAD = true;
 /** ...and in notrump too (ai.py SAMPLED_DEFENCE_LEAD_NT): the suit plan hands
  *  out entries for free, so it never sees a blocked suit; solved layouts do. */
 export const SAMPLED_DEFENCE_LEAD_NT = true;
+/** ...and a defender's follow, ruff or discard too (ai.py SAMPLED_DEFENCE_PLAY). */
+export const SAMPLED_DEFENCE_PLAY = false;
 export const SAMPLED_DEFENCE_CARDS = 8;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;
@@ -4664,14 +4674,15 @@ function defenderSuitPlan(player: Seat, hand: Card[], trump: string | null, play
   return maxBy(mine.filter((c) => totals.get(cardKey(c)) === best), (c) => [value(c)]);
 }
 
-function lead(hand: Card[], trump: string | null, played: Card[]): Card {
+function lead(hand: Card[], trump: string | null, played: Card[],
+  partner: Card[] | null = null): Card {
   const groups = new Map<Suit, Card[]>();
   for (const c of hand) {
     if (!groups.has(c.suit)) groups.set(c.suit, []);
     groups.get(c.suit)!.push(c);
   }
   const best = maxBy(groups.keys(), (s) => [
-    -gap(s, hand, played),
+    -gap(s, hand, played, partner),
     -(isSuit(trump) && s === trump ? 1 : 0),
     groups.get(s)!.length,
     suitIndex(s),
@@ -4859,7 +4870,7 @@ function countDiscard(player: Seat, hand: Card[], trick: AnyPlay[], trump: strin
 /** Port of ai._fallback_lead: `lead`, its suit chosen from the count where it can be. */
 function fallbackLead(player: Seat, hand: Card[], trump: string | null, played: Card[],
   visible: Partial<Record<Seat, Card[]>>, tc: TableCount): Card {
-  let choice = lead(hand, trump, played);
+  let choice = lead(hand, trump, played, visible[PARTNERS[player]] ?? null);
   if (COUNT_LEAD) choice = countLead(player, hand, trump, visible, choice, tc) ?? choice;
   return choice;
 }
