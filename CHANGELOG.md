@@ -8,7 +8,7 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
-## v0.1.16-alpha (2026-12-21)
+## v0.1.16-alpha (2026-12-22)
 
 A second game, Buy it or belt it: plain bridge where every contract ends
 doubled. A history of your training boards, and defenders who don't lead
