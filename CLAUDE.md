@@ -27,7 +27,7 @@ python tests/test_challenge.py            # challenge grading: par = bidding + p
 python tests/test_card_play_rules.py      # the card-play rules from deals 92, 156, 174
 python tests/test_slam_deals.py           # slam deal generator: filter, screen, finish, resume
 python tests/test_table_count.py          # the table count: rules read it, it's true of the deal
-python tests/test_presolve_cache.py       # robot-line presolve: value cache, slowest-first order
+python tests/test_presolve_cache.py       # robot-line presolve: value cache, solver carry-over, resume, --set, the rule check
 python tests/test_suit_combos.py          # suit combination solver: exact best lines, October's solved list
 python tests/test_stood_pass.py           # a pass over partner's call stands (ai.STOOD_PASS)
 python tests/test_opp_aware.py            # the opponents' calls read with ours (gib.INTERFERENCE_READ and friends)
@@ -206,6 +206,13 @@ The owner's standing rules for working here. They apply to every session.
   10,000-deal runs unless asked. The owner sees the result before the switch
   goes on, and it gets a [ROBOT_PROGRESS](docs/ROBOT_PROGRESS.md) row kept or
   not.
+- **A card play rule is also checked for tricks given away, in its own
+  thread, before the owner is asked**:
+  `python research/rule_play_check.py SWITCH` (200 deals, about an hour plus
+  the solving of the lines it changes). Show its table (tricks given a board
+  per side, off and on) and its first-changed-card count (better / worse) with
+  the head-to-head. A head to head can hide a rule that gives tricks away on
+  both sides: COVER_PARTNER_SIGHT did, and it was only caught in the combined PR.
 - **UI changes are approved from phone-sized mockups** (screenshots) before
   any code. Keep UI text short.
 - **One combined PR per batch.** A finished, approved change is pushed on its
