@@ -78,7 +78,7 @@ describe('try another line', () => {
     for (const fx of dd.slice(0, 6)) {
       const board = boardOf(fx);
       const r = recordOf(board);
-      const d = fx.decisions[0] as { index: number; values: Record<string, number> };
+      const d = fx.decisions[0] as unknown as { index: number; values: Record<string, number> };
       // Leave the board on its worst card for the side to play.
       const seat = playsOf(r)[d.index][0];
       const sign = PARTNERSHIP[seat] === 'N/S' ? 1 : -1;
