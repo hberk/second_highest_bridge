@@ -131,6 +131,7 @@ training), and the training history.
 | K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board); a follow-up from the retired roadmap, not rechecked since October: `_gap` may count dummy's cards as an opponent's (measure with `research/card_play_h2h.py`) | ROBOT_PROGRESS, `card_play_seated.py` |
 | K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 1.64, opening lead 0.40, defence 1.62 (v0.1.14-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 90% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
 | K8 | Every card-play rule reads one count of what its seat has seen (the table count), and that count is true of the deal | P1 | Met (v0.1.4-alpha) | `test_table_count.py` |
+| K9 | The web app's robots use the faster search the Python robots got on 2026-12-22: the position memory drops its older half when full instead of being wiped, holds more, and tries trick-keeping cards first (identical cards, 3x faster replay, slow deals 5-20x) | Later | Open: a TODO, port `_bit_search`, `_relative` and `_position_memo` to `frontend/src/lib/engine/ai.ts` (its `POSITION_MEMO_MAX` 600,000 still clears whole), with a phone memory check | CHALLENGE.md "Measuring card play" |
 
 ## 5. Challenge mode
 
