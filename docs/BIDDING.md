@@ -340,7 +340,9 @@ leave to judgement, where `ai.py`'s previous logic answers.
   game is doubled from 16 (`PENALTY_JUDGE_GAME`); a double of their
   constructive game is for penalty (`GAME_PENALTY_X`, `ai.PENALTY_FIT_JP` 4).
   When only one opponent bid the suit and their partner acted without
-  bidding or naming it, their misfit adds 4 JP (`ai.PENALTY_MISFIT_JP`).
+  bidding or naming it, their misfit adds 4 JP (`ai.PENALTY_MISFIT_JP`),
+  against a bid at the three level or higher only (`PENALTY_MISFIT_LEVEL`
+  3, the user's pick 2026-12-22).
   No part-score penalty double after an opponent showed 20+
   (`PENALTY_STRONG`). A double of their five-level save stays off.
 - **A slam bid out of nowhere is doubled on points** (`ai.SLAM_SHOT_X`,

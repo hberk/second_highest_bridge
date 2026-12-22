@@ -937,6 +937,8 @@ export const PENALTY_TRUMP_JP: number | null = 4;
 export const PENALTY_FIT_JP: number | null = 4;
 /** Their misfit counts toward PENALTY_JUDGE: see PENALTY_MISFIT_JP in ai.py. */
 export const PENALTY_MISFIT_JP: number | null = 4;
+/** The misfit bonus counts only from this level up; null: every level. See ai.py. */
+export const PENALTY_MISFIT_LEVEL: number | null = 3;
 /** Separate bars for part scores (below 4H/4S/5C/5D) and for games and
  *  higher; null uses PENALTY_JUDGE for both. See ai.py. */
 export const PENALTY_JUDGE_PART: number | null = null;
@@ -1054,7 +1056,8 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   if (shot && mine < SLAM_SHOT_OWN_JP) return null;
   let extra = PENALTY_TRUMP_JP ? PENALTY_TRUMP_JP * Math.max(0, n - need) : 0;
   if (PENALTY_FIT_JP && theirGameFit(player, auction, `${level}${suit}`)) extra += PENALTY_FIT_JP;
-  if (PENALTY_MISFIT_JP && theirMisfit(player, auction, alerts, suit)) extra += PENALTY_MISFIT_JP;
+  if (PENALTY_MISFIT_JP && (PENALTY_MISFIT_LEVEL === null || level >= PENALTY_MISFIT_LEVEL)
+    && theirMisfit(player, auction, alerts, suit)) extra += PENALTY_MISFIT_JP;
   const game = level >= (suit === 'H' || suit === 'S' ? 4 : 5);
   const bar = game ? PENALTY_JUDGE_GAME : PENALTY_JUDGE_PART;
   if (mine + extra + partnerMiddle(PARTNERS[player], auction, alerts, mine) < (bar ?? PENALTY_JUDGE)) return null;

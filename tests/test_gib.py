@@ -3652,3 +3652,35 @@ def test_misfit_counts_toward_the_penalty_double():
         assert robots()[8] == 'Pass'
     finally:
         ai.PENALTY_MISFIT_JP = old
+
+
+def test_misfit_bonus_only_from_the_three_level():
+    """PENALTY_MISFIT_LEVEL 3, the user's pick (2026-12-22): fresh seed 17,
+    deal 296. 1D (2C) 2H P 2S P P: West bid spades alone, East never named
+    them, but 2S is a two-level bid, so South passes as it did without the
+    bonus. Counted at every level, South would double."""
+    hands = {'North': '6S 4S AH 10H 9H 8H 7H KD QD 6D KC 6C 4C',
+             'East': 'KS JS 8S 3S 2S JH 5H 2H 8D 7D 4D 2D 9C',
+             'South': 'AS QS 10S 7S KH 4H AD 9D 5D 3D 8C 7C 2C',
+             'West': '9S 5S QH 6H 3H JD 10D AC QC JC 10C 5C 3C'}
+
+    def robots():
+        a = AuctionState(dealer='South', vulnerability='E/W')
+        alerts = {}
+        while not a.is_complete:
+            seat = a.current_player()
+            call, alerts[len(a.calls)] = ai.ai_bid_explained(seat, hand(hands[seat]), a, alerts)
+            a.apply_call(seat, call)
+        return [c for _, c in a.calls]
+
+    assert ai.PENALTY_MISFIT_LEVEL == 3
+    calls = robots()
+    assert calls == ['1D', '2C', '2H', 'Pass', '2S', 'Pass', 'Pass', 'Pass'], calls
+    saved = ai.PENALTY_MISFIT_LEVEL, ai.PENALTY_MISFIT_JP
+    try:
+        ai.PENALTY_MISFIT_JP = None
+        assert robots() == calls
+        ai.PENALTY_MISFIT_JP, ai.PENALTY_MISFIT_LEVEL = 4, None
+        assert robots()[7] == 'X'
+    finally:
+        ai.PENALTY_MISFIT_LEVEL, ai.PENALTY_MISFIT_JP = saved
