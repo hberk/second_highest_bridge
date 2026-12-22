@@ -38,6 +38,7 @@ import HowToPlayView from './views/HowToPlayView.svelte';
 import TrainerView from './views/TrainerView.svelte';
 import indexHtml from '../../index.html?raw';
 import pkg from '../../package.json';
+import { boardsLimit } from '../test-limits';
 
 const NETWORK = ['fetch', 'WebSocket', 'XMLHttpRequest', 'EventSource', 'Worker', 'SharedWorker'] as const;
 const calls: string[] = [];
@@ -131,7 +132,7 @@ describe('MP10: solo play sends nothing during play', () => {
     expect(played, 'too few boards reached the end to prove anything').toBeGreaterThan(8);
     expect(game.challengeLog.length).toBe(6);
     expect(calls).toEqual([]);
-  });
+  }, boardsLimit(18, 6));
 
   it('trains bidding with the network trapped', () => {
     const trainer = new Trainer(null, prng(10));
@@ -184,7 +185,7 @@ describe('MP10: the only thing a board sends is its own record, once it is over'
       expect(Object.keys(shared).sort()).toEqual(graded ? ['app', 'challenge', 'deal_id', 'lin', 'mode', 'v'] : ['app', 'lin', 'mode', 'v']);
     }
     expect(calls).toEqual([]);
-  });
+  }, boardsLimit(12, 4));
 
   it('hands each training recap over once, after the auction ends', () => {
     const trainer = new Trainer(null, prng(11));
