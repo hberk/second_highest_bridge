@@ -249,6 +249,7 @@ Each combined PR adds a "Belt card play, mistakes added up" row from
 | 2026-12-22 | Pass a redoubled forced double too, instead of GIB's rescue | the same deals, the declaring side redoubling | -56.6 (se 18.0) after opener's redouble, -80.2 (se 11.8) after partner's | not kept |
 | 2026-12-22 | Belt card play, mistakes added up: the first baseline (v0.1.17-alpha), `research/data/belt_lines.jsonl` | 200 fixed fresh boards (198 played), `belt_play_check.py` | **0.92 / 0.27 / 0.74** | baseline |
 | 2026-12-22 | `OWN_SYSTEM`: Belt's own bidding system (`belt_bidding.py`): Belt points (A5 K3 Q1.5 J1 T0.5), 1M-2M is game, Belt's law to compete, the forced double means no suit to buy, redouble, run or sit. No GIB | `research/belt_h2h.py`, 2,000 fresh deals, seed 1, both seatings, Belt-solved tricks (tuned on 400 deals of seed 98) | **+2.4 IMPs** a board (t 12.6), +144 points (t 11.6); better 1,076, worse 585. Contracts down 478 of 1,604 (old 892 of 2,339), above Belt game 275 (old 1,029), redoubled 382 (old 4) | on (owner, Dec 22) |
+| 2026-12-22 | Belt card play, mistakes added up: v0.1.18-alpha (Belt's own bidding on, so every auction changed), `research/data/belt_lines.jsonl` | the same 200 boards (195 played), `belt_play_check.py`, paired on 195 | **0.97 / 0.34 / 0.77**; change +0.051 (se 0.079), +0.077 (se 0.040), +0.015 (se 0.073): different contracts, not worse play | baseline |
 
 Data: `/mnt/project-files/dec21-combined/review-fixes/`.
 
