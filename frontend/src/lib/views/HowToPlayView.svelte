@@ -1,10 +1,16 @@
-<!-- How a trick is won in this variant: the rule, then four worked tricks drawn on
-     the same felt as the real table. Static; nothing here touches the game. -->
+<!-- How to play each game. Second highest: how a trick is won, then four worked
+     tricks drawn on the same felt as the real table. Buy it or belt it: its one
+     auction rule and the highest-card trick. Opens on the game picked on Home;
+     the chips switch. Static; nothing here touches the game. -->
 <script lang="ts">
   import FeltTable from '../components/FeltTable.svelte';
   import { card, type Seat, type Card } from '../engine/card';
   import type { Play } from '../engine/auction';
   import { STATS_URL } from '../shareRecord';
+  import { settings } from '../settings.svelte';
+  import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
+
+  let shown = $state(settings.game === BELT ? BELT : SECOND_HIGHEST);
 
   type Example = {
     title: string;
@@ -70,8 +76,49 @@
       takeaway: 'In ordinary bridge the higher ruff wins. Here the lower of two ruffs wins, and a high ruff can lose the trick it was meant to win.',
     },
   ];
+  const beltTrick: Play[] = [p('West', 'S', '7'), p('North', 'S', 'K'), p('East', 'S', '3'), p('South', 'S', 'Q')];
 </script>
 
+<div class="bh-chips howto-games" role="group" aria-label="Game">
+  <button class:on={shown === SECOND_HIGHEST} aria-pressed={shown === SECOND_HIGHEST} onclick={() => (shown = SECOND_HIGHEST)}>Second highest</button>
+  <button class:on={shown === BELT} aria-pressed={shown === BELT} onclick={() => (shown = BELT)}>Buy it or belt it</button>
+</div>
+
+{#if shown === BELT}
+<p>
+  This is ordinary Contract Bridge, <strong>the highest card wins the trick</strong>, with one change to
+  the auction: <strong>nobody may let an undoubled contract stand.</strong>
+</p>
+
+<div class="notice info">
+  <strong>The last seat must buy it or belt it</strong>
+  <ol class="rule-list">
+    <li>When a bid is followed by two passes, the next player may not pass.</li>
+    <li>They <strong>belt it</strong> (double) or <strong>buy it</strong> (bid on). Their partner, or the other side, can then bid again.</li>
+    <li>A doubled contract may be redoubled, and a redoubled one may be passed. If all four pass at the start, the deal is passed out.</li>
+  </ol>
+  So every contract is played doubled or redoubled. Scoring is duplicate, so a doubled part score that makes can be worth a game.
+</div>
+
+<div class="section-title">An auction</div>
+<p>North opens 1♥, East and South pass. West may not pass: West doubles. North, East and South pass, and North plays 1♥ doubled.</p>
+<p>Had West bid 1♠ instead, North, East and South could not all pass it: the last of them would have to double or bid.</p>
+
+<div class="section-title">A trick</div>
+<div class="split example">
+  <div>
+    <p><em>No trump. Everyone follows suit.</em></p>
+    <ol class="rule-list">
+      <li>West leads the ♠7; the spades are K, Q, 7, 3.</li>
+      <li>As in ordinary bridge, the highest wins: North’s ♠K.</li>
+    </ol>
+    <div class="notice success"><strong>North wins.</strong> Trumps and following suit work exactly as in bridge.</div>
+  </div>
+  <div>
+    <FeltTable trick={beltTrick} winner="North" displayNum={1} highest />
+  </div>
+</div>
+{:else}
 <p>
   This is Contract Bridge with one change: <strong>the second-highest card in the winning suit takes the
   trick</strong>, not the highest. The auction, the contracts, the vulnerability and the scoring are all
@@ -106,6 +153,7 @@
     </div>
   </div>
 {/each}
+{/if}
 
 <h2>Everyone's boards</h2>
 <p>Finished boards are shared anonymously (the cards, calls, play and scores, never a name) to help improve the robots. You can turn this off in Settings.
@@ -115,4 +163,5 @@
   .stats-link { color: var(--accent); }
   .rule-list { margin: 6px 0 10px; padding-left: 22px; display: grid; gap: 4px; }
   .example { margin-bottom: 18px; align-items: start; }
+  .howto-games { margin: 2px 0 12px; }
 </style>

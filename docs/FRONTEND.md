@@ -68,7 +68,8 @@ remains the reference.
   table, Challenge, History and How to play. Play, Challenge and History are
   tabs in one slim row (`TabStrip`, 2026-10-23, the user's call: tabs again,
   but compact): the spade goes home, `?` opens How to play (which keeps a
-  back button, `TopBar`), and Challenge and History use the row as their whole
+  back button, `TopBar`, and opens on the game picked on Home, with chips
+  for each game's rules, 2026-12-22), and Challenge and History use the row as their whole
   top bar, so only the table pays for it (about 40px; the bidding box and
   your hand still fit a 390x844 screen). The tab is "Training" everywhere
   (home page, phone row, desktop header; 2026-12-08, the user's call: it holds

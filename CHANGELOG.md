@@ -21,6 +21,10 @@ and penalty doubles that count the opponents' misfit.
   with the trick where the two part marked. A Belt board's line follows
   Belt's rules.
 
+**How to play**
+- A Buy it or belt it page: its auction rule, a sample auction and a
+  trick. It opens on the game picked on Home; chips switch games.
+
 **Training**
 - Suit play counts tricks as cards turned up (ours) and sideways (theirs),
   with the tricks still needed, and the result screen replays the best

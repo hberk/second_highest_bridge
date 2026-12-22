@@ -5,12 +5,14 @@
   import { SUIT_NAMES, SUIT_SYMBOLS, type Card, type Seat, type Side } from '../engine/card';
   import type { Contract, Play } from '../engine/auction';
 
-  let { trick, winner = null, displayNum = 1, contract = null, tricksTaken = null }: {
+  let { trick, winner = null, displayNum = 1, contract = null, tricksTaken = null, highest = false }: {
     trick: Play[];
     winner?: Seat | null;
     displayNum?: number;
     contract?: Contract | null;
     tricksTaken?: Record<Side, number> | null;
+    /** Belt's rule: the highest card wins (the badge and the rule line say so). */
+    highest?: boolean;
   } = $props();
 
   const played = $derived(new Map<Seat, Card>(trick));
@@ -32,7 +34,7 @@
       <div class="felt-card-rank" style:color={ink}>{rankText(c.rank)}</div>
       <div class="felt-card-suit" style:color={ink} aria-hidden="true">{SUIT_SYMBOLS[c.suit]}</div>
       <span class="sr-only">{c.rank} of {SUIT_NAMES[c.suit]}{winner === p ? ', wins the trick' : ''}</span>
-      {#if winner === p}<div class="winner-badge">★ 2nd Highest</div>{/if}
+      {#if winner === p}<div class="winner-badge">{highest ? '★ Highest' : '★ 2nd Highest'}</div>{/if}
     </div>
   {:else}
     <div class="empty-felt-slot"><span class="slot-letter" aria-hidden="true">{p[0]}</span><span class="sr-only">{p} has not played yet</span></div>
@@ -50,7 +52,7 @@
           <span class="led-tag"><span aria-hidden="true">Led: <span style:color="var(--suit-{led.toLowerCase()}-lt)">{SUIT_SYMBOLS[led]}</span></span><span class="sr-only">Led: {SUIT_NAMES[led]}</span></span>
         {/if}
       </div>
-      <div class="felt-rule">2nd-Highest in winning suit wins</div>
+      <div class="felt-rule">{highest ? 'Highest' : '2nd-Highest'} in winning suit wins</div>
       {#if tricksTaken}
         <div class="felt-tally"><span class="us">N/S {tricksTaken['N/S']}</span><span>E/W {tricksTaken['E/W']}</span></div>
       {/if}
