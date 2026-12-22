@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { AuctionState } from './engine/auction';
 import { FORCED_ALERT } from './engine/belt';
+import { beltCallMeanings } from './engine/beltBidding';
 import type { Seat } from './engine/card';
 import { callMeanings, rememberSample, sampleData, sampledAlready } from './meanings';
 import { meaningsFor } from './meaningsAsync';
@@ -30,6 +31,13 @@ describe('meaningsFor', () => {
     const a = auctionOf('North', ['1H', 'Pass', 'Pass'], 'belt');
     expect(a.mustBelt()).toBe(true);
     expect((await meaningsFor(a)).get('X')).toBe(FORCED_ALERT);
+  });
+
+  it("reads Belt's own system from its tables, at once", async () => {
+    const a = auctionOf('North', ['1H'], 'belt');
+    expect(sampledAlready(a)).toBe(false);
+    expect([...(await meaningsFor(a))]).toEqual([...beltCallMeanings(auctionOf('North', ['1H'], 'belt'))]);
+    expect(sampledAlready(a)).toBe(false);   // nothing sampled
   });
 });
 

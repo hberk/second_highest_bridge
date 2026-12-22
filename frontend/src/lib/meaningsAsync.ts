@@ -4,6 +4,8 @@
 // worker's sample goes into the page's memo, so the robots' reading of your
 // call (`callMeaning`) and the training recap find it there too.
 import { AuctionState } from './engine/auction';
+import { OWN_SYSTEM } from './engine/belt';
+import { BELT } from './engine/rulesets';
 import { callMeanings, rememberSample, sampledAlready, type SampleData } from './meanings';
 import type { MeaningsRequest } from './meaningsWorker';
 import workerUrl from './meaningsWorker.ts?worker&url';
@@ -56,7 +58,8 @@ export function meaningsFor(live: AuctionState): Promise<Map<string, string>> {
   // moves on while the worker samples.
   const auction = new AuctionState(live.dealer, live.vulnerability, live.ruleset);
   for (const [p, c] of live.calls) auction.applyCall(p, c);
-  if (sampledAlready(auction)) return Promise.resolve(callMeanings(auction));
+  // Belt's own system reads its tables, no sampling: nothing to send away.
+  if ((OWN_SYSTEM && auction.ruleset === BELT) || sampledAlready(auction)) return Promise.resolve(callMeanings(auction));
   const w = start();
   if (!w) return onPage(auction);
   const id = nextId++;
