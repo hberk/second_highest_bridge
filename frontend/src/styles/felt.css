@@ -1209,6 +1209,10 @@ button { touch-action: manipulation; }
 .bt-note { margin: 5px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
 .bt-note b { color: var(--text); }
 .bt-auction { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 2px; text-align: center; font-size: 13px; }
+/* Buy it or belt it: what each strain scores doubled and redoubled. */
+.bt-belt { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; row-gap: 4px; margin-top: 6px; text-align: center; font-size: 13px; }
+.bt-belt > :nth-child(4n + 1) { text-align: left; }
+.bt-belt .bad { color: var(--warn); }
 .bt-head { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 .bt-me { font-weight: 800; }
 .bt-bad { color: var(--warn); }

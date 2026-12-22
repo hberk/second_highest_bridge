@@ -9,6 +9,9 @@
   import { STRAIN_SYMBOLS, SUIT_SYMBOLS, parseBid, type Card, type Seat, type Strain as StrainT, type Suit } from '../engine/card';
   import type { Contract } from '../engine/auction';
   import { GAME, GAME_MAJOR, SLAM } from '../engine/gib';
+  import { scoreFor } from '../engine/challenge';
+  import { BELT } from '../engine/rulesets';
+  import type { Strain as StrainId, Vulnerability } from '../engine/card';
   import { Hand } from '../engine/gib';
   import type { Trainer } from '../trainer.svelte';
   import { VUL_TEXT as VUL } from '../tableModel.svelte';
@@ -35,6 +38,28 @@
   const shownHands = $derived(past?.hands ?? trainer.hands);
   const shownDealer = $derived(past?.dealer ?? trainer.dealer);
   const mine = $derived(new Hand(trainer.hands.South));
+  /** Buy it or belt it: every contract ends doubled, and the robots' hand
+   *  values are the second-highest game's, so the recap leaves them out and
+   *  shows what each contract scores instead. */
+  const belt = $derived(trainer.ruleset === BELT);
+  const shownVul = $derived<Vulnerability>(past?.vulnerability ?? trainer.vulnerability);
+  const BELT_STRAINS: StrainId[] = ['NT', 'S', 'H', 'D', 'C'];
+  /** Per strain, N/S's best doubled contract by its better declarer: the level
+   *  that scores most doubled (the lowest of equals), or 1 down at the one
+   *  level when nothing makes; and what it scores redoubled when it makes. */
+  const beltRows = $derived.by(() => {
+    if (!belt || !recap) return [];
+    return BELT_STRAINS.map((strain) => {
+      const declarer: Seat = recap.dd[strain].South > recap.dd[strain].North ? 'South' : 'North';
+      const tricks = recap.dd[strain][declarer];
+      const at = (level: number, doubled: 'X' | 'XX') => scoreFor('N/S',
+        { level, strain, side: 'N/S', tricks_needed: level + 6, doubled, vulnerability: shownVul }, tricks);
+      let level = 1;
+      for (let l = 2; l <= 7; l++) if (at(l, 'X') > at(level, 'X')) level = l;
+      const makes = tricks >= level + 6;
+      return { strain, level, declarer, tricks, makes, x: at(level, 'X'), xx: makes ? at(level, 'XX') : null };
+    });
+  });
   const shape = (h: Hand) => ORDER.map((s) => h.len[s]).join('-');
   let showEW = $state(false);
   /** "Reset score" asks once before it clears the tally. */
@@ -116,12 +141,17 @@
 {#snippet handPanel(seat: Seat, title: string, cards: Card[])}
   {@const h = new Hand(cards)}
   <div class="bt-hand" aria-label="{title}'s hand">
-    <div class="bt-hand-head"><span>{title}</span><b>{h.judge} JP</b></div>
-    <div class="bt-hand-sub">{h.hcp} HCP · {shape(h)}</div>
+    {#if belt}
+      <div class="bt-hand-head"><span>{title}</span><b>{h.hcp} HCP</b></div>
+      <div class="bt-hand-sub">{shape(h)}</div>
+    {:else}
+      <div class="bt-hand-head"><span>{title}</span><b>{h.judge} JP</b></div>
+      <div class="bt-hand-sub">{h.hcp} HCP · {shape(h)}</div>
+    {/if}
     {#each ORDER as s (s)}
       {@const cs = cards.filter((c) => c.suit === s)}
       <div class="bt-suit"><span class="bt-pip s-{s.toLowerCase()}">{SUIT_SYMBOLS[s]}</span>
-        {#if cs.length}{#each cs as c (c.rank)}<span class:bt-jp={JP[c.rank]}>{rankText(c.rank)}</span>{/each}{:else}<span class="dim">—</span>{/if}
+        {#if cs.length}{#each cs as c (c.rank)}<span class:bt-jp={!belt && JP[c.rank]}>{rankText(c.rank)}</span>{/each}{:else}<span class="dim">—</span>{/if}
       </div>
     {/each}
   </div>
@@ -164,10 +194,12 @@
       <section class="hand-zone bt-hand-zone">
         <div class="hand-head">
           <span class="eyebrow">Your hand</span>
-          <span class="hand-strength"><b class="accent">{mine.judge} JP</b> · {mine.hcp} HCP · {shape(mine)}</span>
+          {#if belt}<span class="hand-strength"><b class="accent">{mine.hcp} HCP</b> · {shape(mine)}</span>
+          {:else}<span class="hand-strength"><b class="accent">{mine.judge} JP</b> · {mine.hcp} HCP · {shape(mine)}</span>{/if}
         </div>
-        <Fan cards={trainer.hands.South} size="md" label="Your hand" jp />
-        <p class="bt-strip">Judgement points: <b>K, Q = 3 · A, J, 10, 9 = 1</b>. Bids show HCP; game is judged on JP.</p>
+        <Fan cards={trainer.hands.South} size="md" label="Your hand" jp={!belt} />
+        {#if belt}<p class="bt-strip">Every contract ends doubled.</p>
+        {:else}<p class="bt-strip">Judgement points: <b>K, Q = 3 · A, J, 10, 9 = 1</b>. Bids show HCP; game is judged on JP.</p>{/if}
       </section>
     {/snippet}
     {@const yourCall = !auction.isComplete && auction.currentPlayer() === 'South'}
@@ -280,10 +312,24 @@
         </div>
       {/if}
       <div class="bt-links">
-        <span>Underlined cards count judgement points</span>
+        <span>{belt ? '' : 'Underlined cards count judgement points'}</span>
         <button class="link-btn" onclick={() => (showEW = !showEW)}>{showEW ? 'Hide' : 'Show'} East–West</button>
       </div>
 
+      {#if belt}
+      <section class="bt-card" aria-label="What each contract scores">
+        <div class="eyebrow">What North–South could score</div>
+        <div class="bt-belt">
+          <span class="bt-head">Best</span><span class="bt-head">Tricks</span><span class="bt-head">Doubled</span><span class="bt-head">Redoubled</span>
+          {#each beltRows as r (r.strain)}
+            <span><Strain level={r.level} strain={r.strain} /> <span class="dim">{r.declarer[0]}</span></span>
+            <span>{r.tricks}</span>
+            <b class:bad={r.x < 0}>{signed(r.x)}</b>
+            <span>{#if r.xx !== null}{signed(r.xx)}{:else}<span class="dim">—</span>{/if}</span>
+          {/each}
+        </div>
+      </section>
+      {:else}
       <section class="bt-card">
         <div class="eyebrow">Was there a game?</div>
         <div class="bt-meter" role="img"
@@ -300,6 +346,7 @@
           {#if recap.hcp.you - recap.judge.you >= 3}Your {recap.hcp.you} HCP are only {recap.judge.you} JP.{:else if recap.judge.you - recap.hcp.you >= 3}Your {recap.hcp.you} HCP are worth {recap.judge.you} JP.{/if}
         </p>
       </section>
+      {/if}
 
       <section class="bt-card">
         {#if past && !past.calls}
