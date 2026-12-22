@@ -2727,7 +2727,7 @@ function discardSuitPlan(player: Seat, hand: Card[], trick: AnyPlay[], trump: st
 export const SECOND_HAND_COVER = true;
 /** Of the cards the suit plan scores within COVER_PARTNER_SIGHT_SHARE of its
  *  best, second hand plays the one with partner's best one-trick chances (see ai.py). */
-export const COVER_PARTNER_SIGHT = true;
+export const COVER_PARTNER_SIGHT: boolean = false;
 export const COVER_PARTNER_SIGHT_SHARE = 0.15;
 /** ...and also when dummy led, declarer third and partner last (see ai.py). */
 export const SECOND_HAND_COVER_DUMMY_LED = true;

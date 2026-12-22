@@ -43,8 +43,7 @@ into dummy's tenace.
 
 **The robots' card play**
 - A defender doesn't lead a suit into a dummy that plays last with a
-  tenace over it (`TENACE_LEAD`), and second hand covers when that lets
-  partner's honour win (`COVER_PARTNER_SIGHT`).
+  tenace over it (`TENACE_LEAD`).
 - A defender's switch in notrump is picked by the sampled search too, so
   the defence no longer blocks partner's long suit (`SAMPLED_DEFENCE_LEAD_NT`).
 - The defender's endgame search keeps only layouts in which partner's

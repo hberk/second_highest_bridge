@@ -3655,8 +3655,11 @@ SECOND_HAND_COVER = True
 #: partner can't, so the cover that lets partner's honour win can beat the low
 #: card a sighted partner would play round (measurement switch). Head to head
 #: on the library: -0.028 declarer tricks a board (t -0.81, 1,631 boards
-#: changed), on by the user's choice. A share of 0.10 covers with the Q♥ there.
-COVER_PARTNER_SIGHT = True
+#: changed). Off by the user's choice (2026-12-22): combined with the other
+#: v0.1.16 rules, the first card it changed was worse double dummy on 353 of
+#: 3,184 boards and better on 58 (net figures hid it: both sides' mistakes
+#: cancel). A share of 0.10 covers with the Q♥ there.
+COVER_PARTNER_SIGHT = False
 COVER_PARTNER_SIGHT_SHARE = 0.15
 #: ...and also when dummy led, declarer third and partner last, both unseen
 #: (measurement switch; seated +0.045 and +0.051 tricks a board, library and

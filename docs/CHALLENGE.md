@@ -318,7 +318,8 @@ user's boards behind most of them; the deal numbers are challenge deals.
   partner unseen, plays the suit out over the layouts between partner and
   declarer (`_unseen_partner_plan`), falling back to `_partner_chances`.
   `SECOND_HAND_COVER_DUMMY_LED`: the same with dummy leading, declarer third.
-  `COVER_PARTNER_SIGHT` (2026-12-21, `COVER_PARTNER_SIGHT_SHARE = 0.15`): the
+  `COVER_PARTNER_SIGHT` (2026-12-21, off since 12-22: it gave away tricks card
+  by card; `COVER_PARTNER_SIGHT_SHARE = 0.15`): the
   plan lets partner see every card of the suit, so of the cards within 15% of
   its best, second hand plays the one with partner's best `_partner_chances`,
   the lowest of those. The user's 2♠: West's 9♥ through Q♥ 10♥ 4♥, where the
