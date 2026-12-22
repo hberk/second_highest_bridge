@@ -1408,6 +1408,18 @@ PENALTY_TRUMP_JP: float | None = 4
 #: leaves the count alone. Counting it
 #: in part scores too measured worse on one seed in three (BIDDING.md).
 PENALTY_FIT_JP: float | None = 4
+#: Their misfit counts toward PENALTY_JUDGE (the user's board, 2026-12-22:
+#: P 1H 3D X P 3H P P, North K92 T8754 AK 832 passed 3H on 9 JP + 4 for the
+#: fifth trump + 6 for partner's 3-9 weak jump = 19, one short; 3H took four
+#: tricks double dummy). When only one opponent bid the suit and their
+#: partner made a call that isn't a pass without ever bidding it or naming it
+#: in an alert (no raise, no transfer, no cuebid raise), their side has no
+#: known fit: add this many judgement points. None leaves the count alone.
+#: 4, the user's rule 2026-12-22 (take it if it gains): 3 x 2,000 fresh
+#: deals +0.35, -0.36, +0.99 a board; 2 JP +0.28; requiring the bidder to
+#: have bid the suit twice, or natural bids only from their partner, gained
+#: less (BIDDING.md).
+PENALTY_MISFIT_JP: float | None = 4
 #: Separate bars for part scores and for games (the user's study, 2026-11-28:
 #: double their part scores less, their games more). A double of a part score
 #: (below 4H/4S/5C/5D) needs PENALTY_JUDGE_PART judgement points, one of game
@@ -1475,6 +1487,26 @@ def _their_game_fit(player: str, auction: AuctionState, last: str) -> bool:
     return len(bidders) == 2 and gib.game_values_shown(theirs, last)
 
 
+def _their_misfit(player: str, auction: AuctionState, alerts: dict, suit: str) -> bool:
+    """Only one opponent bid `suit` (PENALTY_MISFIT_JP); their partner made a
+    call that isn't a pass, never bid the suit and no alert of theirs names
+    it, so no artificial raise or transfer showed support."""
+    bids = [(i, w) for i, (w, c) in enumerate(auction.calls)
+            if w not in (player, PARTNERS[player]) and parse_bid(c) and parse_bid(c)[1] == suit]
+    bidders = {w for _, w in bids}
+    if len(bidders) != 1:
+        return False
+    other = PARTNERS[bidders.pop()]
+    acted = False
+    for i, (w, c) in enumerate(auction.calls):
+        if w != other:
+            continue
+        if SUIT_SYM[suit] in alerts.get(i, ''):
+            return False
+        acted = acted or c != 'Pass'
+    return acted
+
+
 def _opp_shown_strong(player: str, auction: AuctionState, alerts: dict) -> bool:
     """Has an opponent's alert shown PENALTY_STRONG or more points?"""
     for i, (who, _) in enumerate(auction.calls):
@@ -1514,6 +1546,8 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
     extra = PENALTY_TRUMP_JP * max(0, n - need) if PENALTY_TRUMP_JP else 0
     if PENALTY_FIT_JP and _their_game_fit(player, auction, f"{level}{suit}"):
         extra += PENALTY_FIT_JP
+    if PENALTY_MISFIT_JP and _their_misfit(player, auction, alerts, suit):
+        extra += PENALTY_MISFIT_JP
     game = level >= (4 if suit in ('H', 'S') else 5)
     bar = PENALTY_JUDGE_GAME if game else PENALTY_JUDGE_PART
     if mine + extra + _partner_middle(PARTNERS[player], auction, alerts, mine) < (
