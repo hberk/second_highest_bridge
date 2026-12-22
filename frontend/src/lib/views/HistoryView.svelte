@@ -199,7 +199,10 @@
   // card), every value kept by the cards before it, so stepping back and
   // trying a third card reuses what is known.
   const lineValues = new Map<string, Record<string, number>>();
-  const prefixKey = (plays: Play[], i: number) => JSON.stringify(plays.slice(0, i).map(([, c]) => key(c)));
+  // Keyed by the board's deal and game too: two boards can start alike, and a
+  // Belt board's values are not a second highest one's.
+  const prefixKey = (plays: Play[], i: number) => (hb?.ruleset ?? '') + '|' + (hb ? dealKey(hb.initial_hands) : '') + '|'
+    + (hb?.contract?.strain ?? '') + (hb?.contract?.declarer ?? '') + '|' + JSON.stringify(plays.slice(0, i).map(([, c]) => key(c)));
   let lineDd = $state<DdAnalysis | null>(null);
   $effect(() => {
     lineDd = null;

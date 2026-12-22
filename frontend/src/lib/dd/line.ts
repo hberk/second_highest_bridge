@@ -19,7 +19,7 @@ export function lineRecord(base: HistoryRecord, plays: Play[]): HistoryRecord {
   for (let k = 0; k < plays.length; k += 4) {
     const trick = plays.slice(k, k + 4);
     const done = trick.length === 4;
-    const winner = done ? resolveTrick(trick, trump) : trick[0][0];
+    const winner = done ? resolveTrick(trick, trump, base.ruleset ?? null) : trick[0][0];
     if (done) taken[PARTNERSHIP[winner]]++;
     log.push({ trick_num: k / 4 + 1, leader: trick[0][0], plays: trick, winner,
       winning_card: trick.find(([p]) => p === winner)![1] });
@@ -34,7 +34,7 @@ export function nextSeat(base: HistoryRecord, plays: Play[]): Seat | null {
   if (!plays.length) return base.tricks_log[0]?.leader ?? base.contract.leader;
   if (plays.length % 4) return NEXT[plays[plays.length - 1][0]];
   const trump = base.contract.trump !== 'NT' ? base.contract.trump : null;
-  return resolveTrick(plays.slice(-4), trump);
+  return resolveTrick(plays.slice(-4), trump, base.ruleset ?? null);
 }
 
 /** The card double dummy would play for `seat`, given every legal card's N/S

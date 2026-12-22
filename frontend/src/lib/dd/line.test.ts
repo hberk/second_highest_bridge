@@ -96,4 +96,42 @@ describe('try another line', () => {
       if (lr.tricks_taken['N/S'] !== r.tricks_taken['N/S']) expect(firstSplit(r, lr)).not.toBeNull();
     }
   });
+
+  it('plays a Belt board by Belt\'s rules: the highest card wins', async () => {
+    const base = {
+      contract: { level: 1, strain: 'NT', declarer: 'West', dummy: 'East', leader: 'North', tricks_needed: 7,
+        trump: 'NT', doubled: 'X', vulnerability: 'None', side: 'E/W' },
+      initial_hands: {}, tricks_log: [],
+    } as unknown as HistoryRecord;
+    const trick: Play[] = [['North', parseCard('AS')], ['East', parseCard('KS')],
+      ['South', parseCard('2S')], ['West', parseCard('3S')]];
+    expect(lineRecord(base, trick).tricks_log[0].winner).toBe('East');
+    expect(nextSeat(base, trick)).toBe('East');
+    const belt = { ...base, ruleset: 'belt' } as HistoryRecord;
+    expect(lineRecord(belt, trick).tricks_log[0].winner).toBe('North');
+    expect(lineRecord(belt, trick).tricks_taken).toEqual({ 'N/S': 1, 'E/W': 0 });
+    expect(nextSeat(belt, trick)).toBe('North');
+    expect(lineRecord(belt, trick).ruleset).toBe('belt');
+
+    // From the opening lead, best play to the end under Belt takes what
+    // Belt's solver promised: the winners and the solver agree.
+    const solver = await DdSolver.fromBytes(bytes);
+    for (const fx of dd.slice(0, 4)) {
+      const board = { ...boardOf(fx), plays: [], ruleset: 'belt' };
+      const r = { ...base, contract: { ...base.contract, strain: board.strain, trump: board.strain, leader: board.leader },
+        initial_hands: board.hands, ruleset: 'belt' } as unknown as HistoryRecord;
+      solver.load(board);
+      const first = Object.fromEntries(solver.analyse(0));
+      let line: Play[] = [];
+      while (nextSeat(r, line)) {
+        solver.load({ ...board, plays: line.map(([, c]) => c) });
+        const values = Object.fromEntries(solver.analyse(line.length));
+        const p = nextSeat(r, line)!;
+        line = [...line, [p, parseCard(bestCard(values, p, null))]];
+      }
+      const sign = PARTNERSHIP[board.leader] === 'N/S' ? 1 : -1;
+      const promised = Math.max(...Object.values(first).map((v) => sign * v)) * sign;
+      expect(lineRecord(r, line).tricks_taken['N/S']).toBe(promised);
+    }
+  });
 });
