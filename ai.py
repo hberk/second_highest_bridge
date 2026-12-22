@@ -3272,7 +3272,8 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
             and (len(hand) <= SAMPLED_SEARCH_CARDS if PARTNERS[player] in visible
                  else (((SAMPLED_DEFENCE_LEAD and not trick
                          and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT))
-                        or (SAMPLED_DEFENCE_PLAY and bool(trick)))
+                        or (SAMPLED_DEFENCE_PLAY and bool(trick)
+                            and not _IN_PLAY_REPLAY))
                        and len(hand) <= SAMPLED_DEFENCE_CARDS))):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
@@ -4846,6 +4847,9 @@ SAMPLED_DEFENCE_LEAD_NT = True
 #: lowest side card when void. Neither asks what the card does to the rest of
 #: the hand, nor reads dummy beyond this trick; in tricks 6 to 9 those cards
 #: gave away 0.35 tricks a board (v0.1.17, 199 deals), more than the leads.
+#: Not while the endgame replays partner's discards (`_plays_alike`): there
+#: partner's robot would run its own search for every layout, 939 solves on
+#: one card at the table server; the replay asks partner's rules instead.
 SAMPLED_DEFENCE_PLAY = False
 #: ...from this many cards in hand.
 SAMPLED_DEFENCE_CARDS = 8
