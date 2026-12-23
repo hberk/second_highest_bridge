@@ -79,9 +79,21 @@ def _trick6(on: bool) -> Card:
     played = [c for t in TRICKS for _, c in t]
     north = H('QH 10H 4H 10D 9C 6C 3C 2C')
     east = H('9S 7H 5H 3H 6D AC QC 8C')
-    with switch('COVER_PARTNER_SIGHT', on):
+    # The rule as built: SAMPLED_DEFENCE_PLAY would decide this card itself.
+    with switch('COVER_PARTNER_SIGHT', on), switch('SAMPLED_DEFENCE_PLAY', False):
         return ai.ai_play('North', north, T('West:9H'), 'S', played, {'East': east},
                           TRICKS, SHOWN)
+
+
+def test_the_defences_sampled_search_covers_with_the_ten():
+    # COVER_PARTNER_SIGHT stays off; the sampled follow (SAMPLED_DEFENCE_PLAY,
+    # 2026-12-23) finds the 10 on its own.
+    played = [c for t in TRICKS for _, c in t]
+    north = H('QH 10H 4H 10D 9C 6C 3C 2C')
+    east = H('9S 7H 5H 3H 6D AC QC 8C')
+    with switch('COVER_PARTNER_SIGHT', False), switch('SAMPLED_DEFENCE_PLAY', True):
+        assert ai.ai_play('North', north, T('West:9H'), 'S', played, {'East': east},
+                          TRICKS, SHOWN) == C('10H')
 
 
 def test_north_plays_low_for_a_partner_who_sees_everything():
