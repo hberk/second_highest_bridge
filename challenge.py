@@ -26,6 +26,7 @@ to this module by fixtures.
 from __future__ import annotations
 
 import json
+from functools import partial
 from pathlib import Path
 from typing import Optional
 
@@ -267,7 +268,7 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None',
     guard = 0
     while not auction.is_complete and guard < _AUCTION_GUARD:
         who = auction.current_player()
-        bidder = belt.bid_explained if ruleset in (BELT, BELTED) else ai_bid_explained
+        bidder = ai_bid_explained if ruleset == SECOND_HIGHEST else belt.robot_bid_explained
         call, why = bidder(who, hands[who], auction, alerts)
         alerts[len(auction.calls)] = why
         auction.apply_call(who, call)
@@ -292,13 +293,13 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None',
     taken = {'N/S': 0, 'E/W': 0}
     tricks_log = []
 
+    # Second highest's ai_play by its name here: research swaps it for a traced one.
+    player = ai_play if ruleset == SECOND_HIGHEST else partial(belt.robot_play, ruleset)
+
     for trick_num in range(1, 14):
         trick: list[tuple[str, Card]] = []
         trick_leader = leader
         for seat in clockwise_from(leader):
-            # ai_play by its name here: research swaps it for a traced one.
-            player = (belt.play if ruleset == BELT else belt.belted_play if ruleset == BELTED
-                      else ai_play)
             card = player(seat, remaining[seat], trick, trump, played,
                           visible=visible_hands(seat, contract, remaining),
                           history=[e['plays'] for e in tricks_log], shown=shown)

@@ -12,7 +12,8 @@ everything it did, double dummy analysis included.
 
 **`bridge/`** — pure domain logic (zero UI dependencies):
 - `bridge/auction.py`: `AuctionState`, seating order, bidding ladder legal calls, pass-outs, declarer determination.
-- `bridge/trick.py`: `legal_plays()`, `resolve_trick()` (Second-Highest winning mechanic).
+- `bridge/rulesets.py`: the three games (`SECOND_HIGHEST`, `BELT`, `BELTED`) and the two rules they differ by, `highest_wins` and `forced_double`. Code asks those, never which game it is, so a game added later is handled everywhere. TypeScript's `engine/rulesets.ts` also has `rulesetField`, the one place that writes a board's game (nothing for second highest).
+- `bridge/trick.py`: `legal_plays()`, `resolve_trick()` (the second-highest card wins; the highest under `BELT`).
 - `bridge/scoring.py`: `score_contract()` (full duplicate bridge scoring engine).
 - `bridge/lin.py`: LIN hand records, written and read back by replaying the board (see [FRONTEND.md](FRONTEND.md), LIN).
 
@@ -61,6 +62,10 @@ Every research script, for finding the right one (each file's docstring has the 
 | `rule_play_check.py` | one card play rule off and on: tricks given away per side, the first changed card valued double dummy |
 | `robot_line_report.py` | the gross card-play mistakes report on a presolved file |
 | `belt_play_check.py` | Belt's card play: 200 fixed Belt boards played by `belt.py`, tricks given away per side, paired with `research/data/belt_lines.jsonl` (scoring in `belt_play_report.py`, boards from `belt_sim.py`) |
+| `belt_bidding_study.py` | what Belt's system is built on: tricks by points and fit under the highest-card rule |
+| `belted_bidding_study.py` | the same for Second highest, belted, in judgement points |
+| `belt_h2h.py` | Belt's system head to head with GIB plus the forced double, on fresh deals (`--game second_highest_belt` for the belted game) |
+| `solve_belt_deals.py` | solves Belt's Challenge and training deals (`--game second_highest_belt`: the belted game's) |
 | `play_rule_trace.py` | which play rule in `ai.py` chose each costly card |
 | `sampled_solver.py` | plugs the Rust solver into `ai.SAMPLED_SEARCH` for tests and fixtures, when the binary is built |
 | `make_suit_puzzles.py` | the Suit play training puzzles, ranked easy to hard (`data/suit_puzzles.json`; `--ruleset belt`: `data/belt_suit_puzzles.json`) |
@@ -72,6 +77,11 @@ Every research script, for finding the right one (each file's docstring has the 
 `research/data/` keeps only what a doc or script reads: the dataset (`dd_pilot`), the slam deals and their screen, `declarer_tricks`, `training_tricks`, the current presolved lines and their value cache, and two dated baselines (`robot_lines_2026-10-18.jsonl`, `robot_lines_before_draw_trumps.jsonl`) that [ROBOT_PROGRESS.md](ROBOT_PROGRESS.md) and [CHALLENGE.md](CHALLENGE.md) quote.
 
 **`card.py`** — pure card & deck primitives (`Card`, `deal()`, constants `SUITS`, `STRAINS`, `RANKS`, `bid_index`, `parse_bid`).
+
+**`belt.py`**, **`belt_bidding.py`** — the robots for the two games with a forced double.
+`belt.robot_bid_explained` and `belt.robot_play` pick the robot for any ruleset. Belt bids its own
+system ([BELT_BIDDING.md](BELT_BIDDING.md)) and plays `belt.play`; Second highest, belted plays
+`ai.py`'s cards. Nothing in them changes the second highest robots.
 
 **`game.py`** — domain facade re-exporting the `bridge` engine. Not just for
 backwards compatibility: `ai.py`, `challenge.py`, the solver's `api`/`replay` and

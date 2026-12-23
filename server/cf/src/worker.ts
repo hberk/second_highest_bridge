@@ -16,7 +16,7 @@ import { gameOf, newTableId } from '../../src/tables';
 import type { Env } from './env';
 import { isResting, logUnrecognised } from './resting';
 import { restingSocket } from './table-object';
-import { recordVisit, type VisitEvent } from './visits';
+import { recordRefused, recordVisit, type VisitEvent } from './visits';
 import { insertRows, rowsFor } from './boards';
 
 export { TableObject } from './table-object';
@@ -55,7 +55,7 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const count = (event: VisitEvent, referrer = '') => ctx.waitUntil(recordVisit(env.VISITS, event, req, referrer));
+    const count = (event: VisitEvent, referrer = '', game = '') => ctx.waitUntil(recordVisit(env.VISITS, event, req, referrer, game));
     const path = new URL(req.url).pathname;
     const origins = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
     // Firefox sends Origin "null" on the site's own POSTs (sendBeacon, fetch), as the
@@ -103,7 +103,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       if (!ruleset) return json(400, { error: 'No such game.' });
       const id = newTableId();
       if (!await table(id).create(id, ruleset)) return json(500, { error: 'server' });
-      count('create');
+      count('create', '', ruleset);
       return json(201, { id });
     }
 
@@ -126,7 +126,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       if (!originOk || !env.BOARDS) return new Response(null, { status: 204 });
       // Checked before any limit, so the limits count boards, not requests,
       // and a request with nothing to store costs no Durable Object call.
-      const { rows, refused } = rowsFor(text);
+      const { rows, refused: refusals } = rowsFor(text);
+      const refused = refusals.map((r) => r.reason);
+      // Nobody reads a beacon's answer: a release whose boards are refused
+      // shows here and in the visit counts.
+      recordRefused(env.VISITS, refusals);
       if (!rows.length) return json(200, { stored: 0, refused });
       const limiter = env.LIMITER.get(env.LIMITER.idFromName('limiter'));
       if (!await limiter.allow(`boards:${ip}`, Number(env.BOARDS_PER_HOUR ?? 120), rows.length)) return json(429, { error: 'later' });

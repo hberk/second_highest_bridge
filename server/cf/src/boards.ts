@@ -24,7 +24,7 @@ import type { HistoryRecord } from '../../../frontend/src/lib/saves';
 import {
   MAX_SHARE_BATCH, MAX_SHARE_BYTES, SHARE_MODES, type SharedBoard,
 } from '../../../frontend/src/lib/shareRecord';
-import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
+import { BELT, BELTED, RULESETS, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 import { SUIT_ADD_COLUMNS, SUIT_COLUMNS, SUIT_INSERT, SUIT_SCHEMA, suitRowFor, type SuitRow } from './suitPlays';
 import {
   challengeGrade, isChallengeHands, isTrainingDeal, possibleRobotGrade, possibleTrainingRobot, trainingScores,
@@ -102,6 +102,8 @@ const COLUMNS: (keyof BoardRow)[] = ['day', 'mode', 'app', 'deal_id', 'board_num
 const INSERT = `INSERT INTO boards (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** The app's version, as it sends it. */
+const APP = /^[0-9a-z.-]{1,20}$/;
 const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 100_000;
 /** A score or a loss: bridge points, never past a grand slam redoubled. */
 const isPoints = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 10_000;
@@ -124,7 +126,7 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
   if (!isObject(b) || b.v !== 1) return 'not a board';
   const mode = b.mode as string;
   if (!SHARE_MODES.includes(mode as SharedBoard['mode'])) return 'mode';
-  if (typeof b.app !== 'string' || !/^[0-9a-z.-]{1,20}$/.test(b.app)) return 'app';
+  if (typeof b.app !== 'string' || !APP.test(b.app)) return 'app';
   // The game: left out is second highest (and every board before Belt);
   // Belt and Second highest, belted say so. Their deals, rules and par are
   // their own. Suit play is second highest's in both second highest games.
@@ -199,25 +201,39 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
   return row;
 }
 
+/** A refused board, for the count of what is being dropped (visits.ts): why,
+ *  its game and the app that sent it. The request is anyone's, so a game or a
+ *  version that isn't one reads as '?'. */
+export interface Refusal { reason: string; game: string; app: string }
+
+function refusal(reason: string, b?: unknown): Refusal {
+  const { ruleset, app } = isObject(b) ? b : {} as Record<string, unknown>;
+  const game = ruleset === undefined && isObject(b) ? SECOND_HIGHEST : ruleset;
+  return {
+    reason, game: (RULESETS as readonly unknown[]).includes(game) ? game as string : '?',
+    app: typeof app === 'string' && APP.test(app) ? app : '?',
+  };
+}
+
 let ready: Promise<unknown> | null = null;
 
 /** The rows of a batch the app sent, and why any board was refused; a
  *  refused board is skipped, never the batch. */
-export function rowsFor(text: string, now = new Date()): { rows: (BoardRow | SuitRow)[]; refused: string[] } {
-  if (text.length > MAX_SHARE_BYTES) return { rows: [], refused: ['too big'] };
+export function rowsFor(text: string, now = new Date()): { rows: (BoardRow | SuitRow)[]; refused: Refusal[] } {
+  if (text.length > MAX_SHARE_BYTES) return { rows: [], refused: [refusal('too big')] };
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return { rows: [], refused: ['not JSON'] };
+    return { rows: [], refused: [refusal('not JSON')] };
   }
   const boards = isObject(body) && Array.isArray(body.boards) ? body.boards.slice(0, MAX_SHARE_BATCH) : [];
   const day = now.toISOString().slice(0, 10);
   const rows: (BoardRow | SuitRow)[] = [];
-  const refused: string[] = [];
+  const refused: Refusal[] = [];
   for (const b of boards) {
     const row = rowFor(b, day);
-    if (typeof row === 'string') refused.push(row);
+    if (typeof row === 'string') refused.push(refusal(row, b));
     else rows.push(row);
   }
   return { rows, refused };
@@ -243,5 +259,5 @@ export async function insertRows(db: D1Database, rows: (BoardRow | SuitRow)[]): 
 export async function storeBoards(db: D1Database, text: string, now = new Date()): Promise<{ stored: number; refused: string[] }> {
   const { rows, refused } = rowsFor(text, now);
   await insertRows(db, rows);
-  return { stored: rows.length, refused };
+  return { stored: rows.length, refused: refused.map((r) => r.reason) };
 }

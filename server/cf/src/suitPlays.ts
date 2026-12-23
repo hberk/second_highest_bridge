@@ -16,7 +16,7 @@
 import puzzles from '../../../data/suit_puzzles.json';
 import beltPuzzles from '../../../data/belt_suit_puzzles.json';
 import { ORDER, parseHolding, winner, type DSeat, type PSeat, type Play } from '../../../frontend/src/lib/engine/suitCombos';
-import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
+import { BELT, BELTED, SECOND_HIGHEST, highestWins, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 
 interface Puzzle { id: number; north: string; south: string; target: number; chance: number; difficulty: number; level: string }
 const byId = (list: unknown) => new Map((list as Puzzle[]).map((p) => [p.id, p]));
@@ -99,7 +99,7 @@ export function replaySuit(north: number, south: number, west: number, plays: st
       hands[seat] &= ~(1 << r);
       trick.push([seat, r]);
     }
-    const w = winner(trick, ruleset === BELT);
+    const w = winner(trick, highestWins(ruleset));
     if (w === 'N' || w === 'S') won++;
   }
   return hands.N || hands.S ? null : won;             // played out to the end

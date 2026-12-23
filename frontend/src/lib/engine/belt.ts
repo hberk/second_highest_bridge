@@ -2,7 +2,7 @@
 // (rulesets.ts): ordinary bridge, the highest card wins, and every contract
 // ends doubled. Bidding is GIB's, with the forced double handled here; card
 // play is bridge habits for the first tricks, then the sampled solver.
-import { BELT, BELTED, SECOND_HIGHEST } from './rulesets';
+import { BELT, BELTED, SECOND_HIGHEST, forcedDouble } from './rulesets';
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
@@ -352,7 +352,7 @@ function discard(k: Known, legal: Card[]): Card {
 /** The robot's call for whichever ruleset the auction is played under. */
 export function robotBidExplained(player: Seat, hand: Card[], auction: AuctionState,
   alerts?: Record<number, string>): Decision {
-  return auction.ruleset === BELT || auction.ruleset === BELTED
+  return forcedDouble(auction.ruleset)
     ? beltBidExplained(player, hand, auction, alerts)
     : aiBidExplained(player, hand, auction, alerts) as Decision;
 }

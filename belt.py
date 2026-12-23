@@ -1,12 +1,14 @@
 """The robots for BELT, "buy it or belt it" (bridge/rulesets.py): ordinary
 bridge, the highest card wins, and every contract ends doubled.
 
-Bidding is GIB's (gib.py, through ai.ai_bid_explained) with the one call
-BELT adds handled here: the pass-out seat may not pass an undoubled bid, so
-where GIB would pass it doubles ("belt it"), and where GIB would bid it buys
-the contract. That forced double shows nothing, so once it stands the robots
-pass it out: they read it as neither takeout nor penalty. If a person runs
-from it, the robots bid on as if the doubler had passed (FORCED_AS_PASS).
+Bidding is Belt's own system (belt_bidding.py, OWN_SYSTEM). With it off, and
+for BELTED until BELTED_OWN_SYSTEM goes on, it is GIB's (gib.py, through
+ai.ai_bid_explained) with the one call BELT adds handled here: the pass-out
+seat may not pass an undoubled bid, so where GIB would pass it doubles ("belt
+it"), and where GIB would bid it buys the contract. That forced double shows
+nothing, so once it stands the robots pass it out: they read it as neither
+takeout nor penalty. If a person runs from it, the robots bid on as if the
+doubler had passed (FORCED_AS_PASS).
 
 Card play has two parts. From SAMPLED_CARDS cards in hand, and once dummy is
 down, each legal card is solved double dummy over layouts of the two hidden
@@ -26,7 +28,7 @@ Like ai.py this imports no RNG: the sampling is seeded by the position.
 from __future__ import annotations
 
 import ai
-from bridge.rulesets import BELT, BELTED, SECOND_HIGHEST
+from bridge.rulesets import BELT, BELTED, SECOND_HIGHEST, forced_double
 from bridge.solver import api as solver_api
 from card import Card, SUITS, parse_bid
 from game import AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legal_plays, resolve_trick
@@ -391,7 +393,7 @@ def _discard(k: _Known, legal: list[Card]) -> Card:
 def robot_bid_explained(player: str, hand: list[Card], auction: AuctionState,
                         alerts: dict | None = None) -> tuple:
     """The robot's call for whichever ruleset the auction is played under."""
-    if auction.ruleset in (BELT, BELTED):
+    if forced_double(auction.ruleset):
         return bid_explained(player, hand, auction, alerts)
     return ai.ai_bid_explained(player, hand, auction, alerts)
 

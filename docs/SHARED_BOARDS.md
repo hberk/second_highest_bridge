@@ -31,10 +31,12 @@ A record (`shareRecord.ts`, `SharedBoard`) holds:
 
 and the app's version. A Buy it or belt it board (since 2026-12-21) also
 carries `ruleset: 'belt'`, and its challenge and training ids are Belt's own
-libraries' (`data/belt_challenge_deals.json`, `data/belt_training_deals.json`);
-LIN has no word for the game, so the label travels beside it. A Belt Suit
-play puzzle (since 2026-12-22) carries `ruleset: 'belt'` too, and its id is in
-`data/belt_suit_puzzles.json`. **Never**: a name, a player or device id, a cookie, an
+libraries' (`data/belt_challenge_deals.json`, `data/belt_training_deals.json`).
+A Belt Suit play puzzle (since 2026-12-22) carries `ruleset: 'belt'` too, and
+its id is in `data/belt_suit_puzzles.json`. A Second highest, belted board
+carries `ruleset: 'second_highest_belt'`, with ids in
+`data/belted_challenge_deals.json` and `data/belted_training_deals.json`; its
+Suit play is second highest's puzzles, sent as second highest. **Never**: a name, a player or device id, a cookie, an
 address, the alert text (a self-alert is typed text) or a board's label. The
 LIN's player names are the seat names.
 
@@ -52,13 +54,17 @@ never taken from the request; and the robot's score, which only a replay of the
 robots would give (0.5-2 s of CPU, far past a Worker's 10 ms), must be a result
 that can happen on that deal (some contract's double dummy score, and for a
 challenge board a grade that adds up: bidding loss = par - double dummy score,
-play loss = double dummy score - actual). A robot score that can't happen
+play loss = double dummy score - actual). In the two games where every
+contract ends doubled, only doubled and redoubled scores count. A robot score that can't happen
 refuses the board (`robot`). The checks take about 0.3 ms a board. The address
 is used only for the rate limits and never stored: 120 boards an hour an
 address (`BOARDS_PER_HOUR`), 20,000 a day from everyone (`BOARDS_PER_DAY`,
 well under D1's 100,000 rows written a day), and 60 requests a minute an
 address to any of the Worker's paths (`PER_ADDRESS`). A refused board is skipped, never the
-batch. Rows go into the D1 database **`bridge_boards`**, table **`boards`**,
+batch, and counted: its reason, game and app version, nothing about who sent it.
+The app never reads the answer, so this is how a release whose boards are being
+dropped shows up: a `boards refused:` line in Workers Logs, and the "Shared boards
+refused" table of `npm run visitors` (at most five points a request). Rows go into the D1 database **`bridge_boards`**, table **`boards`**,
 which `boards.ts` creates on first use:
 
 | column | holds |
@@ -76,7 +82,7 @@ which `boards.ts` creates on first use:
 | `your_bidding_loss`, `your_play_loss`, `robot_bidding_loss`, `robot_play_loss` | challenge: each side's loss against par |
 | `par` | training: par on the board |
 | `lin` | solo and challenge: the whole board as LIN, to replay in History or research/ |
-| `ruleset` | the game: `second_highest` or `belt` (Buy it or belt it). The Worker replays and grades the board under that game's rules, deals and par, so a Belt board sent without its label is refused. Added 2026-12-21: older rows are empty (second highest), and an older table gets the column on first use |
+| `ruleset` | the game: `second_highest`, `belt` (Buy it or belt it) or `second_highest_belt` (Second highest, belted). The Worker replays and grades the board under that game's rules, deals and par, so a Belt or belted board sent without its label is refused. Added 2026-12-21: older rows are empty (second highest), and an older table gets the column on first use |
 | `claimed` | solo and challenge: 1 when declarer claimed before trick 13, 0 when every card was played, empty with no play. The app checks a claim before it ends the board; the Worker takes the LIN's claim as sent, so leave claimed boards out of a play study. Added 2026-12-07: older rows are empty, and an older table gets the column on first use |
 
 **Suit play puzzles** go to their own table, **`suit_plays`**, made with
@@ -99,7 +105,7 @@ with `bridge/suit_combos.py`.
 | `kept` | the share of the best line's chance your cards kept: 1 is the best line |
 | `best`, `difficulty` | the puzzle's best chance and difficulty score, when it was played |
 | `plays` | every card, tricks split by ` / `: `N2 E6 S5 W7 / NA E- SK WT / ...` |
-| `ruleset` | `second_highest` or `belt` (added 2026-12-22: older rows are empty, which means second highest; an older table gets the column on first use). The report shows each game apart |
+| `ruleset` | `second_highest` or `belt`, never the belted game (added 2026-12-22: older rows are empty, which means second highest; an older table gets the column on first use). The report shows each game apart |
 
 Free plan: D1 allows 5 GB, 100,000 rows written and 5 million read a day, apart
 from the Durable Object allowance the tables use. A row is under 1 KB.
@@ -129,8 +135,8 @@ these are the useful ones (paste one, press **Execute**):
 SELECT day, mode, COALESCE(ruleset, 'second_highest') AS game, COUNT(*) AS boards
 FROM boards GROUP BY day, mode, game ORDER BY day DESC;
 
--- Every query below mixes the two games: add
---   AND COALESCE(ruleset, 'second_highest') = 'second_highest'   (or ruleset = 'belt')
+-- Every query below mixes the three games: add
+--   AND COALESCE(ruleset, 'second_highest') = 'second_highest'   (or ruleset = 'belt', or 'second_highest_belt')
 -- to keep to one. The daily report (npm run boards) splits them.
 
 -- Challenge: do players beat the robot, and where does the robot lose?

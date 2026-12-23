@@ -42,3 +42,10 @@ export function forcedDouble(ruleset: string | null | undefined): boolean {
   const r = checkRuleset(ruleset);
   return r === BELT || r === BELTED;
 }
+
+/** A stored board's, record's or table's ruleset field: written for every game
+ *  but second highest, so what was saved before Belt reads the same. */
+export function rulesetField(ruleset: string | null | undefined): { ruleset?: Ruleset } {
+  const r = checkRuleset(ruleset);
+  return r === SECOND_HIGHEST ? {} : { ruleset: r };
+}

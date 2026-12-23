@@ -8,7 +8,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   ROBOT_DELAY_MS, TAKEOVER_MS, addPlayer, applyIntent, applyRobot, derive, finishedRecord, maintain, newTable,
-  playerById, robotAction, robotTurn, viewFor, type Context, type Outcome, type TableState,
+  playerById, robotAction, robotTurn, rulesetOf, viewFor, type Context, type Outcome, type TableState,
 } from '../../frontend/src/lib/table/core';
 import {
   IDLE_CLOSE, PROTOCOL_VERSION, RESTING_CLOSE, cleanNote, parseClientMessage, type ClientMessage, type ErrorCode, type ServerMessage,
@@ -127,7 +127,7 @@ export class Tables {
   create(id = newTableId(), ruleset: Ruleset = SECOND_HIGHEST): string {
     const s = newTable(id, this.clock.now(), ruleset);
     this.store.save(s, this.clock.now(), false, 0, null);
-    this.note(id, 'created');
+    this.note(id, 'created', { game: ruleset });
     return id;
   }
 
@@ -459,7 +459,7 @@ export class Tables {
     this.store.save(s, this.clock.now(), newBoard, from, record, robotMs);
     if (b && newBoard) {
       const people = s.players.filter((p) => p.seat).map((p) => ({ id: p.id, name: p.name, seat: p.seat }));
-      this.noteAt(t, 'dealt', { dealer: b.dealer, vulnerability: b.vulnerability, people, robots: s.robotSeats });
+      this.noteAt(t, 'dealt', { game: rulesetOf(b), dealer: b.dealer, vulnerability: b.vulnerability, people, robots: s.robotSeats });
     }
     if (record) {
       const c = record.contract;
@@ -509,8 +509,9 @@ export class Tables {
           return;
         }
         // A state the robots can't handle: stop this table, keep the rest.
-        console.error(`${new Date().toISOString()} table ${t.state.id} robot:`, e);
-        this.noteAt(t, 'robot_error', { error: cleanNote(String((e as Error)?.stack ?? e), 1000) });
+        const game = rulesetOf(t.state.board);
+        console.error(`${new Date().toISOString()} table ${t.state.id} robot (${game}):`, e);
+        this.noteAt(t, 'robot_error', { game, error: cleanNote(String((e as Error)?.stack ?? e), 1000) });
         t.broken = true;
         for (const c of t.clients) {
           this.error(c, 'not_now', 'Something went wrong at this table. Start a new one from the home page.');

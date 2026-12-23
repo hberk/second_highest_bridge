@@ -14,7 +14,7 @@ import {
 import { LEVELS, STRAINS, cardKey, type Card, type Seat, type Strain, type Vulnerability } from '../../../frontend/src/lib/engine/card';
 import { PLAYERS, type Contract, type Doubled } from '../../../frontend/src/lib/engine/auction';
 import { contractScore, trainingDeals, trainingPar } from '../../../frontend/src/lib/trainingDeals';
-import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
+import { BELT, BELTED, SECOND_HIGHEST, forcedDouble, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 
 const CHALLENGE_IDS: Record<Ruleset, Set<number>> = {
   [SECOND_HIGHEST]: new Set(dealIds(SECOND_HIGHEST)),
@@ -41,9 +41,11 @@ export function challengeGrade(id: number, contract: Contract | null, tricksTake
   return grade(id, 'N/S', contract, contract ? tricksTaken[contract.side] : 0, vulnerability, ruleset);
 }
 
-/** Every contract a board can end in: level, strain, declarer, doubling. */
-function* contracts(vulnerability: Vulnerability) {
-  for (const level of LEVELS) for (const strain of STRAINS) for (const declarer of PLAYERS) for (const doubled of DOUBLED) {
+/** Every contract a board can end in: level, strain, declarer, doubling. Where
+ *  the double is forced (Belt, and second highest belted) none ends undoubled. */
+function* contracts(vulnerability: Vulnerability, ruleset: Ruleset) {
+  const doublings = forcedDouble(ruleset) ? DOUBLED.filter((d) => d !== 'None') : DOUBLED;
+  for (const level of LEVELS) for (const strain of STRAINS) for (const declarer of PLAYERS) for (const doubled of doublings) {
     yield { declarer, strain: strain as Strain, c: { level, strain: strain as Strain, side: sideOf(declarer), tricks_needed: level + 6, doubled, vulnerability } };
   }
 }
@@ -59,7 +61,7 @@ export function possibleRobotGrade(id: number, vulnerability: Vulnerability,
   const dd = robot + playLoss;
   if (biddingLoss !== target - dd) return false;
   if (robot === 0 && playLoss === 0) return true;   // passed out
-  for (const { declarer, strain, c } of contracts(vulnerability)) {
+  for (const { declarer, strain, c } of contracts(vulnerability, ruleset)) {
     if (scoreFor('N/S', c, ddTricks(id, strain, c.side, declarer, ruleset)) !== dd) continue;
     for (let t = 0; t <= 13; t++) if (scoreFor('N/S', c, t) === robot) return true;
   }
@@ -79,7 +81,7 @@ export function possibleTrainingRobot(id: number, vulnerability: Vulnerability, 
   ruleset: Ruleset = SECOND_HIGHEST): boolean {
   if (robot === 0) return true;
   const tricks = trainingDeals(ruleset).get(id)!.tricks;
-  for (const { declarer, strain, c } of contracts(vulnerability)) {
+  for (const { declarer, strain, c } of contracts(vulnerability, ruleset)) {
     if (scoreFor('N/S', c, tricks[`${strain}:${declarer}`]) === robot) return true;
   }
   return false;

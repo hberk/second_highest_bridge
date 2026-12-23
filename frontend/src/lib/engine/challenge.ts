@@ -4,7 +4,7 @@
 //     par - actual = bidding_loss + play_loss
 //
 // Par is duplicate par: both sides bid perfectly (challenge.py's `par_from_tricks`).
-import { BELT, BELTED, SECOND_HIGHEST, checkRuleset, forcedDouble, type Ruleset } from './rulesets';
+import { BELT, BELTED, checkRuleset, forcedDouble, rulesetField, type Ruleset } from './rulesets';
 import library from '$root/data/solved_deals.json';
 import beltLibrary from '$root/data/belt_challenge_deals.json';
 import beltedLibrary from '$root/data/belted_challenge_deals.json';
@@ -14,8 +14,8 @@ import {
   AuctionState, PLAYERS, clockwiseFrom, otherSide, resolveTrick,
   type CallRecord, type Contract, type Play,
 } from './auction';
-import { aiBidExplained, aiPlay, shownLengths, visibleHands } from './ai';
-import { beltBidExplained, beltPlay, beltedPlay } from './belt';
+import { shownLengths, visibleHands } from './ai';
+import { robotBidExplained, robotPlay } from './belt';
 import { scoreContract, type ScoredContract, type ScoreResult } from './scoring';
 
 interface LibraryDeal {
@@ -186,8 +186,6 @@ export interface RobotTable {
 export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerability = 'None',
   ruleset: string | null = null): RobotTable {
   const rules = checkRuleset(ruleset);
-  const belt = rules === BELT;
-  const forced = forcedDouble(rules);
   const hands = handsFor(dealId, rules);
   const initial = handsFor(dealId, rules);
   const auction = new AuctionState(dealer, vulnerability, rules);
@@ -195,7 +193,7 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
   let guard = 0;
   while (!auction.isComplete && guard < AUCTION_GUARD) {
     const who = auction.currentPlayer();
-    const [call, why] = (forced ? beltBidExplained : aiBidExplained)(who, hands[who], auction, alerts);
+    const [call, why] = robotBidExplained(who, hands[who], auction, alerts);
     alerts[auction.calls.length] = why;
     auction.applyCall(who, call);
     guard++;
@@ -203,7 +201,7 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
   const contract = auction.getContract();
   const base = {
     contract, calls: [...auction.calls], alerts, initial_hands: initial, dealer, vulnerability,
-    ...(rules !== SECOND_HIGHEST ? { ruleset: rules } : {}),
+    ...rulesetField(rules),
   };
   if (contract === null) {
     return { ...base, declarer_tricks: 0, tricks_log: [], tricks_taken: { 'N/S': 0, 'E/W': 0 }, result: null };
@@ -219,7 +217,7 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
     const trick: Play[] = [];
     const trickLeader = leader;
     for (const seat of clockwiseFrom(leader)) {
-      const c = (belt ? beltPlay : rules === BELTED ? beltedPlay : aiPlay)(seat, hands[seat], trick, trump, played, visibleHands(seat, contract, hands),
+      const c = robotPlay(rules, seat, hands[seat], trick, trump, played, visibleHands(seat, contract, hands),
         log.map((e) => e.plays), shown);
       removeCard(hands[seat], c);
       trick.push([seat, c]);

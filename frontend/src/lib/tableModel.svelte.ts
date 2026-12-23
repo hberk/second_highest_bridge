@@ -267,9 +267,9 @@ export class TableModel {
     return `${a.highestBid[0]}${a.highestBid[1]}`;
   });
 
-  /** The game is Buy it or belt it (the highest card wins). */
+  /** The highest card wins (Buy it or belt it). */
   get belt(): boolean {
-    return this.game.ruleset === 'belt';
+    return highestWins(this.game.ruleset);
   }
 
   /** The chip by the board's title, for a game other than second highest. */

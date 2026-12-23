@@ -10,7 +10,7 @@ import {
 } from './engine/auction';
 import { shownLengths, visibleHands } from './engine/ai';
 import { FORCED_ALERT, forcedDoubles, robotBidExplained, robotPlay } from './engine/belt';
-import { DEFAULT_RULESET, SECOND_HIGHEST, checkRuleset, forcedDouble, type Ruleset } from './engine/rulesets';
+import { DEFAULT_RULESET, checkRuleset, forcedDouble, rulesetField, type Ruleset } from './engine/rulesets';
 import { scoreContract, type ScoreResult } from './engine/scoring';
 import * as challenge from './engine/challenge';
 import type { Grade, RobotTable, TrickLog } from './engine/challenge';
@@ -237,7 +237,7 @@ export class Game {
         phase: this.phase,
         tricks,
         trick: this.phase === 'playing' ? this.trick : [],
-        ...this.rulesetField(),
+        ...rulesetField(this.ruleset),
       };
       this.storage.setItem(LIVE_KEY, JSON.stringify($state.snapshot(live)));
     } catch {
@@ -498,7 +498,7 @@ export class Game {
       // passedOutCount, never from history, so it isn't counted twice.
       this.history.push({
         board_num: this.boardNum,
-        ...this.rulesetField(),
+        ...rulesetField(this.ruleset),
         dealer: this.dealer,
         vulnerability: this.vulnerability,
         initial_hands: this.initialHands,
@@ -531,12 +531,6 @@ export class Game {
     // Your forced double shows nothing, as the robots' own does.
     if (forcedDouble(this.ruleset)) for (const i of forcedDoubles(this.auction)) read[i] = FORCED_ALERT;
     return read;
-  }
-
-  /** A record's ruleset, written only for Belt and Second highest, belted:
-   *  older boards and second highest ones read the same as before. */
-  private rulesetField(): { ruleset?: Ruleset } {
-    return this.ruleset !== SECOND_HIGHEST ? { ruleset: this.ruleset } : {};
   }
 
   /** GIB's reading of each human call, by auction (`meanings.gib_alert` in Python). */
@@ -719,7 +713,7 @@ export class Game {
     this.gradeChallenge();
     this.history.push({
       board_num: this.boardNum,
-      ...this.rulesetField(),
+      ...rulesetField(this.ruleset),
       dealer: this.dealer,
       vulnerability: this.vulnerability,
       initial_hands: this.initialHands,
@@ -766,7 +760,7 @@ export class Game {
       robot_record: asHistoryRecord(table, this.boardNum, "Robots' board"),
       your_record: contract ? undefined : {
         board_num: this.boardNum,
-        ...this.rulesetField(),
+        ...rulesetField(this.ruleset),
         dealer: this.dealer,
         vulnerability: vul,
         initial_hands: this.initialHands,
@@ -782,7 +776,7 @@ export class Game {
     };
     this.challengeLog.push({
       deal_id: dealId,
-      ...this.rulesetField(),
+      ...rulesetField(this.ruleset),
       board_num: this.boardNum,
       you: mine.actual,
       robot: theirs.actual,

@@ -7,7 +7,7 @@ import { toLin } from './lin';
 import type { CallRecord } from './engine/auction';
 import type { ChallengeLogEntry, HistoryRecord } from './saves';
 import pkg from '../../package.json';
-import { SECOND_HIGHEST, checkRuleset, type Ruleset } from './engine/rulesets';
+import { rulesetField, type Ruleset } from './engine/rulesets';
 
 export const SHARE_MODES = ['solo', 'challenge', 'training', 'suit'] as const;
 /** Boards one request carries, and its size, at most (the server's limits). */
@@ -44,16 +44,10 @@ export interface SharedBoard {
   suit?: { puzzle: number; west: string; plays: string; kept: number };
 }
 
-/** The ruleset field: written for every game but second highest. */
-function gameField(ruleset: string | null | undefined): { ruleset?: Ruleset } {
-  const r = checkRuleset(ruleset);
-  return r !== SECOND_HIGHEST ? { ruleset: r } : {};
-}
-
 /** A solo or challenge board, from its Hand history record. */
 export function playedShare(record: HistoryRecord, challenge: ChallengeLogEntry | null): SharedBoard {
   const lin = toLin({ ...record, bid_alerts: {}, label: undefined });
-  const game = gameField(record.ruleset);
+  const game = rulesetField(record.ruleset);
   if (!challenge) return { v: 1, mode: 'solo', app: pkg.version, ...game, lin };
   const { you, robot, your_bidding_loss, your_play_loss, robot_bidding_loss, robot_play_loss } = challenge;
   return {
@@ -66,7 +60,7 @@ export function playedShare(record: HistoryRecord, challenge: ChallengeLogEntry 
 export function trainingShare(dealId: number, boardNum: number, calls: CallRecord[],
   scores: { score: number; par: number; robotScore: number }, ruleset: string | null = null): SharedBoard {
   return {
-    v: 1, mode: 'training', app: pkg.version, ...gameField(ruleset),
+    v: 1, mode: 'training', app: pkg.version, ...rulesetField(ruleset),
     deal_id: dealId, board_num: boardNum,
     calls: calls.map(([, c]) => c),
     training: { score: scores.score, par: scores.par, robot_score: scores.robotScore },
@@ -86,7 +80,7 @@ export function suitShare(puzzle: number, west: number, tricks: { plays: [string
   ruleset: string | null = null): SharedBoard {
   let w = '';
   for (let r = 12; r >= 0; r--) if (west >> r & 1) w += '23456789TJQKA'[r];
-  const game = gameField(ruleset);
+  const game = rulesetField(ruleset);
   return { v: 1, mode: 'suit', app: pkg.version, ...game, suit: { puzzle, west: w || '-', plays: suitPlaysText(tricks), kept: Math.round(kept * 1e4) / 1e4 } };
 }
 

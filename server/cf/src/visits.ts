@@ -12,11 +12,15 @@
 // people closely. The day is part of the hash, so the same person can't be
 // followed from one day to the next.
 
+import type { Refusal } from './boards';
+
 /** What happened: a page load, a table created, a socket opened to a table. */
 export type VisitEvent = 'view' | 'create' | 'join';
 
-/** The blobs' order, which visitors.mjs reads by position (blob1..blob4). */
-export const BLOBS = ['event', 'country', 'visitor', 'referrer'] as const;
+/** The blobs' order, which visitors.mjs reads by position (blob1..blob7).
+ *  `game` (2026-12-23) is a created table's and a refused board's; `reason`
+ *  and `app` are a refused board's. Points from before then lack the three. */
+export const BLOBS = ['event', 'country', 'visitor', 'referrer', 'game', 'reason', 'app'] as const;
 
 /** The day's visitor mark: 4 hex digits of SHA-256(day | address | browser). */
 export async function visitorMark(day: string, ip: string, userAgent: string): Promise<string> {
@@ -38,7 +42,7 @@ export function referrerHost(referrer: string | null, ownHost: string): string {
 
 /** `referrer` is the page's document.referrer, which the beacon sends as its
  *  body (the site's Referrer-Policy keeps it out of the beacon's headers). */
-export async function dataPoint(event: VisitEvent, req: Request, referrer = '', now = new Date()): Promise<AnalyticsEngineDataPoint> {
+export async function dataPoint(event: VisitEvent, req: Request, referrer = '', now = new Date(), game = ''): Promise<AnalyticsEngineDataPoint> {
   const day = now.toISOString().slice(0, 10);
   const ip = req.headers.get('cf-connecting-ip') ?? '';
   const ua = req.headers.get('user-agent') ?? '';
@@ -50,6 +54,7 @@ export async function dataPoint(event: VisitEvent, req: Request, referrer = '', 
       typeof country === 'string' ? country : '',
       await visitorMark(day, ip, ua),
       referrerHost(referrer, new URL(req.url).hostname),
+      game, '', '',
     ],
     doubles: [1],
   };
@@ -57,11 +62,38 @@ export async function dataPoint(event: VisitEvent, req: Request, referrer = '', 
 
 /** Record one event. Counting never gets in the way of the game: with no
  *  dataset bound (the tests, `wrangler dev`) or on any error, it does nothing. */
-export async function recordVisit(dataset: AnalyticsEngineDataset | undefined, event: VisitEvent, req: Request, referrer = ''): Promise<void> {
+export async function recordVisit(dataset: AnalyticsEngineDataset | undefined, event: VisitEvent, req: Request, referrer = '', game = ''): Promise<void> {
   if (!dataset) return;
   try {
-    dataset.writeDataPoint(await dataPoint(event, req, referrer));
+    dataset.writeDataPoint(await dataPoint(event, req, referrer, new Date(), game));
   } catch (e) {
     console.error('visit not recorded:', e);
+  }
+}
+
+/** The most points one request's refusals write: the request is anyone's, and
+ *  the day's points are shared with the visit counts. */
+const MAX_REFUSED_POINTS = 5;
+
+/** Count the shared boards a request had refused, by reason, game and app
+ *  version, and nothing about who sent them; and one line in Workers Logs,
+ *  which needs no token to read. Like the visits, never in the way. */
+export function recordRefused(dataset: AnalyticsEngineDataset | undefined, refusals: Refusal[]): void {
+  if (!refusals.length) return;
+  const counts = new Map<string, { r: Refusal; n: number }>();
+  for (const r of refusals) {
+    const key = `${r.reason}|${r.game}|${r.app}`;
+    const c = counts.get(key);
+    if (c) c.n++;
+    else counts.set(key, { r, n: 1 });
+  }
+  console.warn('boards refused:', [...counts.values()].map(({ r, n }) => `${n} ${r.reason} (${r.game}, ${r.app})`).join('; '));
+  if (!dataset) return;
+  try {
+    for (const { r, n } of [...counts.values()].slice(0, MAX_REFUSED_POINTS)) {
+      dataset.writeDataPoint({ indexes: ['refused'], blobs: ['refused', '', '', '', r.game, r.reason, r.app], doubles: [n] });
+    }
+  } catch (e) {
+    console.error('refused boards not counted:', e);
   }
 }
