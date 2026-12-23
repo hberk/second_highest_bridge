@@ -2,17 +2,20 @@
 // every decision's card values, filled in from the last trick backwards in a
 // worker, so the endgame appears at once and the expensive early tricks come
 // last. Port of the idea in web/analysis_view.py, on the WebAssembly solver.
+import { untrack } from 'svelte';
 import { PARTNERSHIP } from '../engine/auction';
 import { cardKey, type Card, type Seat } from '../engine/card';
 import type { HistoryRecord } from '../game.svelte';
 import type { PlayedBoard } from './solver';
+import { EARLY_CARDS, early, earlyKey as earlyKeyOf, type EarlySolver } from './early.svelte';
 import workerUrl from './worker.ts?worker&url';
 
 /** Decisions with at most this many cards in hand are analysed at once.
  *  The last 11 tricks took 0.9 s median and 4.9 s at worst on a laptop over
  *  38 library boards; the first two tricks take minutes on hard deals, so
- *  they wait for a tap (`deeper`). */
-export const AUTO_CARDS = 11;
+ *  they are solved in the background from the moment the board ends
+ *  (early.svelte.ts) and kept on the device. */
+export const AUTO_CARDS = EARLY_CARDS;
 
 /** How one card would leave the contract: "+2", "−1" or "=". */
 export interface Mark {
@@ -62,8 +65,6 @@ export class DdAnalysis {
    *  refused board or an updated app). */
   canRetry = $state(false);
   running = $state(false);
-  /** The early tricks have been asked for. */
-  deep = $state(false);
 
   private worker: Worker | null = null;
   private plays: Card[];
@@ -74,11 +75,13 @@ export class DdAnalysis {
   /** Quiet retries left for a worker that didn't load (a dropped connection). */
   private retries = 1;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private unlisten: (() => void) | null = null;
 
   /** `next`: an unfinished line ("try another line"), whose only decision
    *  to solve is the one after its last card, at any depth; `seed` holds the
    *  values already known for the decisions before it. */
-  constructor(private record: HistoryRecord, private opts: { next?: boolean; seed?: Record<number, Record<string, number>> } = {}) {
+  constructor(private record: HistoryRecord,
+    private opts: { next?: boolean; seed?: Record<number, Record<string, number>>; early?: EarlySolver } = {}) {
     this.plays = record.tricks_log.flatMap((t) => t.plays.map(([, c]) => c));
     this.seats = record.tricks_log.flatMap((t) => t.plays.map(([p]) => p));
     if (opts.seed) this.values = { ...opts.seed };
@@ -99,8 +102,8 @@ export class DdAnalysis {
   start(): void {
     const c = this.record.contract;
     if (!c || this.worker || (!this.plays.length && !this.opts.next)) return;
-    const order = (this.opts.next ? (this.plays.length < 52 ? [this.plays.length] : [])
-      : [...this.order(AUTO_CARDS, 0), ...(this.deep ? this.order(13, AUTO_CARDS) : [])])
+    if (!this.opts.next) this.joinEarly();
+    const order = (this.opts.next ? (this.plays.length < 52 ? [this.plays.length] : []) : this.order(AUTO_CARDS, 0))
       .filter((i) => !this.values[i]);
     if (!order.length) return;
     if (typeof Worker === 'undefined') {
@@ -161,15 +164,34 @@ export class DdAnalysis {
     this.canRetry = true;
   }
 
-  /** Analyse the tricks AUTO_CARDS leaves out. */
-  deeper(): void {
-    if (this.deep) return;
-    this.deep = true;
-    if (this.worker) this.send(this.order(13, AUTO_CARDS).filter((i) => !this.values[i]));
-    else this.start();
+  /** The tricks AUTO_CARDS leaves out come from the background solver: take
+   *  what it has, hear of the rest as it's solved, and put this board first. */
+  private joinEarly(): void {
+    const e = this.opts.early ?? early;
+    if (this.unlisten) return;
+    // Untracked: start() runs in History's effect, which must not rerun on
+    // the background solver's own changes.
+    untrack(() => {
+      const have = e.values[earlyKeyOf(this.record)] ?? {};
+      for (const [i, v] of Object.entries(have)) this.values[Number(i)] ??= v;
+      this.unlisten = e.listen(this.record, (i, v) => { this.values[i] = v; });
+      e.prioritise(this.record);
+    });
+  }
+
+  /** Solving the early tricks: the background solver has this board. */
+  get earlyRunning(): boolean {
+    return (this.opts.early ?? early).solving(this.record);
+  }
+
+  /** Ask the background solver again, after it stopped (a failed download). */
+  retryEarly(): void {
+    (this.opts.early ?? early).prioritise(this.record);
   }
 
   stop(): void {
+    this.unlisten?.();
+    this.unlisten = null;
     clearTimeout(this.retryTimer);
     this.worker?.terminate();
     this.worker = null;

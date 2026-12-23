@@ -280,6 +280,7 @@ const ALLOWED: Record<string, { count: number; kind: 'server' | 'asset'; why: st
   'lib/dd/worker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: History and Review the deal" },
   'lib/dd/tableWorker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: the tricks table, on a tap" },
   'lib/dd/analysis.svelte.ts': { count: 2, kind: 'asset', why: "the solver's worker, and a HEAD of its script after a failed load" },
+  'lib/dd/early.svelte.ts': { count: 1, kind: 'asset', why: "the solver's worker for tricks 1-2, in the background once a board ends" },
   'lib/dd/table.svelte.ts': { count: 1, kind: 'asset', why: "the tricks table's solver worker" },
   'lib/claimCheck.ts': { count: 1, kind: 'asset', why: "the claim check's own worker script, on a claim" },
   'lib/meaningsAsync.ts': { count: 1, kind: 'asset', why: "the bidding box's meanings worker script, once, as the pad first opens" },
