@@ -41,8 +41,10 @@ solver is recorded as the same as the old one for second-highest
 over. That is what an edit to Belt's part of the solver looks like: the
 highest-card code never runs on a second-highest line, so the search visits
 the same nodes. Any difference and nothing is reused (`--no-carry` skips the
-check and reuses nothing). A copied line is checked like a solved one
-(`check`).
+check and reuses nothing). A rewritten search visits other nodes, and a sample
+is too little to trust it on: `--refresh-cache` solves every cached line again,
+and if all their values are the same, puts the new solver's node counts and
+times in the cache. A copied line is checked like a solved one (`check`).
 
 Lines still to solve start slowest first, by the solve times stored for the
 same deal and contract, so one slow deal doesn't run alone at the end while
@@ -52,6 +54,7 @@ the other workers sit idle.
     python research/presolve_robot_lines.py                  # all 400
     python research/presolve_robot_lines.py --no-cache       # solve every line afresh
     python research/presolve_robot_lines.py --set ai.SOME_RULE=True --out on.jsonl
+    python research/presolve_robot_lines.py --refresh-cache --workers 4   # after rewriting the solver
 
 Build the binary first: `cargo build --release` in research/solver-rs/.
 """
@@ -381,21 +384,32 @@ def probe_lines(entries: Sequence[dict], count: int = PROBES) -> List[dict]:
     return picked[:count]
 
 
+def line_values(line: dict, contract: dict, timeout: Optional[float] = None) -> dict:
+    """What the binary says of one line; `contract` has its strain and leader."""
+    payload = {'hands': line['hands'], 'strain': contract['strain'],
+               'leader': contract['leader'], 'plays': line['plays']}
+    proc = subprocess.run([str(LINE_EXE)], input=json.dumps(payload), capture_output=True,
+                          text=True, timeout=timeout)
+    if proc.returncode != 0:
+        raise RuntimeError(f"line_values failed on deal {line['deal_id']}: {proc.stderr.strip()}")
+    return json.loads(proc.stdout)
+
+
 def resolve_values(entry: dict) -> dict:
     """line_values on a cache entry: its decisions and nodes, nothing checked."""
-    payload = {'hands': entry['hands'], 'strain': entry['strain'],
-               'leader': entry['leader'], 'plays': entry['plays']}
     # The same search takes about the same time: far slower already means it
     # searches differently, so the check stops there rather than wait.
     try:
-        proc = subprocess.run([str(LINE_EXE)], input=json.dumps(payload), capture_output=True,
-                              text=True, timeout=PROBE_SLOWER * entry['seconds'] + 30)
+        out = line_values(entry, entry, timeout=PROBE_SLOWER * entry['seconds'] + 30)
     except subprocess.TimeoutExpired:
         return {'key': entry['key'], 'decisions': None, 'nodes': None}
-    if proc.returncode != 0:
-        raise RuntimeError(f"line_values failed on deal {entry['deal_id']}: {proc.stderr.strip()}")
-    out = json.loads(proc.stdout)
     return {'key': entry['key'], 'decisions': out['decisions'], 'nodes': out['nodes']}
+
+
+def solve_again(entry: dict) -> dict:
+    """A cache entry as this solver has it, however long that takes."""
+    out = line_values(entry, entry)
+    return {**entry, **{k: out[k] for k in VALUES}, 'solver_version': solver_version()}
 
 
 def carry_over(cache_path: Path, solver: str, workers: int, run=None) -> bool:
@@ -429,6 +443,9 @@ def carry_over(cache_path: Path, solver: str, workers: int, run=None) -> bool:
     if differ:
         print(f"  {len(differ)} of {len(probes)} differ ({', '.join(differ[:5])}): the solver changed "
               f"second-highest play, nothing in the cache is reused")
+        if all(f['decisions'] in (e['decisions'], None) for e, f in zip(probes, fresh)):
+            print("  (no value differs, only the search: --refresh-cache solves every cached line "
+                  "again and keeps them if all their values are the same)")
         return False
     links = read_solvers(cache_path)
     links[solver] = {'same_as': old, 'probes': len(probes),
@@ -438,6 +455,62 @@ def carry_over(cache_path: Path, solver: str, workers: int, run=None) -> bool:
     print(f"  all {len(probes)} identical, values and nodes: {solver} recorded as the same as "
           f"{old} in {solvers_path(cache_path).name}; {len(by_version[old])} cached lines carry over")
     return True
+
+
+def refresh_path(cache_path: Path) -> Path:
+    """The lines a refresh has solved so far: beside the cache, not committed."""
+    return cache_path.with_name(cache_path.stem + '.refresh.jsonl')
+
+
+def refresh_cache(cache_path: Path, solver: str, workers: int) -> int:
+    """Solve every cached line again. If each comes out with the same values,
+    the cache takes this solver's node counts and times, and the versions it
+    came from are recorded as the same. If one doesn't, nothing is written and
+    the return value is 1. Each line is saved as it finishes, so a stopped
+    refresh resumes."""
+    entries = read_jsonl(cache_path)
+    saved = refresh_path(cache_path)
+    end_with_newline(saved)
+    fresh = {r['key']: r for r in read_jsonl(saved) if r['solver_version'] == solver}
+    # Slowest first, so no slow line is left to run alone at the end.
+    todo = sorted((e for e in entries if e['key'] not in fresh), key=lambda e: -e['seconds'])
+    print(f"{len(entries)} cached lines: {len(fresh)} already solved again by solver {solver}, "
+          f"{len(todo)} to solve, {workers} worker(s)", flush=True)
+    started = time.perf_counter()
+    pool = multiprocessing.Pool(workers) if workers > 1 and len(todo) > 1 else None
+    results = pool.imap_unordered(solve_again, todo, chunksize=1) if pool else map(solve_again, todo)
+    before = {e['key']: e['decisions'] for e in entries}
+    try:
+        with saved.open('a', encoding='utf-8') as sink:
+            for n, entry in enumerate(results, 1):
+                append_line(sink, entry)
+                fresh[entry['key']] = entry
+                if entry['decisions'] != before[entry['key']]:
+                    print(f"  line {entry['key']} (deal {entry['deal_id']}) has other values", flush=True)
+                if n % 50 == 0 or n == len(todo):
+                    print(f"  {n}/{len(todo)} solved, {(time.perf_counter() - started) / 60:.1f}m", flush=True)
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
+    differ = [e['key'] for e in entries if fresh[e['key']]['decisions'] != e['decisions']]
+    if differ:
+        print(f"{len(differ)} of {len(entries)} lines have other values ({', '.join(differ[:5])}): "
+              f"the cache is left as it was, and {saved.name} has the new ones")
+        return 1
+    links = read_solvers(cache_path)
+    links.pop(solver, None)
+    for old in {e['solver_version'] for e in entries} - {solver}:
+        links[old] = {'same_as': solver, 'lines': len(entries),
+                      'checked': datetime.date.today().isoformat()}
+    solvers_path(cache_path).write_text(json.dumps(links, indent=2, sort_keys=True) + '\n',
+                                        encoding='utf-8')
+    written = cache_path.with_name(cache_path.name + '.new')
+    written.write_text(''.join(json.dumps(fresh[e['key']]) + '\n' for e in entries), encoding='utf-8')
+    written.replace(cache_path)
+    saved.unlink(missing_ok=True)
+    print(f"all {len(entries)} lines have the same values: the cache is solver {solver}'s now")
+    return 0
 
 
 def cache_entry(record: dict, solver: str) -> dict:
@@ -481,13 +554,7 @@ def timings_from(records) -> Dict[Tuple, float]:
 
 def solve(line: dict) -> dict:
     """Run line_values on one line and check what comes back."""
-    payload = {'hands': line['hands'], 'strain': line['contract']['strain'],
-               'leader': line['contract']['leader'], 'plays': line['plays']}
-    proc = subprocess.run([str(LINE_EXE)], input=json.dumps(payload),
-                          capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise RuntimeError(f"line_values failed on deal {line['deal_id']}: {proc.stderr.strip()}")
-    out = json.loads(proc.stdout)
+    out = line_values(line, line['contract'])
     check(line, out['decisions'])
     return {**line, 'decisions': out['decisions'], 'seconds': out['seconds'],
             'nodes': out['nodes'], 'table_entries': out['table_entries'],
@@ -575,6 +642,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument('--no-carry', action='store_true',
                         help="with a new solver source, don't re-solve cached lines to check that "
                              "second-highest values are unchanged: reuse nothing")
+    parser.add_argument('--refresh-cache', action='store_true',
+                        help="after rewriting the solver: solve every cached line again, then stop. If "
+                             "all their values are the same, the cache is kept, with the new solver's "
+                             "node counts and times; if any differs it is left alone")
     parser.add_argument('--set', dest='sets', action='append', default=[], metavar='MODULE.NAME=VALUE',
                         help="run the robots with a switch in ai.py or gib.py changed (repeatable)")
     parser.add_argument('--shard', default=None, metavar='K/N',
@@ -601,6 +672,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"{LINE_EXE} is older than {stale}: run `cargo build --release` "
               "in research/solver-rs/ (a stale binary would record old values under the new solver)")
         return 1
+    if args.refresh_cache:
+        return refresh_cache(args.cache, solver_version(), args.workers or safe_workers())
 
     sets = parse_sets(args.sets)
     apply_sets(sets)
