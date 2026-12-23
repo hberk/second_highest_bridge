@@ -2292,7 +2292,7 @@ function unplayedValues(suit: Suit, played: Card[]): number[] {
 }
 
 /** `gap` leaves out partner's cards in view, declarer's dummy (K6; see ai.py: GAP_PARTNER_CARDS). */
-export const GAP_PARTNER_CARDS = false;
+export const GAP_PARTNER_CARDS = true;
 
 function gap(suit: Suit, hand: Card[], played: Card[], partner: Card[] | null = null): number {
   const mine = hand.filter((c) => c.suit === suit).map(value).sort((a, b) => b - a);
@@ -3636,7 +3636,7 @@ export const SAMPLED_DEFENCE_LEAD = true;
 export const SAMPLED_DEFENCE_LEAD_NT = true;
 /** ...and a defender's follow, ruff or discard too (ai.py SAMPLED_DEFENCE_PLAY),
  *  except inside the replay of partner's discards. */
-export const SAMPLED_DEFENCE_PLAY = false;
+export const SAMPLED_DEFENCE_PLAY = true;
 export const SAMPLED_DEFENCE_CARDS = 8;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;

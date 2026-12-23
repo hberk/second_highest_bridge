@@ -2830,7 +2830,7 @@ def _unplayed_values(suit: str, played: list[Card]) -> list[int]:
 #: `_gap` leaves out the cards of partner's hand in view: declarer's dummy, whose
 #: cards no opponent can play between declarer's two highest (K6; measurement
 #: switch). A defender's view is dummy, an opponent, so its count is unchanged.
-GAP_PARTNER_CARDS = False
+GAP_PARTNER_CARDS = True
 
 
 def _gap(suit: str, hand: list[Card], played: list[Card],
@@ -4850,7 +4850,7 @@ SAMPLED_DEFENCE_LEAD_NT = True
 #: Not while the endgame replays partner's discards (`_plays_alike`): there
 #: partner's robot would run its own search for every layout, 939 solves on
 #: one card at the table server; the replay asks partner's rules instead.
-SAMPLED_DEFENCE_PLAY = False
+SAMPLED_DEFENCE_PLAY = True
 #: ...from this many cards in hand.
 SAMPLED_DEFENCE_CARDS = 8
 #: The most cards a hand at which the sampled search starts.
