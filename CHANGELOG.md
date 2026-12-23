@@ -8,7 +8,7 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
-## v0.1.18-alpha (2026-12-22)
+## v0.1.18-alpha (2026-12-23)
 
 Buy it or belt it gets its own bidding system, Suit play, a training recap
 in its own terms and tables with friends. The bidding box no longer
@@ -38,7 +38,7 @@ stutters while it reads the calls.
   every release.
 - Slow tests no longer fail on a busy machine.
 
-## v0.1.17-alpha (2026-12-22)
+## v0.1.17-alpha (2026-12-23)
 
 Try another line in the double dummy replayer, a clearer trick count in
 Suit play, robots that don't raise partner's minor on three small cards,
