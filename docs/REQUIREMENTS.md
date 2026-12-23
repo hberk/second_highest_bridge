@@ -197,6 +197,22 @@ BT8-BT12 were approved by the user on 2026-12-22.
 | BT11 | Suit play puzzles for Belt, solved exactly for the highest-card rule, on their own puzzle set | P2 | Met (v0.1.18-alpha): 150 puzzles of its own, `data/belt_suit_puzzles.json` | `test_suit_combos.py`, `suitCombos.test.ts` |
 | BT12 | Every combined PR reports Belt's card play as tricks given away per side (`research/belt_play_check.py`, CLAUDE.md "How changes ship"), like K7's | P1 (process) | Met (v0.1.18-alpha): 0.97 / 0.34 / 0.77 | ROBOT_PROGRESS "Buy it or belt it" |
 
+## 5d. Second highest, belted
+
+The third game (approved 2026-12-23): second highest's trick rule with Buy it
+or belt it's auction (the pass-out seat may not pass an undoubled bid) and
+duplicate scoring. Ruleset `second_highest_belt` (`rulesets.BELTED`). The
+user picked the robots' bidding: Belt's system with second highest's
+judgement points. Design: Claude Doc "Second highest, belted: design".
+
+| id | requirement | pri | status | how we know |
+|---|---|---|---|---|
+| SB1 | Tricks by the second-highest card, auctions by Belt's forced double, duplicate scoring; par as Belt's (failing contracts doubled, making ones redoubled) on second highest's double dummy | P1 | Built (branch f2e58i) | `tests/test_belted.py` |
+| SB2 | Home's third tile picks it; the board carries its ruleset (live save, History, LIN `gm`, shares), a "Belted" chip, the felt's forced-call note; How to play explains it | P1 | Built (branch f2e58i), from the approved mockups | `beltGame.test.ts`, `howto.test.ts` |
+| SB3 | Its robots bid Belt's system counting judgement points (`belt.BELTED_OWN_SYSTEM`), measured head to head against GIB with the forced double before it goes on; they play second highest's cards, the forced double read as nothing | P1 | Built, switch off until measured | `test_belted.py`, `beltBidding.test.ts` |
+| SB4 | Challenge and Bidding training on solved deals, with their own logs; Suit play is second highest's | P1 | Built; deals being solved | `test_belted.py` |
+| SB5 | Friends tables play it | P2 | Open (tables play second highest and Belt: `TABLE_GAMES`) | |
+
 ## 6. History and analysis
 
 | id | requirement | pri | status | how we know |
