@@ -3,7 +3,7 @@
      auction rule and the highest-card trick. Opens on the game picked on Home;
      the chips switch. Static; nothing here touches the game. -->
 <script lang="ts">
-  import FeltTable from '../components/FeltTable.svelte';
+  import TrickFelt from '../components/TrickFelt.svelte';
   import BeltSystemNotes from '../components/BeltSystemNotes.svelte';
   import { card, type Seat, type Card } from '../engine/card';
   import type { Play } from '../engine/auction';
@@ -78,6 +78,7 @@
       takeaway: 'In ordinary bridge the higher ruff wins. Here the lower of two ruffs wins, and a high ruff can lose the trick it was meant to win.',
     },
   ];
+  const labels: Record<Seat, string> = { North: 'North', East: 'East', South: 'South', West: 'West' };
   const beltTrick: Play[] = [p('West', 'S', '7'), p('North', 'S', 'K'), p('East', 'S', '3'), p('South', 'S', 'Q')];
 </script>
 
@@ -124,7 +125,7 @@
     <div class="notice success"><strong>North wins.</strong> Trumps and following suit work exactly as in bridge.</div>
   </div>
   <div>
-    <FeltTable trick={beltTrick} winner="North" displayNum={1} highest />
+    <TrickFelt trick={beltTrick} winner="North" {labels} />
   </div>
 </div>
 {/if}
@@ -146,7 +147,7 @@
 </div>
 
 <h2>Four examples</h2>
-<p class="caption">Each trick below is led by West and played clockwise: West, North, East, South. The winning card is starred.</p>
+<p class="caption">Each trick below is led by West and played clockwise: West, North, East, South. The winning card is ringed.</p>
 
 {#each examples as ex}
   <div class="section-title">{ex.title}</div>
@@ -159,7 +160,7 @@
       <div class="notice success"><strong>{ex.winner} wins.</strong> {ex.takeaway}</div>
     </div>
     <div>
-      <FeltTable trick={ex.plays} winner={ex.winner} displayNum={1} />
+      <TrickFelt trick={ex.plays} winner={ex.winner} {labels} />
     </div>
   </div>
 {/each}
@@ -174,4 +175,6 @@
   .rule-list { margin: 6px 0 10px; padding-left: 22px; display: grid; gap: 4px; }
   .example { margin-bottom: 18px; align-items: start; }
   .howto-games { margin: 2px 0 12px; }
+  /* The Wins tag hangs below the card: South's name moves clear of it. */
+  .example :global(.tf-south .tf-label) { margin-top: 8px; }
 </style>
