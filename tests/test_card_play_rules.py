@@ -1195,6 +1195,19 @@ def _sampled_52(record):
 _sampled_52.layouts = []
 
 
+def test_sampled_search_starts_at_trick_five_and_a_notrump_lead_at_six():
+    dummy = {'North': []}
+    lead, follow = [], [('East', Card('H', '9'))]
+    for trump in ('S', 'NT'):
+        # South declares: the partner in view is dummy. West defends.
+        assert ai._sampled_from('South', follow, trump, dummy) == 9
+        assert ai._sampled_from('West', follow, trump, dummy) == 9
+    assert ai._sampled_from('South', lead, 'S', dummy) == 9
+    assert ai._sampled_from('West', lead, 'S', dummy) == 9
+    assert ai._sampled_from('South', lead, 'NT', dummy) == 8
+    assert ai._sampled_from('West', lead, 'NT', dummy) == 8
+
+
 def test_sampled_layouts_fit_the_count_and_repeat():
     first, second = [], []
     totals, hands = _sampled_52(first)

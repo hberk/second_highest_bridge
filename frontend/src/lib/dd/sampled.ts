@@ -7,7 +7,8 @@ import { setBeltSolver } from '../engine/belt';
 import { DdSolver } from './solver';
 
 /** Table slots for the robots' search, kept from one decision to the next:
- *  2 MB. A larger table saves nothing at eight cards a hand. */
+ *  2 MB. At nine cards a hand four times as many save 5% of the positions
+ *  and no time. */
 export const SAMPLED_TABLE_LIMIT = 65_536;
 
 const key = (c: Card): string => `${c.rank}${c.suit}`;

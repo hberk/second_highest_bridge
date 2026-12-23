@@ -3151,10 +3151,12 @@ def visible_hands(seat: str, contract: dict, hands: dict[str, list[Card]]) -> di
 # rule gained on the boards it was found on and lost on the next 2,000), and
 # from 11 cards a hand it takes seconds to minutes, so it runs only from
 # DRAW_LOOKAHEAD_CARDS a hand down to where the sampled search starts: trick 4.
+# Off: there it still gained a little (2026-12-23, 4,000 fresh deals), but the
+# longest wait for the robots at phone speed went from 2.0 to 3.8 s.
 
 #: Declarer and dummy check a trump lead against the card they would lead
 #: without `_draw_plan`, over the sampled layouts (measurement switch).
-DRAW_LOOKAHEAD = True
+DRAW_LOOKAHEAD = False
 #: ...from this many cards a hand (10: trick 4, the sampled search weighing
 #: every lead from trick 5).
 DRAW_LOOKAHEAD_CARDS = 10
