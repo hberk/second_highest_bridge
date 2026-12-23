@@ -1,17 +1,18 @@
 <!-- How to play each game. Second highest: how a trick is won, then four worked
      tricks drawn on the same felt as the real table. Buy it or belt it: its one
-     auction rule and the highest-card trick. Opens on the game picked on Home;
+     auction rule and the highest-card trick. Second highest, belted: the two
+     rules together, in a few lines. Opens on the game picked on Home;
      the chips switch. Static; nothing here touches the game. -->
 <script lang="ts">
-  import FeltTable from '../components/FeltTable.svelte';
+  import TrickFelt from '../components/TrickFelt.svelte';
   import BeltSystemNotes from '../components/BeltSystemNotes.svelte';
   import { card, type Seat, type Card } from '../engine/card';
   import type { Play } from '../engine/auction';
   import { STATS_URL } from '../shareRecord';
   import { settings } from '../settings.svelte';
-  import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
+  import { BELT, BELTED, SECOND_HIGHEST } from '../engine/rulesets';
 
-  let shown = $state(settings.game === BELT ? BELT : SECOND_HIGHEST);
+  let shown = $state(settings.game);
   let beltPart = $state<'rules' | 'bidding'>('rules');
 
   type Example = {
@@ -78,15 +79,30 @@
       takeaway: 'In ordinary bridge the higher ruff wins. Here the lower of two ruffs wins, and a high ruff can lose the trick it was meant to win.',
     },
   ];
+  const labels: Record<Seat, string> = { North: 'North', East: 'East', South: 'South', West: 'West' };
   const beltTrick: Play[] = [p('West', 'S', '7'), p('North', 'S', 'K'), p('East', 'S', '3'), p('South', 'S', 'Q')];
 </script>
 
 <div class="bh-chips howto-games" role="group" aria-label="Game">
   <button class:on={shown === SECOND_HIGHEST} aria-pressed={shown === SECOND_HIGHEST} onclick={() => (shown = SECOND_HIGHEST)}>Second highest</button>
   <button class:on={shown === BELT} aria-pressed={shown === BELT} onclick={() => (shown = BELT)}>Buy it or belt it</button>
+  <button class:on={shown === BELTED} aria-pressed={shown === BELTED} onclick={() => (shown = BELTED)}>Second highest, belted</button>
 </div>
 
-{#if shown === BELT}
+{#if shown === BELTED}
+<p>
+  The two games together: <strong>the second-highest card wins the trick</strong>, and
+  <strong>every contract ends doubled</strong>.
+</p>
+<div class="notice info">
+  <ol class="rule-list">
+    <li>Tricks are won as in Second highest.</li>
+    <li>The auction is Buy it or belt it's: the last seat may not pass an undoubled bid. It doubles or bids on.</li>
+    <li>Scoring is duplicate. 2♥, 2♠ or 2NT doubled, and 3♣ or 3♦ doubled, are games.</li>
+  </ol>
+  The robots bid Buy it or belt it's system, counting judgement points: K and Q 3, A, J, 10 and 9 1.
+</div>
+{:else if shown === BELT}
 <div class="bh-chips howto-games" role="group" aria-label="Part">
   <button class:on={beltPart === 'rules'} aria-pressed={beltPart === 'rules'} onclick={() => (beltPart = 'rules')}>Rules</button>
   <button class:on={beltPart === 'bidding'} aria-pressed={beltPart === 'bidding'} onclick={() => (beltPart = 'bidding')}>Robots' bidding</button>
@@ -124,7 +140,7 @@
     <div class="notice success"><strong>North wins.</strong> Trumps and following suit work exactly as in bridge.</div>
   </div>
   <div>
-    <FeltTable trick={beltTrick} winner="North" displayNum={1} highest />
+    <TrickFelt trick={beltTrick} winner="North" {labels} />
   </div>
 </div>
 {/if}
@@ -146,7 +162,7 @@
 </div>
 
 <h2>Four examples</h2>
-<p class="caption">Each trick below is led by West and played clockwise: West, North, East, South. The winning card is starred.</p>
+<p class="caption">Each trick below is led by West and played clockwise: West, North, East, South. The winning card is ringed.</p>
 
 {#each examples as ex}
   <div class="section-title">{ex.title}</div>
@@ -159,7 +175,7 @@
       <div class="notice success"><strong>{ex.winner} wins.</strong> {ex.takeaway}</div>
     </div>
     <div>
-      <FeltTable trick={ex.plays} winner={ex.winner} displayNum={1} />
+      <TrickFelt trick={ex.plays} winner={ex.winner} {labels} />
     </div>
   </div>
 {/each}
@@ -174,4 +190,6 @@
   .rule-list { margin: 6px 0 10px; padding-left: 22px; display: grid; gap: 4px; }
   .example { margin-bottom: 18px; align-items: start; }
   .howto-games { margin: 2px 0 12px; }
+  /* The Wins tag hangs below the card: South's name moves clear of it. */
+  .example :global(.tf-south .tf-label) { margin-top: 8px; }
 </style>

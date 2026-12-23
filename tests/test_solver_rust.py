@@ -145,7 +145,6 @@ def test_solve_strain_rust_matches_solve_strain_on_generated_deals():
             expected_tricks = [(r['declaring_side'], r['ns_tricks']) for r in expected['results']]
             actual_tricks = [(r['declaring_side'], r['ns_tricks']) for r in actual['results']]
             assert actual_tricks == expected_tricks, (deal_id, strain)
-            assert actual['table_entries'] == expected['table_entries'], (deal_id, strain)
             assert actual['engine'] == 'rust'
             assert expected['engine'] == 'python'
 

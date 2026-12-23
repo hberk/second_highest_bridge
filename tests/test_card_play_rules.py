@@ -35,7 +35,7 @@ RULES = ('SURE_LEAD_DECLARER', 'RUFF_LEAD', 'FORCE_DUMMY', 'DEAD_CARD_LAST',
          'DISCARD_SUIT_PLAN', 'COUNT_LEAD', 'COUNT_DISCARD', 'FOURTH_HAND_PLAN',
          'NO_FUTILE_DRAW', 'RUFF_NOT_DRAW', 'FALSE_PROMISE_DROPPED', 'DRAW_WIN_FIRST',
          'DRAW_PARTNER_SEES', 'RUFF_TIE_DISCARD', 'LAST_TRUMP_CONTROL', 'SAMPLED_SEARCH',
-         'TENACE_LEAD', 'COVER_PARTNER_SIGHT')
+         'TENACE_LEAD', 'COVER_PARTNER_SIGHT', 'GAP_PARTNER_CARDS', 'SAMPLED_DEFENCE_PLAY')
 
 
 @contextmanager
@@ -1193,6 +1193,19 @@ def _sampled_52(record):
 
 
 _sampled_52.layouts = []
+
+
+def test_sampled_search_starts_at_trick_five_and_a_notrump_lead_at_six():
+    dummy = {'North': []}
+    lead, follow = [], [('East', Card('H', '9'))]
+    for trump in ('S', 'NT'):
+        # South declares: the partner in view is dummy. West defends.
+        assert ai._sampled_from('South', follow, trump, dummy) == 9
+        assert ai._sampled_from('West', follow, trump, dummy) == 9
+    assert ai._sampled_from('South', lead, 'S', dummy) == 9
+    assert ai._sampled_from('West', lead, 'S', dummy) == 9
+    assert ai._sampled_from('South', lead, 'NT', dummy) == 8
+    assert ai._sampled_from('West', lead, 'NT', dummy) == 8
 
 
 def test_sampled_layouts_fit_the_count_and_repeat():

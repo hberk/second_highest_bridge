@@ -6,8 +6,9 @@ solving it. These tests run the script's main() with the planner and the
 solver replaced: a cached line is copied and never solved, a line that isn't
 cached is solved and goes into the cache, lines start slowest first, and a
 different solver version reuses nothing unless re-solved sample lines show the
-same values and nodes. Played deals are saved and not replayed, --set changes
-a switch and the version, and the rule check values the first changed card.
+same values and nodes, or --refresh-cache finds every line's values the same.
+Played deals are saved and not replayed, --set changes a switch and the
+version, and the rule check values the first changed card.
 No Rust binary is needed.
 """
 from __future__ import annotations
@@ -281,6 +282,71 @@ def test_new_solver_with_the_same_values_carries_the_cache_over():
             pre.main(['--workers', '1', '--out', str(tmp / 'out2.jsonl'), '--cache', str(cache),
                       '--no-carry'])
         assert order == [record['key']]
+
+
+class _Again:
+    """`--refresh-cache` with the solver replaced: `values` by key, the cached ones otherwise."""
+
+    def __init__(self, values=None):
+        self.values, self.solved = values or {}, []
+
+    def __enter__(self):
+        self.saved = (pre.solve_again, pre.LINE_EXE, pre.stale_binary)
+
+        def fake(entry):
+            self.solved.append(entry['key'])
+            return {**entry, 'decisions': self.values.get(entry['key'], entry['decisions']),
+                    'seconds': 0.5, 'nodes': 99, 'solver_version': pre.solver_version()}
+
+        pre.solve_again = fake
+        pre.LINE_EXE = Path(__file__)          # exists
+        pre.stale_binary = lambda: None
+        return self
+
+    def __exit__(self, *exc):
+        pre.solve_again, pre.LINE_EXE, pre.stale_binary = self.saved
+
+
+def _old_cache(path: Path, count: int) -> list:
+    record = _real_record()
+    entries = [dict(pre.cache_entry(record, 'older-solver'), key=f'line{i}', seconds=float(i), nodes=1234)
+               for i in range(count)]
+    path.write_text(''.join(json.dumps(e) + '\n' for e in entries), encoding='utf-8')
+    return entries
+
+
+def test_a_rewritten_solver_takes_the_cache_over_line_by_line():
+    """Every value the same: the cache holds the new solver's node counts, so
+    the next small edit has something to compare, and lines another branch
+    solved with the old one still count."""
+    with tempfile.TemporaryDirectory() as tmp:
+        cache = Path(tmp) / 'cache.jsonl'
+        entries = _old_cache(cache, 4)
+        # Two of them solved before the refresh was stopped, one by yet another solver.
+        done = [dict(entries[3], nodes=99, solver_version=pre.solver_version()),
+                dict(entries[2], nodes=99, solver_version='third-solver')]
+        pre.refresh_path(cache).write_text(''.join(json.dumps(e) + '\n' for e in done), encoding='utf-8')
+        with _Again() as again:
+            assert pre.main(['--refresh-cache', '--workers', '1', '--cache', str(cache)]) == 0
+        assert again.solved == ['line2', 'line1', 'line0'], "slowest first, and not the one already done"
+        fresh = _read(cache)
+        assert [e['key'] for e in fresh] == [e['key'] for e in entries]
+        assert all(e['nodes'] == 99 and e['solver_version'] == pre.solver_version() for e in fresh)
+        assert all(e['decisions'] == entries[0]['decisions'] for e in fresh)
+        assert pre.same_solvers(cache, pre.solver_version()) == {pre.solver_version(), 'older-solver'}
+        assert not pre.refresh_path(cache).exists()
+
+
+def test_a_solver_with_another_value_leaves_the_cache_alone():
+    with tempfile.TemporaryDirectory() as tmp:
+        cache = Path(tmp) / 'cache.jsonl'
+        _old_cache(cache, 3)
+        before = cache.read_text(encoding='utf-8')
+        with _Again({'line1': []}):
+            assert pre.main(['--refresh-cache', '--workers', '1', '--cache', str(cache)]) == 1
+        assert cache.read_text(encoding='utf-8') == before
+        assert not pre.solvers_path(cache).exists()
+        assert len(_read(pre.refresh_path(cache))) == 3
 
 
 def test_probe_lines_are_fixed_and_mixed():

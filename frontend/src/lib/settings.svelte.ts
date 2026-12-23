@@ -32,7 +32,7 @@ export const DECK_HELP: Record<DeckName, string> = {
 const KEY = 'shb-settings';
 
 /** The game picked on Home (engine/rulesets.ts ids). */
-export type GameName = 'second_highest' | 'belt';
+export type GameName = 'second_highest' | 'belt' | 'second_highest_belt';
 
 interface Stored {
   deck: DeckName;
@@ -85,7 +85,7 @@ class Settings {
     if (typeof s.alwaysNext === 'boolean') this.alwaysNext = s.alwaysNext;
     if (typeof s.shareResults === 'boolean') this.shareResults = s.shareResults;
     if (typeof s.shareNoticeSeen === 'boolean') this.shareNoticeSeen = s.shareNoticeSeen;
-    if (s.game === 'second_highest' || s.game === 'belt') this.game = s.game;
+    if (s.game === 'second_highest' || s.game === 'belt' || s.game === 'second_highest_belt') this.game = s.game;
   }
 
   save(): void {

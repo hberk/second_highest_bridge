@@ -23,8 +23,36 @@ def _text(card) -> str:
     return f"{card.rank}{card.suit}"
 
 
+PAIR_EXE = ROOT / 'research' / 'solver-rs' / 'target' / 'release' / 'pair_values'
+_PAIR = None
+
+
+def _solve_few(hands, trick, leader, trump, legal):
+    """Two cards or fewer (the trump-draw look-ahead): `pair_values`, one
+    process kept, solving only those cards."""
+    global _PAIR
+    if _PAIR is None or _PAIR.poll() is not None:
+        _PAIR = subprocess.Popen([str(PAIR_EXE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 text=True)
+    payload = {'hands': {seat: ' '.join(_text(c) for c in cards) for seat, cards in hands.items()},
+               'strain': trump if trump else 'NT', 'leader': leader,
+               'trick': [_text(c) for _, c in trick], 'candidates': [_text(c) for c in legal]}
+    start = time.perf_counter()
+    _PAIR.stdin.write(json.dumps(payload) + '\n')
+    _PAIR.stdin.flush()
+    got = json.loads(_PAIR.stdout.readline())
+    STATS['solves'] += 1
+    STATS['seconds'] += time.perf_counter() - start
+    if 'error' in got:
+        raise RuntimeError(f"pair_values failed: {got['error']}")
+    values = dict(got['values'])
+    return {c: values[_text(c)] for c in legal}
+
+
 def solve(hands, trick, leader, trump, legal, ruleset=None):
     """N/S tricks from the start of this trick, for each legal card."""
+    if len(legal) <= 2 and not ruleset and PAIR_EXE.exists():
+        return _solve_few(hands, trick, leader, trump, legal)
     payload = {'hands': {seat: ' '.join(_text(c) for c in cards) for seat, cards in hands.items()},
                'strain': trump if trump else 'NT', 'leader': leader,
                'plays': [_text(c) for _, c in trick] + [_text(legal[0])]}

@@ -17,7 +17,7 @@ npm run build      # the site in frontend/dist (server/cf's `npm run site` build
 
 The game, hosted on Cloudflare (https://bridge.second-highest.workers.dev, the
 `cloudflare` job): solo play needs no server and runs entirely in the browser,
-~105 KB gzipped including the deal library, plus 21 KB for the double dummy
+~105 KB gzipped including the deal library, plus 32 KB for the double dummy
 solver. It began as a port of a Streamlit app (`app.py`, `web/`), retired on
 2026-10-21 once this one did everything it did; the Python engine stays and
 remains the reference.
@@ -34,6 +34,21 @@ remains the reference.
   CI regenerates the fixtures on every run. Port details that matter: Python's
   `max`/`min` keep the first of tied items (`maxBy`/`minBy`), and 3.12's
   compensated `sum()` (`pythonSum`).
+  - **Where the port isn't line for line, for speed (2026-12-23).** Every
+    answer is still the Python's, held by the fixtures and by a test of its
+    own against the plain way:
+    - Suit plans and trump losers run on one solver for a single suit
+      (`suitTricks` in `ai.ts`: two bits a card, a 320 KB memory) where Python
+      walks lists. `suitPlan.test.ts` keeps the list versions as the
+      reference.
+    - What the bidder reads off an auction is kept with it (`kept` in
+      `auction.ts`, `once` and `onceFor` in `gib.ts`), so the 4,000 hands of
+      `doubleIsFree` ask it once. An answer that looked at the hand is never
+      kept: `ctx.h` notes the look, so a helper may be wrapped only if it
+      reads the hand through `ctx`. `kept.test.ts` asks one auction about many
+      hands and compares with fresh ones.
+    - An endgame's layouts, like the sampled ones, go to the WebAssembly
+      solver when it is installed (`endgameBest`).
 - `frontend/src/lib/game.svelte.ts` is the table's state machine. The auction is
   rebuilt from the call list rather than stored, so there is one source of truth.
   `game.test.ts` drives it through free and challenge boards, rendering every
@@ -55,7 +70,9 @@ remains the reference.
   take the ruleset, and the replayer and table call the WASM solver with
   `HIGHEST_FLAG`. `installWasmSampledSolver` also installs Belt's sampled
   solver (`setBeltSolver`; until it loads, `ai.beltBitSolver`, the same
-  values). Challenge and Training follow the picked game: Belt Challenge deals
+  values). A failed download is tried again after 1, 5, 20 and 60 seconds:
+  without the solver one card can take a phone minutes.
+  Challenge and Training follow the picked game: Belt Challenge deals
   from `data/belt_challenge_deals.json` with its own log entries
   (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
   `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on
@@ -70,6 +87,16 @@ remains the reference.
   card at the join screen and the lobby, where the host can switch it before
   board 1; after that "Rematch or change game" (`RematchSheet`) starts a new
   match of either game. Tests: `beltGame.test.ts`, `table/remote.test.ts`.
+- **The third game, Second highest, belted (2026-12-23).** Second highest's
+  tricks with Belt's auction (`rulesets.BELTED`, `second_highest_belt`): Home's
+  wide third tile, a "Belted" chip (`GAME_CHIPS`), its own section in How to
+  play. Challenge and Bidding training run on its own deals
+  (`data/belted_*_deals.json`, `Trainer` key `shb-training-belted-v1`); the
+  training recap has Belt's doubled scores and keeps judgement points. Suit play
+  is second highest's, puzzles and progress alike, since the trick rule is the
+  same. Friends' tables don't offer it yet (`TABLE_GAMES`), so Home hides Play
+  with friends. A board's `ruleset` is written by `rulesetField` for every game
+  but second highest; code asks `highestWins` or `forcedDouble`, not the game.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are
@@ -287,7 +314,8 @@ remains the reference.
   and imported in the History tab. `toLin` writes only what LIN holds (deal,
   dealer, vulnerability, calls, alerts as `mb|1S!|an|...|`, cards); `fromLin`
   rebuilds contract, trick winners and score by **replaying the board under
-  its game's rules**: a Belt board carries `gm|belt|` (our own key; TypeScript
+  its game's rules**: a Belt or belted board carries `gm|belt|` or
+  `gm|second_highest_belt|` (our own key; TypeScript
   only, since `bridge/lin.py` writes second highest), and a board without one
   is second highest. The replay doubles as validation: out-of-turn cards,
   revokes, illegal calls and duplicate cards are refused, so most LINs from
@@ -339,7 +367,8 @@ remains the reference.
   board's record stops early, as an imported LIN claim does.
 - **Double dummy in the replayer** (2026-10-21; `src/lib/dd/`,
   `dd.test.ts`). `research/solver-rs` compiled to WebAssembly
-  (`research/solver-rs/wasm`, 50 KB), not a port of `bridge/solver`. At each
+  (`research/solver-rs/wasm`, 87 KB; [SOLVER.md](SOLVER.md#the-rust-engine)),
+  the same file the robots' sampled search runs on. At each
   step, every legal card of the seat to play carries how the contract ends if
   it's played and both sides play perfectly after: **−n** (red) down n, **=**
   (grey) exactly, **+n** (green) n overtricks; the card played is underlined.
@@ -367,7 +396,8 @@ remains the reference.
     of the next decision: the WASM `load` keeps the position after the last
     play, so `analyse(plays.length)` answers it (`DdAnalysis` `{ next, seed }`;
     values are kept by the cards before them, so trying a third card reuses
-    them). A line that starts in tricks 1-2 takes minutes a card, as there.
+    them). A line that starts in tricks 1-2 takes 0.3 s a card (median of
+    33 in Node; 3.7 s at worst).
   - **It runs in a worker**, one per board shown (`worker.ts`, terminated on
     leaving the board, which frees the table), and fills in from the last
     trick back with one `Search` kept through the board: the endgame is
@@ -379,20 +409,26 @@ remains the reference.
     before it means the script never loaded: the page checks the file (404:
     "the app has been updated. Reload the page."), otherwise retries once
     quietly, then offers Try again.
-  - **Depth.** Tricks 3-13 at once (`AUTO_CARDS = 11`); tricks 1-2 on a tap.
-    Measured on 38 library boards, WebAssembly in Node on the laptop, table
-    capped at 1M entries: the last 10 tricks 0.28 s median, 2.0 s worst; the
-    last 11, 0.87 s and 4.9 s. The whole hand, tricks 1-2 included: 31 s
-    median, over a minute on 13 of the 38 boards and up to 7 minutes (the
-    1M cap evicts on hard deals; uncapped natively, 11 s median and 47 s at
-    worst). Phones will be slower. WebAssembly ran at native speed at every
-    depth measured, with every value identical to the native solver.
-  - **Memory.** `TABLE_LIMIT = 4_194_304` slots of 24 bytes, allocated
-    when a board loads: 102 MB of WebAssembly memory, measured, and it never
-    grows (until 2026-10-22, a hash map of 1M entries, ~130 MB at the peak).
-    The fixed table made tricks 1-2 about 3x faster natively on 10 robot
-    lines (139 s median to 38 s; SOLVER.md), so the timings under Depth,
-    taken before it, are now pessimistic. The native limit (50M, gigabytes) would kill a phone
+  - **Depth.** Tricks 3-13 when the board is shown (`AUTO_CARDS = 11`), kept
+    only while History is open. Tricks 1-2 in the background
+    (`dd/early.svelte.ts`, A3, approved 2026-12-23): a board joins the queue
+    the moment it ends (solo or at a table), while the next one is played; one
+    board and one decision at a time, in a worker of its own that is closed
+    when the queue empties. The board History shows goes first, stopping
+    another board's decision (asked again later). Values are kept in
+    localStorage (`shb-dd-early-v1`, 300 boards, a few hundred bytes each), so
+    a board is never solved twice; a board started and not finished is picked
+    up when the app opens. Boards from before A3, and imported ones, start
+    when shown. The replayer says "tricks 3–13 · 1–2 solving…", then
+    "tricks 1–13".
+    Measured on 11 robot boards, WebAssembly in Node on the cloud container
+    (2026-12-23): tricks 3-13 in 0.14 s median, 2.3 s worst (1.9 s and 19 s
+    with the solver before it); tricks 1-2 after them, 1.6 s median, 8.5 s
+    worst (19 s and 149 s). All 2,296 card values are the same as the old
+    solver's. Phones are slower, about 4x on the bench's phone profile.
+  - **Memory.** `TABLE_LIMIT = 2_097_152` slots of 32 bytes, allocated when
+    a board loads: 69 MB of WebAssembly memory, measured, and it never grows
+    (102 MB until 2026-12-23). The native limit (1 GB) would kill a phone
     tab. A smaller table costs time, never a different value (`dd.test.ts`
     also runs with 7 entries).
   - **Checked against the Python solver** (`export_ts_fixtures.py` writes
@@ -410,7 +446,7 @@ remains the reference.
     par from `parFromTricks` (`dd/table.svelte.ts`). Challenge deals use the
     stored table at once; any other deal is solved on a tap in
     `dd/tableWorker.ts` (the wasm `value` export: one load per strain, its
-    four declarers sharing the table), 12 s to 2.7 min a deal in Node here,
+    four declarers sharing the table), 3.5 to 32 s a deal in Node here,
     then kept in `shb-dd-tables-v1` (20 numbers a deal, newest 500) so it's
     never solved twice. Checked against a stored training table (`table.test.ts`).
 - **Saved games** (`frontend/src/lib/saves.ts`, `saves.test.ts`): finished

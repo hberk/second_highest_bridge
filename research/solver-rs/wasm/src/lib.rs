@@ -30,7 +30,7 @@ use std::cell::RefCell;
 const HIGHEST_FLAG: u32 = 0x100;
 
 struct Board {
-    engine: Search<'static>,
+    engine: Search,
     /// The position before each play.
     positions: Vec<Position>,
     /// The deal before any play, for `value`.
@@ -38,7 +38,19 @@ struct Board {
     trump: Option<u32>,
 }
 
+/// The sampled search's own solver, kept from one decision to the next. A
+/// table entry bounds the tricks from a position, whatever deal it came from,
+/// so keeping it changes no answer, only the time. Another trump suit empties
+/// the table and keeps the learned card order.
+struct Sampler {
+    engine: Search,
+    trump: Option<u32>,
+    highest: bool,
+    limit: usize,
+}
+
 thread_local! {
+    static SAMPLER: RefCell<Option<Sampler>> = const { RefCell::new(None) };
     static SH: &'static SecondHighest = Box::leak(Box::new(SecondHighest::build()));
     /// BELT's rule, the highest card wins: asked for by HIGHEST_FLAG.
     static HIGH: &'static SecondHighest = Box::leak(Box::new(SecondHighest::build_highest()));
@@ -167,4 +179,79 @@ pub extern "C" fn table_entries() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn unload() {
     BOARD.with(|b| *b.borrow_mut() = None);
+}
+
+/// The robots' sampled search: of the cards asked about, those that tie for
+/// the most tricks for the side to act, summed over several layouts of the
+/// unseen cards.
+///
+/// Input words: [leader seat, trump word as in `load`, table slots, cards in
+/// the trick so far, layout count, the cards asked about as a hand's two
+/// words, then the trick's cards in play order, then each layout's hands as
+/// in `load`, before the trick]. Output: the best cards. Returns how many (0:
+/// none asked about is legal), -1 for malformed input, -2 for hands that
+/// overlap or differ in size, -(100 + i) when trick card i isn't legal.
+#[unsafe(no_mangle)]
+pub extern "C" fn best_cards() -> i32 {
+    let words = INPUT.with(|b| b.borrow().clone());
+    if words.len() < 7 {
+        return -1;
+    }
+    let (leader, rule_word, limit) = (words[0], words[1], words[2].max(1) as usize);
+    let (down, count) = (words[3] as usize, words[4] as usize);
+    let among = words[5] as u64 | (words[6] as u64) << 32;
+    let highest = rule_word & HIGHEST_FLAG != 0;
+    let trump_word = rule_word & !HIGHEST_FLAG;
+    if leader > 3 || trump_word > 4 || down > 3 || !(1..=1024).contains(&count) || words.len() != 7 + down + 8 * count {
+        return -1;
+    }
+    let trump = if trump_word == 4 { None } else { Some(trump_word) };
+    let sh = if highest { HIGH.with(|s| *s) } else { SH.with(|s| *s) };
+    let mut layouts = Vec::with_capacity(count);
+    for layout in words[7 + down..].chunks_exact(8) {
+        let mut hands = [0u64; 4];
+        let mut seen = 0u64;
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            *hand = layout[2 * seat] as u64 | (layout[2 * seat + 1] as u64) << 32;
+            if *hand >> 52 != 0 || *hand & seen != 0 {
+                return -2;
+            }
+            seen |= *hand;
+        }
+        let size = hands[0].count_ones();
+        if size == 0 || hands.iter().any(|h| h.count_ones() != size) {
+            return -2;
+        }
+        let mut position = Position::new(hands, leader, trump);
+        for (i, &card) in words[7..7 + down].iter().enumerate() {
+            if card >= 52 || position.moves() & (1u64 << card) == 0 {
+                return -(100 + i as i32);
+            }
+            position = position.play(card, sh).0;
+        }
+        layouts.push(position);
+    }
+    let best = SAMPLER.with(|b| {
+        let mut b = b.borrow_mut();
+        if !matches!(&*b, Some(s) if s.highest == highest && s.limit == limit) {
+            *b = None; // Its memory first.
+        }
+        let s = b.get_or_insert_with(|| Sampler {
+            engine: Search::preallocated(trump, sh, limit),
+            trump,
+            highest,
+            limit,
+        });
+        if s.trump != trump {
+            s.engine.set_trump(trump);
+            s.trump = trump;
+        }
+        s.engine.best_cards(&layouts, among)
+    });
+    OUTPUT.with(|o| {
+        let mut o = o.borrow_mut();
+        o.clear();
+        o.extend((0..52u32).filter(|c| best >> c & 1 != 0));
+        o.len() as i32
+    })
 }

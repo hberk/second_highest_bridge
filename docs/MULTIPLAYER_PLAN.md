@@ -33,12 +33,16 @@ accounts, which are not built.
 - A table plays one game for good (BT10, 2026-12-22): second highest, or Buy
   it or belt it when opened with `POST /tables?game=belt` (the game picked on
   Home). The game is kept on the table (`TableState.ruleset`) and on each board
-  (`Board.ruleset`), written only for Belt, so every table and board stored
+  (`Board.ruleset`), written for any game but second highest, so every table and board stored
   before Belt reads as second highest. Under Belt the table refuses a pass that
   would pass out an undoubled bid, the highest card wins, the Belt robots
   (`engine/belt.ts`) play the empty seats, and History gets the board as Belt.
   The host can switch the game before board 1 (`game`), and later only with a
   rematch (`rematch` with `game`), so one score sheet never mixes two games.
+  Second highest, belted isn't offered yet: `TABLE_GAMES` (`engine/rulesets.ts`)
+  lists what a table takes, and the protocol and `POST /tables` refuse the rest.
+  The table core plays all three (`core.test.ts`), so what's left is the game
+  pickers (Home, `RemoteView`, `RematchSheet`).
 
 Not built: accounts, friends, server-side history, chat, kibitzers, async
 duplicate.
@@ -222,7 +226,8 @@ privacy policy, so the log keeps names, not addresses.
   `created`, `joined`, `back`, `gone`; `sit`, `stand`, `deal`, `robot`,
   `reclaim`, `lock`, `remove`, `dealt`, `finished`; trouble (`refused` with its
   code, `bad_message`, `rate_closed`, `robot_error` with its stack); and from
-  the page, `report` and `client_error`. A failed log write never stops a game.
+  the page, `report` and `client_error`. `created`,
+  `dealt` and `robot_error` say which game it was. A failed log write never stops a game.
 - **"Report a problem"**: the flag in the seat strip, or a link in the lobby,
   opens a note (500 characters at most), sent with what only the page knows
   (layout, size, user agent, build, the board and action count it shows). The
@@ -238,27 +243,76 @@ privacy policy, so the log keeps names, not addresses.
 
 ## What a robot costs
 
-Measured in Node 24 (`npm run bench` in `server/`, `src/bench.ts`: 200 seeded
-robot boards through the table core, `clearPositionMemo()` as each ends),
-2026-10-27:
+Measured with `npm run bench` in `server/` (`src/bench.ts` over
+`src/bench-core.ts`: 200 seeded robot boards through the table core,
+`clearPositionMemo()` as each ends, the searches on the WebAssembly solver as
+on the Cloudflare tables; `--belt` and `--belted` for the other two games),
+Node 22 on the cloud container, 2026-12-23. "wait" is the robots' cards between two of South's
+added up: what a person waits at a solo table, where the robots play in the
+page one after another. The bench hashes every call and card, so a speed-up
+shows it plays the same (200 boards: `364f061d`, `--belt` `495a694e`,
+`--belted` `3b656643`). Second highest and belted search from trick 5 since
+v0.1.19-alpha ([CHALLENGE.md](CHALLENGE.md)); their figures are from a
+container about a fifth faster than the "before" column's.
 
-| | median | p95 | p99 | worst |
-|---|---|---|---|---|
-| a call | 0.03 ms | 0.1 | 79 | 150 ms |
-| a card | 0.06 ms | 9.9 | 59 | 905 ms |
-| a whole robot board | 108 ms | 331 | 615 | 953 ms |
+| second highest | median | p95 | p99 | worst | p99 / worst before |
+|---|---|---|---|---|---|
+| a call | 0.07 ms | 0.3 | 3 | 164 ms | 4 / 635 ms |
+| a card | 0.3 ms | 11 | 52 | 359 ms | 588 / 4,127 ms |
+| a solo wait | 0.9 ms | 34 | 141 | 437 ms | 1,498 / 4,139 ms |
+| a whole robot board | 132 ms | 348 | 561 | 822 ms | 5,557 / 6,482 ms |
 
-- **Memory is the limit that matters.** The shared position memory
-  (`SHARED_POSITIONS`) holds about 1 MB a board and grows well past 200 boards
-  (169 MB retained after 200 without clearing; a Cloudflare isolate has
-  128 MB). `clearPositionMemo()` (`ai.ts`, mirrored as `ai.clear_position_memo`)
-  runs when a board ends: a position's value doesn't depend on who looks, so it
-  changes no card, only warms the next board's first searches. Retained heap
-  is then 25 MB after 200 boards. It is not dead code.
-- **CPU is not a limit.** The 600 ms pacing hides the worst decision, and each
-  robot move is its own alarm with its own CPU allowance.
-- The robots have grown since (the sampled search from trick 6, v0.1.13-alpha),
-  so rerun the bench before quoting these. Robot CPU on Cloudflare itself isn't
+| Belt | median | p95 | p99 | worst | p99 / worst before |
+|---|---|---|---|---|---|
+| a card | 0.8 ms | 6 | 24 | 199 ms | 670 / 12,262 ms |
+| a solo wait | 1.6 ms | 21 | 100 | 235 ms | 2,329 / 14,422 ms |
+| a whole robot board | 85 ms | 238 | 360 | 374 ms | 16,146 / 16,593 ms |
+
+"Before" is the code before this work (`083aea5`), whose robots searched from
+trick 6: a whole board took 1,210 ms at the median, Belt's 936. On the new
+solver the same cards took 93 ms a board, a card 26 ms at p99 and 275 ms at
+worst (hash `188064a5`); the rest is the search from trick 5. Second highest,
+belted plays second highest's cards: a card takes 43 ms at p99 and 676 ms at
+worst, a board 123 ms.
+
+At phone speed, `node bench-phone.mjs 100 4` (the same boards in headless
+Chromium, CPU slowed 4x, the DevTools mid-range phone):
+
+| 100 boards, 4x slower | card p99 | card worst | wait p95 | wait p99 | wait worst | board median |
+|---|---|---|---|---|---|---|
+| second highest, v0.1.18-alpha | 1,534 ms | 5.7 s | 1,217 ms | 3,708 ms | 15.6 s | 3.3 s |
+| the new solver, search from trick 6 as before | 142 ms | 0.8 s | 110 ms | 588 ms | 1.7 s | 0.5 s |
+| second highest, now (from trick 5) | 235 ms | 1.2 s | 166 ms | 665 ms | 1.7 s | 0.6 s |
+| Belt, before | 3,769 ms | 37 s | 2,156 ms | 9,704 ms | 50 s | 4.4 s |
+| Belt, now | 161 ms | 1.0 s | 128 ms | 660 ms | 1.6 s | 0.5 s |
+| Second highest, belted, now | 180 ms | 1.5 s | 166 ms | 789 ms | 2.1 s | 0.5 s |
+
+The v0.1.18-alpha row is the app as it shipped, whose robots searched fewer
+cards (no `SAMPLED_DEFENCE_PLAY`).
+
+What made the difference: the solver ([SOLVER.md](SOLVER.md#the-rust-engine)),
+then the engine's own repeated work ([FRONTEND.md](FRONTEND.md), "Where the
+port isn't line for line"). In second highest, four in five of the slowest 1%
+of cards are now at trick 5, where the search starts: 60% of their time is the
+solver's, a third goes on asking what a penalty double would mean
+(`doubleIsFree`: 4,000 sampled hands for an auction it has not seen). Belt's
+are all solver.
+
+- **Memory is the limit that matters.** A Cloudflare isolate has 128 MB. The
+  bit search's shared position memory (`SHARED_POSITIONS`) holds about 1 MB a
+  board (169 MB after 200 boards without clearing), so `clearPositionMemo()`
+  (`ai.ts`, mirrored as `ai.clear_position_memo`) runs when a board ends: a
+  position's value doesn't depend on who looks, so it changes no card. It
+  clears the auction replays too, which are the board's. Since 2026-12-23 the
+  Cloudflare tables' searches all run on the WebAssembly solver, whose table
+  is 2 MB, and fill no position memory; the Node server still needs the
+  clearing. Retained heap is 28 MB after 200 boards.
+- **CPU is no limit at a table.** The 600 ms pacing hides the cards (the worst
+  of second highest's 10,296 takes 359 ms; one of belted's 10,088 goes past it,
+  676 ms), and each robot move is its own alarm with its own CPU allowance. A
+  solo table has no pacing to hide behind: the page plays the robots' cards in
+  a row (the "wait" rows above).
+- Rerun the bench before quoting these. Robot CPU on Cloudflare itself isn't
   measured: workerd doesn't enforce the limits, and its timers don't advance
   during a move, so the log's robot `ms` reads 0 there.
 
@@ -323,7 +377,9 @@ which only main may use.
   `bridge_visits`) per page load (the site's `sendBeacon` to `POST /visit`,
   `VITE_VISITS=1`), per table created and per socket opened. A point holds the
   event, the country, an outside referrer's host and a day's visitor mark (16
-  bits of SHA-256 of day, address and browser): no cookies, no address. Read
+  bits of SHA-256 of day, address and browser): no cookies, no address. A created
+  table's point also holds its game, and a refused shared board is a point of its
+  own (reason, game, app version; no country or mark). Read
   with Actions > **Visitor counts**, or `npm run visitors` in `server/cf`; both
   need `CLOUDFLARE_ANALYTICS_TOKEN` beside the deploy secrets.
 - **Shared boards** (`boards.ts`, `grading.ts`): finished solo, challenge and

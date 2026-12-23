@@ -4,4 +4,10 @@
 
 pub mod bitstate;
 pub mod convert;
+mod lanes;
+mod order;
+mod sampled;
 pub mod search;
+mod table;
+#[cfg(test)]
+mod tests;

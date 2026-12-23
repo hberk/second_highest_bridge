@@ -1,6 +1,6 @@
 // A deal's double dummy table (tricks in each strain by each declarer) and
 // its par, for History. Challenge deals have theirs stored; any other deal is
-// solved on a tap in a worker, a minute or more, and kept on this device so
+// solved on a tap in a worker (seconds; longer on a phone), and kept on this device so
 // it's never solved twice.
 import library from '$root/data/solved_deals.json';
 import { PLAYERS } from '../engine/auction';

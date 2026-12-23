@@ -54,16 +54,17 @@ def test_only_the_count_derives_what_a_seat_has_seen():
 
 
 def test_every_card_play_rule_takes_the_count():
-    """Each rule `ai_play` calls accepts the count `ai_play` built."""
+    """Each rule `_ai_play` calls accepts the count `_ai_play` built."""
     tree = ast.parse((ROOT / 'ai.py').read_text(encoding='utf-8'))
-    play = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'ai_play')
+    play = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_ai_play')
     called = {sub.func.id for sub in ast.walk(play)
               if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
               and sub.func.id.startswith('_')}
     takes = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)
              and any(a.arg == 'count' for a in n.args.args + n.args.kwonlyargs)}
+    # `_sampled_from` picks no card, only the hand size the search starts from.
     rules = called - _BLIND - {'_shed', '_middle_play', '_third_sees_last',
-                               '_partner_suit_lead', '_singleton_lead'}
+                               '_partner_suit_lead', '_singleton_lead', '_sampled_from'}
     assert rules <= takes, sorted(rules - takes)
 
 

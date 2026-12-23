@@ -6,14 +6,15 @@ import { setSampledSolver, type SampledSolver } from '../engine/ai';
 import { setBeltSolver } from '../engine/belt';
 import { DdSolver } from './solver';
 
-/** Table slots for one sampled layout: eight cards a hand needs few, and a
- *  full table costs time, never a value. 65,536 slots is about 1.5 MB. */
+/** Table slots for the robots' search, kept from one decision to the next:
+ *  2 MB. At nine cards a hand four times as many save 5% of the positions
+ *  and no time. */
 export const SAMPLED_TABLE_LIMIT = 65_536;
 
 const key = (c: Card): string => `${c.rank}${c.suit}`;
 
 export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): SampledSolver {
-  return (hands, trick, leader, trump, legal) => {
+  const solver: SampledSolver = (hands, trick, leader, trump, legal) => {
     const plays = [...trick.map(([, c]) => c), legal[0]];
     dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays, ruleset },
       SAMPLED_TABLE_LIMIT);
@@ -22,16 +23,27 @@ export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): 
     for (const c of legal) out.set(key(c), values.get(key(c))!);
     return out;
   };
+  solver.best = (layouts, trick, leader, trump, legal) => dd.bestCards(layouts, trick.map(([, c]) => c), leader,
+    (trump ?? 'NT') as never, legal, ruleset, SAMPLED_TABLE_LIMIT);
+  return solver;
 }
 
 /** The page's own copy of the solver for the robots' sampled search, fetched
- *  once at start-up. Until it arrives (or if it can't), the engine's bit
- *  search plays the same cards, only slower (Belt's robots play by their
- *  habits alone until it does). */
-export async function installWasmSampledSolver(url: string): Promise<void> {
-  const r = await fetch(url);
-  if (!r.ok) return;
-  const dd = await DdSolver.fromBytes(await r.arrayBuffer());
+ *  at start-up. Until it arrives the engine's own bit searches play the same
+ *  cards, but from nine cards a hand one card can take them minutes on a
+ *  phone: a failed fetch is tried again after each wait in `again` (seconds). */
+export async function installWasmSampledSolver(url: string, again = [1, 5, 20, 60]): Promise<void> {
+  const load = async () => {
+    const r = await fetch(url);
+    return r.ok ? DdSolver.fromBytes(await r.arrayBuffer()) : null;
+  };
+  let dd = await load().catch(() => null);
+  for (const seconds of again) {
+    if (dd) break;
+    await new Promise((go) => setTimeout(go, 1000 * seconds));
+    dd = await load().catch(() => null);
+  }
+  if (!dd) return;
   setSampledSolver(wasmSampledSolver(dd));
   // Belt's robots play from trick 4 by the same solver under the highest-card rule.
   setBeltSolver(wasmSampledSolver(dd, 'belt'));

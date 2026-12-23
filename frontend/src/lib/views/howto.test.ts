@@ -1,5 +1,6 @@
 // How to play opens on the game picked on Home: Belt's page states its own
-// rules and marks the highest card, the second highest page its trick rule.
+// rules, the second highest page its trick rule; both draw tricks on the
+// table's own felt (TrickFelt).
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import HowToPlayView from './HowToPlayView.svelte';
@@ -14,12 +15,12 @@ describe('How to play', () => {
       settings.game = BELT;
       const belt = render(HowToPlayView, {}).body;
       expect(belt).toContain('The last seat must buy it or belt it');
-      expect(belt).toContain('★ Highest');
-      expect(belt).not.toContain('★ 2nd Highest');
+      expect(belt).toContain('trick-felt');
+      expect(belt).not.toContain('bridge-felt-container');
       settings.game = SECOND_HIGHEST;
       const sh = render(HowToPlayView, {}).body;
       expect(sh).toContain('the second-highest card in the winning suit takes the');
-      expect(sh).toContain('★ 2nd Highest');
+      expect(sh).toContain('trick-felt');
       expect(sh).not.toContain('buy it or belt it</strong>');
     } finally {
       settings.game = saved;

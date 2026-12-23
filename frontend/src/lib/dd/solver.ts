@@ -6,10 +6,22 @@ import { RANKS, SUITS, type Card, type Seat, type Strain } from '../engine/card'
 
 const SEATS: readonly Seat[] = ['North', 'East', 'South', 'West'];
 
-/** Table slots per board, 24 bytes each and allocated when a board loads:
- *  about 100 MB of WebAssembly memory, enough for a phone. A full table
- *  overwrites its shallowest positions, which costs time, never a value. */
-export const TABLE_LIMIT = 4_194_304;
+/** Table slots per board, 32 bytes each and allocated when a board loads:
+ *  about 70 MB of WebAssembly memory, which a phone can spare. A full table
+ *  loses entries, which costs time, never a value. */
+export const TABLE_LIMIT = 2_097_152;
+
+/** Some cards as two words, low 32 bits then high 20. */
+function cardWords(cards: Card[]): [number, number] {
+  let lo = 0, hi = 0;
+  for (const c of cards) {
+    const i = index(c);
+    if (i < 32) lo |= 1 << i; else hi |= 1 << (i - 32);
+  }
+  return [lo >>> 0, hi >>> 0];
+}
+
+const handWords = (hands: Record<Seat, Card[]>): number[] => SEATS.flatMap((seat) => cardWords(hands[seat]));
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -18,6 +30,7 @@ interface Exports {
   load(): number;
   analyse(i: number): number;
   value(leader: number, guess: number): number;
+  best_cards(): number;
   table_entries(): number;
   unload(): void;
 }
@@ -54,14 +67,7 @@ export class DdSolver {
     const trump = board.strain === 'NT' ? 4 : SUITS.indexOf(board.strain);
     const words = [SEATS.indexOf(board.leader), trump | (highestWins(board.ruleset) ? HIGHEST_FLAG : 0),
       limit, board.plays.length];
-    for (const seat of SEATS) {
-      let lo = 0, hi = 0;
-      for (const c of board.hands[seat]) {
-        const i = index(c);
-        if (i < 32) lo |= 1 << i; else hi |= 1 << (i - 32);
-      }
-      words.push(lo >>> 0, hi >>> 0);
-    }
+    words.push(...handWords(board.hands));
     words.push(...board.plays.map(index));
     const ptr = this.x.input(words.length);
     new Uint32Array(this.x.memory.buffer, ptr, words.length).set(words);
@@ -80,6 +86,24 @@ export class DdSolver {
     const values = new Map<string, number>();
     for (let k = 0; k < n; k++) values.set(fromIndex(out[2 * k]), out[2 * k + 1]);
     return values;
+  }
+
+  /** The robots' sampled search: the cards of `legal` that tie for the most
+   *  tricks for the side to act, summed over `layouts` (each seat's cards
+   *  before this trick), keyed like "10H". What adding up `analyse` over the
+   *  layouts gives, without solving the cards that fall behind. The loaded
+   *  board is left alone; the table is kept for the next decision. */
+  bestCards(layouts: Record<Seat, Card[]>[], trick: Card[], leader: Seat, strain: Strain, legal: Card[],
+    ruleset: string | null = null, limit = TABLE_LIMIT): Set<string> {
+    const trump = strain === 'NT' ? 4 : SUITS.indexOf(strain);
+    const words = [SEATS.indexOf(leader), trump | (highestWins(ruleset) ? HIGHEST_FLAG : 0),
+      limit, trick.length, layouts.length, ...cardWords(legal), ...trick.map(index)];
+    for (const hands of layouts) words.push(...handWords(hands));
+    const ptr = this.x.input(words.length);
+    new Uint32Array(this.x.memory.buffer, ptr, words.length).set(words);
+    const n = this.x.best_cards();
+    if (n < 1) throw new Error(`double dummy: the layouts can't be read (${n})`);
+    return new Set([...new Uint32Array(this.x.memory.buffer, this.x.output(), n)].map(fromIndex));
   }
 
   /** N/S's tricks for the whole loaded deal, `leader` on lead to the first

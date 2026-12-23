@@ -61,10 +61,28 @@ the highest card, and par doubles a failing contract and redoubles a making
 one. A Belt log entry and record carry `ruleset: 'belt'`; second highest ones
 carry nothing, so older saves read as before. The TS port's parity is
 `belt_challenge.json` (every tenth Belt deal) in `belt.test.ts`. The forced
-double shows nothing, in the bidding and in the play: when a person runs from
-it GIB reads it as a pass (`belt.FORCED_AS_PASS`), and the sampled play asks
+double shows nothing, in the bidding and in the play, and the sampled play asks
 the Belt bidder, not GIB, which hidden hands bid as they did
-(`belt.BELT_REPLAY`, through `ai._calls_alike`).
+(`belt.BELT_REPLAY`, through `ai._calls_alike`). The opening lead, blind,
+never cashes a lone ace: its only "sure winner" (`belt.OPENING_LEAD_NO_CASH`,
++0.81 IMPs a board, `research/belt_play_h2h.py`); AK still goes out as a
+sequence.
+
+**Second highest, belted (2026-12-23).** Second highest's tricks with Belt's
+auction. Its own deals too, 200 for Challenge (`data/belted_challenge_deals.json`)
+and 200 for Bidding training (`data/belted_training_deals.json`), solved under
+second highest's rule by `research/solve_belt_deals.py --game second_highest_belt`,
+which can add more. Par doubles and redoubles as Belt's does. The robots play
+second highest's cards (`belt.belted_play`, which is `ai.ai_play` asking this
+game's bidder what the hidden hands would have called) and bid Belt's system
+counting judgement points (`belt.BELTED_OWN_SYSTEM`,
+[BELT_BIDDING.md](BELT_BIDDING.md)).
+Tests: `tests/test_belted.py`.
+
+`robot_table` / `robotTable` hands every seat to `belt.robot_play` /
+`robotPlay`, which pick the robot from the ruleset, so a new game is added
+there and nowhere else. (Python still calls second highest's `ai_play` by name:
+the research scripts swap it for a traced one.)
 
 ## Measuring card play
 
@@ -74,6 +92,17 @@ the Belt bidder, not GIB, which hidden hands bid as they did
   rule both sides use; `research/card_play_seated.py` turns it on for one side
   only, sides swapped. Fresh deals (`--deals`, seeds) for rules too rare for
   the library; 3 × 1,000 fresh deals is the usual check.
+- **Head to head on fresh deals, in minutes**: `npm run card-play` in `server/`
+  plays them in the app's own engine on the WebAssembly solver, held to the
+  Python card for card by the fixtures and about 20 times faster: 2,000 deals
+  with two variants take four minutes on four cores. A variant is switches of
+  `engine/ai.ts` at other values. It bids each board once, and reports the
+  declaring side's tricks and points, the change in tricks given away by each
+  side (only where a line changed, from the first changed card on, so it is
+  exact without solving whole hands), and the first changed card, better or
+  worse. `--library` plays the challenge deals at all 16 positions, `--belted`
+  the third game's auctions.
+  `npm run card-play -- 2000 --seed=1 now: --base=SAMPLED_SEARCH_CARDS=8,SAMPLED_DEFENCE_CARDS=8`
 - **Every robot card, scored double dummy**: `research/presolve_robot_lines.py`
   runs the robot table on each deal at all 16 board positions; identical lines
   are solved once by the Rust `line_values` binary, which scores every legal
@@ -111,7 +140,10 @@ the Belt bidder, not GIB, which hidden hands bid as they did
   An edit to Belt's part of the solver passes, since the highest-card code
   never runs on a second-highest line; a change to the second-highest search
   fails (a reordered lead list: 16 of 16 differ) and nothing is reused.
-  `--no-carry` skips the check.
+  `--no-carry` skips the check. After a rewrite of that search
+  `--refresh-cache` solves every cached line again (all 1,703 in an hour on
+  4 cores, 2026-12-23), and the cache goes over to the new solver only if
+  every card has the value it had. Stopped, it resumes.
   Lines still to solve start slowest first. `--no-cache` solves afresh;
   `--adopt FILE...` adds a presolve output to the cache. For a combined PR, run
   main's lines first and the branch's second (not side by side), then commit
@@ -138,8 +170,8 @@ the Belt bidder, not GIB, which hidden hands bid as they did
 - **Which rule chose it**: `research/play_rule_trace.py` names the rule in
   `ai.py` behind each costly card.
 
-v0.1.14-alpha on 199 deals: declaring side **1.64** tricks a board, opening
-lead **0.40**, defence after the lead **1.62**; 90% of boards have a costly
+v0.1.19-alpha on 199 deals: declaring side **1.49** tricks a board, opening
+lead **0.41**, defence after the lead **1.41**; 90% of boards have a costly
 card (from 2.81 / 0.40 / 2.48 at v0.1.1-alpha).
 
 ## What the robots know
@@ -208,12 +240,16 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
   `relativeKey`). A position's value doesn't depend on who looks or which
   layout led there. `clear_position_memo()` (TS `clearPositionMemo()`) frees it
   between boards on the table server; it changes no card.
-- **Six cards is measured and left off** (+26.8 points a board, but 4.6 s a
-  board and up to 17.5 s a move in the TS engine). REQUIREMENTS K5: it waits on
-  the search moving into the WASM solver.
-- **The sampled search from trick 6** (`ai.SAMPLED_SEARCH`, 2026-12-08): when
-  declarer or dummy is to play with partner's hand in view, a choice to make, at
-  most `SAMPLED_SEARCH_CARDS = 8` cards a hand, and no endgame answer, the
+- **Six cards is measured and left off** (+26.8 points a board before the
+  sampled search existed, but 4.6 s a board and up to 17.5 s a move in the TS
+  engine of then). The app's endgame runs on the WASM solver since 2026-12-23,
+  where six cards take a board from 133 to 207 ms at the median and the
+  slowest card to 1.4 s (Node, 100 boards). What they add over the sampled
+  search isn't measured: REQUIREMENTS K5.
+- **The sampled search from trick 5** (`ai.SAMPLED_SEARCH`, 2026-12-08; from
+  trick 6 until 2026-12-23): when declarer or dummy is to play with partner's
+  hand in view, a choice to make, at most `SAMPLED_SEARCH_CARDS = 9` cards a
+  hand, and no endgame answer, the
   unseen cards are dealt to the hidden hands by a xorshift32 shuffle seeded from
   the position (`_position_seed`), so the same position always gets the same
   layouts. Up to `SAMPLED_TRIES = 40` deals, repeats dropped, each kept when it
@@ -226,14 +262,23 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
     pre-empter's board.
   - `SAMPLED_DEFENCE_LEAD` (2026-12-13): a defender's lead after the opening
     lead in a suit contract is chosen the same way, from
-    `SAMPLED_DEFENCE_CARDS = 8` cards. From 9 cards it measured slightly better
-    but its slowest card took 11.2 s on the table server.
+    `SAMPLED_DEFENCE_CARDS` cards: 8 at first, since at 9 its slowest card took
+    11.2 s on the table server of the day, 9 since 2026-12-23.
   - `SAMPLED_DEFENCE_LEAD_NT` (2026-12-21): the same in notrump. The suit
     plan (`_defender_suit_plan`) gives the defence its entries for free, so
     it never sees a blocked suit: North led the 9♥ from 9-6 into South's
     K-10-8-5 and had no heart left to put South in. Seated +0.005 tricks
     (t 0.57); defence after the lead 1.62 → 1.60 a board; table-server
     timing unchanged (slowest card 5.3 s, 5.7 s without it).
+  - `SAMPLED_DEFENCE_PLAY` (2026-12-23): a defender's follow, ruff or discard
+    too, from `SAMPLED_DEFENCE_CARDS`. `_middle_play` and `_play_last` judge
+    only this trick: on deal 186 (3NT by South, trick 8) West ducked the 6♦
+    with the 3♦ from K-5-3, counting East's unseen A♦ as a card that takes
+    the king back, when the ace over the king makes the king win. Not while
+    the endgame replays partner's discards (`_plays_alike`): partner's robot
+    would run its own search on every layout (939 solves for one card, 15.6 s
+    at the table). Defence 1.54 → 1.46, declaring side 1.59 → 1.52 (199
+    deals); first changed card better on 379 boards, worse on 97.
   - The solver is injected (`ai.SAMPLED_SOLVER`, TS `setSampledSolver`); every
     exact solver gives the same values, so it changes the speed, never the
     card. The page (`main.ts`) and the Cloudflare tables (`table-object.ts`)
@@ -241,9 +286,25 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
     (`src/test-setup.ts`). Python's own is `_bit_solver`; `tests/run_all.py`
     and the fixture export plug in the Rust binary (`research/sampled_solver.py`)
     when it is built.
-  - Natively a decision is 0.08 s median, 2.2 s worst at eight cards. At nine
-    (trick 5) it was 0.33 s median and 5.8 s worst for 0.04 tricks more, so
-    trick 6 is where it starts.
+  - **Where it starts** (`_sampled_from`). Nine cards a hand (trick 5) for both
+    sides since 2026-12-23, when the new solver made it affordable. On 4,000
+    fresh deals, against the same robots from eight cards: tricks given away
+    -0.128 a board for the declaring side (t -8.9) and -0.081 for the defence
+    (t -5.9); the first changed card better on 677 boards, worse on 207;
+    declarer's tricks +0.047 net. Declarer alone gained 0.109 tricks a board
+    (t 8.0), the defence alone 0.039 (t 3.2). The 200 library deals hardly
+    show it (1.51 to 1.49 and 1.45 to 1.41): the rules it replaces were tuned
+    on them. From trick 5 on, those rules gave away 0.64 tricks a board for
+    the declaring side and 0.77 for the defence on the library, 0.83 and 0.80
+    on 1,000 fresh deals; the search 0.63 and 0.73, and 0.66 and 0.69.
+    **Judge a play change on fresh deals too.**
+  - `SAMPLED_NT_LEAD_CARDS = 8`: a lead in notrump, either side's, still waits
+    for eight cards. With nine to choose from and no trump to cut a line short
+    it was the slowest card by far (1.3 s in Node, five or more on a phone) and
+    won next to nothing: the changed leads were better 74 times, worse 50.
+  - From ten cards the wait for the robots reaches 925 ms at p99 in Node,
+    about five times that on a phone: too slow. Even a check of the trump draw
+    alone was (`DRAW_LOOKAHEAD`, below).
 
 ## The play rules
 
@@ -258,6 +319,15 @@ user's boards behind most of them; the deal numbers are challenge deals.
   splits (`_trump_losers`). Drawing at a cost still draws. Exception: when the
   short trump hand is needed to ruff the long hand's extra cards, lead that suit
   for the ruff first.
+- `DRAW_LOOKAHEAD` (`ai_play`, off): with ten cards a hand
+  (`DRAW_LOOKAHEAD_CARDS`, trick 4) a trump `_draw_plan` would lead is checked
+  against the card led without the plan, both solved over the sampled layouts;
+  the other card goes when it takes more tricks. From trick 5 the sampled
+  search weighs every lead. On top of that search, on 4,000 fresh deals:
+  tricks given away -0.019 a board for the declaring side (t -3.6), -0.012 for
+  the defence, +1.8 points (t 2.0). Off because the longest wait at phone speed
+  went from 2.0 to 3.8 s (belted; 1.7 to 2.7 s in second highest), over K4's 3.
+  From 11 cards it takes seconds to minutes.
 - `DRAW_WIN_FIRST` (`_first_round_lost`): among trump leads within
   `DRAW_WIN_MARGIN` (0.25) losers of the best, lead the one least likely to lose
   the first round.
@@ -290,6 +360,11 @@ user's boards behind most of them; the deal numbers are challenge deals.
   tricks leading it now, V if they open it, and the suit with the most
   U + (U − V) is led. Declarer never picks trumps this way, and the defence in a
   suit contract keeps `_lead` (every version measured worse there).
+  `GAP_PARTNER_CARDS` (K6, 2026-12-23): `_lead`'s `_gap` leaves out partner's
+  cards in view, so declarer's dummy no longer counts as a defender's hand
+  (deal 92: declarer's 8♦ between dummy's 10♦ and 7♦ sent dummy to lead the
+  5♠, four tricks worse than the 7♠). A defender's view is dummy, an
+  opponent, so the defence's count is unchanged.
   `LIVE_LEAD` (skip a suit whose lead card is dead) is **off**: a dead lead
   spends a loser and keeps the live cards.
 
@@ -385,7 +460,7 @@ user's boards behind most of them; the deal numbers are challenge deals.
 
 - Six-card search (K5), once a move can stay under 0.5 s, likely by moving the
   endgame search into the WASM solver.
-- The sampled search earlier than trick 6, and for the defence's following
-  cards, once it is cheaper.
+- The sampled search from trick 4, once ten cards a hand are cheap enough for
+  a phone.
 - With no ruffs to take, experts lead something other than trumps first 36% of
   the time and the robots 13%; no rule for that yet.

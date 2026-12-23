@@ -14,25 +14,23 @@ first one's answer; that measured 1.45x cheaper than two separate solves, with
 identical results. Slow deals are never skipped or timed out, because that
 would bias the data towards easy deals.
 
-An optional Rust engine (research/solver-rs/, `--engine rust`) is a straight
-port of bridge/solver/search.py's production configuration, called as a
-subprocess per (deal, strain) task. It is not a redesign: same algorithm, same
-transposition table, same trick-first move ordering — the value is entirely
-from removing Python's interpreter overhead. Measured against bridge/solver's
-own trusted search on 50 random endings (6-10 cards each, tests/test_dd_dataset.py):
-identical answers throughout, 63-72x faster. On the exact full 13-card deal
-this module's Python engine was benchmarked on (seed 0): identical node count
-(55,633,842), identical table size (3,620,453 entries), identical answer
-(N/S=2/13), 67.0x faster (603.9s -> 9.0s). Build it once with
-`cargo build --release` in research/solver-rs/ before using --engine rust; a
-missing binary fails fast with a clear message rather than a confusing one.
+An optional Rust engine (research/solver-rs/, `--engine rust`), called as a
+subprocess per (deal, strain) task, gives the same answers. It searches in a
+way of its own (docs/SOLVER.md, "The Rust engine") and is held to the Python
+engine answer for answer (tests/test_solver_rust.py, tests/test_dd_dataset.py).
+On nine full-deal tasks of dd_pilot.jsonl that Python had solved it gave the
+same answers in 32 s where Python took 4,743 (2026-12-23; two machines, so
+150x is a rough figure).
+Build it once with `cargo build --release` in research/solver-rs/ before using
+--engine rust; a missing binary fails fast with a clear message rather than a
+confusing one.
 
 Output is JSON Lines, one record per (deal, strain), appended as each finishes,
 so a run can be stopped at any point and resumed without losing finished work:
 
     python research/dd_dataset.py --deals 25
     python research/dd_dataset.py --deals 25 --workers 6            # more, if RAM allows
-    python research/dd_dataset.py --deals 300 --engine rust         # ~67x faster per solve
+    python research/dd_dataset.py --deals 300 --engine rust         # ~150x faster per solve
 """
 from __future__ import annotations
 import argparse
@@ -450,7 +448,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                              "to compare strain choices; costs about a third more "
                              "compute per deal per extra fit")
     parser.add_argument('--engine', choices=('python', 'rust'), default='python',
-                        help="'rust' is a verified drop-in port, ~67x faster per solve "
+                        help="'rust' gives the same answers, ~150x faster per solve "
                              "(measured; see this file's module docstring) -- requires "
                              "`cargo build --release` in research/solver-rs/ first")
     args = parser.parse_args(argv)
@@ -465,8 +463,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.workers and args.workers > safe:
         print(f"warning: {args.workers} workers may exhaust memory; "
               f"about {safe} fit in the RAM free right now"
-              + (" (measured: Rust workers peak around 1.06 GB, close to the same "
-                 "budget -- native structs are NOT markedly cheaper here)"
+              + (" (a Rust worker's table takes up to 1 GB, the same budget)"
                  if args.engine == 'rust' else ''), flush=True)
 
     work_fn = _work if args.engine == 'python' else _work_rust

@@ -33,14 +33,28 @@ gives it. Auctions no table covers go to `_generic`, whose calls are read by
 only on the auction and the call, and partner reads a call exactly as the
 robot that made it meant it. The bid pad reads the same tables.
 
+Second highest, belted (``rulesets.BELTED``) bids this same system: Belt's
+auction and scoring, with second highest's trick rule (the owner's pick,
+2026-12-23). There a hand is valued in second highest's judgement points (JP:
+K = Q = 3, A = J = 10 = 9 = 1) instead of Belt points, and the tricks are
+second highest's (research/belted_bidding_study.py, 800 deals solved under
+that rule): in a fit, 0.127 a JP, 0.582 a trump past eight and 0.224 a
+shortness point, plus 5.16; in notrump 0.167 a JP plus 2.68. The tables keep
+their Belt-point numbers: a JP count is first turned into the Belt points that
+are as rare (`BELTED_EQUIVALENT`), so a hand opens there as often as here, and
+every range a call shows is turned back into JP, so its alert quotes JP and
+stays true of the hand. `Ctx` picks the unit from the auction's ruleset.
+
 Imports no RNG, and nothing from the second highest robots.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
 from bridge.auction import PARTNERS, PARTNERSHIP, PLAYERS, AuctionState
+from bridge.rulesets import BELTED
 from card import Card, SUIT_SYMBOLS, bid_index, parse_bid
 
 #: Belt points per card, fitted to Belt's double dummy tricks.
@@ -65,19 +79,78 @@ FORCED_ALERT = "Forced double: no suit to buy here."
 #: Tests set this: a hand that no call in a table fits is an error there.
 STRICT = False
 
+#: Second highest, belted's count: judgement points.
+JUDGEMENT_POINTS = {'K': 3, 'Q': 3, 'A': 1, 'J': 1, '10': 1, '9': 1}
+
+#: BELTED: the fewest JP as rare as N Belt points, for N = 0..30 (200,000
+#: random hands, research/belted_bidding_study.py, table 3). Past 30, one JP
+#: a Belt point.
+BELTED_EQUIVALENT = (0, 3, 4, 5, 6, 7, 7, 8, 9, 9, 10, 11, 12, 12, 13, 14, 14,
+                     15, 16, 16, 17, 18, 18, 19, 20, 21, 21, 22, 22, 23, 24)
+
+
+class Unit:
+    """How a ruleset counts a hand. `bp` (what the tables compare) is Belt
+    points; `shown` turns a Belt-point bound into the unit a call's alert
+    quotes (and partner reads), `points` counts a hand in that unit."""
+
+    def __init__(self, name: str, table: dict, equivalent: tuple | None, span: int):
+        self.name = name
+        self.table = table
+        self.equivalent = equivalent
+        #: How far above the bottom of an open range partner is counted.
+        self.span = span
+
+    def low(self, bp: int) -> int:
+        """The fewest points (this unit) of a hand with `bp`+ Belt points."""
+        if self.equivalent is None or bp <= 0:
+            return bp
+        if bp < len(self.equivalent):
+            return self.equivalent[bp]
+        return self.equivalent[-1] + bp - (len(self.equivalent) - 1)
+
+    def high(self, bp: int) -> int:
+        """The most points (this unit) of a hand with at most `bp` Belt points."""
+        if self.equivalent is None or bp >= MAX_BP:
+            return bp
+        return self.low(bp + 1) - 1
+
+    def bp(self, points: float) -> int:
+        """Belt points as rare as these points: the most N with low(N) <= them."""
+        if self.equivalent is None:
+            return int(points)
+        n = 0
+        while self.low(n + 1) <= points:
+            n += 1
+        return n
+
+
+BELT_UNIT = Unit('Belt points', BELT_POINTS, None, 12)
+JP_UNIT = Unit('JP', JUDGEMENT_POINTS, BELTED_EQUIVALENT, 9)
+#: The unit of the auction being read: `Ctx` sets it from the ruleset.
+_UNIT = BELT_UNIT
+
+
+def unit_for(ruleset: str | None) -> Unit:
+    return JP_UNIT if ruleset == BELTED else BELT_UNIT
+
 
 # ── Hands ────────────────────────────────────────────────────────────────────
 
 class Hand:
     """What the system counts in a hand."""
 
-    def __init__(self, cards: list[Card]):
+    def __init__(self, cards: list[Card], ruleset: str | None = None):
         self.cards = cards
+        self.unit = unit_for(ruleset)
         self.len = {s: sum(1 for c in cards if c.suit == s) for s in SUITS_UP}
-        exact = sum(BELT_POINTS.get(c.rank, 0.0) for c in cards)
+        exact = sum(self.unit.table.get(c.rank, 0.0) for c in cards)
+        #: The hand's points in its unit (Belt points, or JP): what alerts quote.
         self.exact_bp = exact
-        #: Whole Belt points (a half rounds down): every range is in these.
-        self.bp = int(exact)
+        self.points = int(exact)
+        #: Whole Belt points (a half rounds down), or the Belt points as rare
+        #: as its JP: every table compares these.
+        self.bp = self.unit.bp(exact)
         shape = sorted(self.len.values(), reverse=True)
         self.balanced = shape in ([4, 3, 3, 3], [4, 4, 3, 2], [5, 3, 3, 2])
 
@@ -89,8 +162,13 @@ class Hand:
         return sum(max(0, 3 - n) for s, n in self.len.items() if s != trump)
 
     def support(self, trump: str, partner_has: int) -> int:
-        """Support points for a raise: BP, shortness, and 2 a trump past eight."""
-        return self.bp + self.short(trump) + 2 * max(0, self.len[trump] + partner_has - 8)
+        """Support points for a raise: BP, shortness, and 2 a trump past eight.
+        In JP: shortness 2 a point and 5 a trump past eight (about what they're
+        worth in tricks there), turned into Belt points as rare."""
+        extra = max(0, self.len[trump] + partner_has - 8)
+        if self.unit.equivalent is not None:
+            return self.unit.bp(self.points + 2 * self.short(trump) + 5 * extra)
+        return self.bp + self.short(trump) + 2 * extra
 
     def stopper(self, suit: str) -> bool:
         h, n = self.honours(suit), self.len[suit]
@@ -126,8 +204,26 @@ class Option:
     test: Callable[[Hand], bool]
 
 
+_RANGE = re.compile(r'(\d+)-(\d+) (Belt|support) points')
+_FROM = re.compile(r'(\d+)\+ (Belt|support) points')
+
+
+def _shown_text(text: str) -> str:
+    """An alert's Belt-point numbers in the auction's unit."""
+    u = _UNIT
+    if u.equivalent is None:
+        return text
+
+    def name(kind: str) -> str:
+        return u.name if kind == 'Belt' else 'support points'
+    text = _RANGE.sub(lambda m: f'{u.low(int(m[1]))}-{u.high(int(m[2]))} {name(m[3])}', text)
+    return _FROM.sub(lambda m: f'{u.low(int(m[1]))}+ {name(m[2])}', text)
+
+
 def _m(text: str, lo: int = 0, hi: int = MAX_BP, **kw) -> Meaning:
-    return Meaning(text=text, lo=lo, hi=hi, **kw)
+    """A meaning whose numbers are written in Belt points: in JP they are
+    shown as the JP of the hands the test lets through."""
+    return Meaning(text=_shown_text(text), lo=_UNIT.low(lo), hi=_UNIT.high(hi), **kw)
 
 
 # ── The auction as this system reads it ──────────────────────────────────────
@@ -137,6 +233,8 @@ class Ctx:
     read in this system: what each seat has shown so far."""
 
     def __init__(self, auction: AuctionState, meanings: list[Meaning]):
+        global _UNIT
+        _UNIT = unit_for(auction.ruleset)
         self.a = auction
         self.calls = list(auction.calls)
         self.meanings = meanings
@@ -214,7 +312,8 @@ _READ_CACHE: dict = {}
 
 def read(auction: AuctionState) -> list[Meaning]:
     """Every call of the auction, read in this system."""
-    key = (auction.dealer, auction.vulnerability, tuple(c for _, c in auction.calls))
+    key = (auction.ruleset, auction.dealer, auction.vulnerability,
+           tuple(c for _, c in auction.calls))
     hit = _READ_CACHE.get(key)
     if hit is not None:
         return hit
@@ -266,8 +365,8 @@ def _unknown(ctx: Ctx, call: str) -> Meaning:
 # ── Estimates ────────────────────────────────────────────────────────────────
 
 def _expect(m: Meaning) -> float:
-    """Partner's likely Belt points from what they've shown."""
-    hi = min(m.hi, m.lo + 12)
+    """Partner's likely points (Belt points, or JP) from what they've shown."""
+    hi = min(m.hi, m.lo + _UNIT.span)
     return m.lo + 0.3 * (hi - m.lo)
 
 
@@ -280,11 +379,16 @@ def tricks(ctx: Ctx, h: Hand, strain: str, careful: bool = False) -> float:
     """Our side's tricks in `strain`, from my hand and what partner showed.
     `careful` counts partner near the bottom of their range."""
     p = ctx.shown[ctx.partner]
-    pbp = p.lo + 0.15 * (min(p.hi, p.lo + 12) - p.lo) if careful else _expect(p)
+    pbp = p.lo + 0.15 * (min(p.hi, p.lo + _UNIT.span) - p.lo) if careful else _expect(p)
+    fit = h.len[strain] + _partner_len(ctx, h, strain) if strain != 'NT' else 0
+    partner_short = 0.5 if p.balanced else 1.0
+    if h.unit.equivalent is not None:          # BELTED: second highest's tricks
+        if strain == 'NT':
+            return 0.167 * (h.exact_bp + pbp) + 2.68
+        return (0.127 * (h.exact_bp + pbp) + 0.582 * (fit - 8)
+                + 0.224 * (h.short(strain) + partner_short) + 5.16)
     if strain == 'NT':
         return (h.exact_bp + pbp - 9) / 2
-    fit = h.len[strain] + _partner_len(ctx, h, strain)
-    partner_short = 0.5 if p.balanced else 1.0
     total = h.exact_bp + pbp + 2 * (fit - 8) + h.short(strain) + partner_short
     return total / 3 - 0.2
 
@@ -707,8 +811,11 @@ def _contested_response(ctx: Ctx) -> list[Option] | None:
     raise_at = ctx.cheapest(os_)
     rl = int(raise_at[0])
     if os_ in MAJORS:
+        # The floor of 8 is in Belt points here, though the test counts support
+        # points; in JP shortness and length add more, so the floor is left off.
+        floor = 8 if rl == 2 and _UNIT is BELT_UNIT else 0
         opts.append(Option(raise_at, _m(f'3+ {S[os_]}, {"8" if rl == 2 else "10"}+ support '
-                                        f'points', 8 if rl == 2 else 0, min_len={os_: 3},
+                                        f'points', floor, min_len={os_: 3},
                                         kind='raise'),
                            lambda h: h.len[os_] >= 3 and h.support(os_, have) >= (8 if rl == 2 else 10)))
         if rl == 2:
@@ -998,7 +1105,7 @@ def bid_explained(player: str, hand: list[Card], auction: AuctionState) -> tuple
     meanings = read(auction)
     ctx = Ctx(auction, meanings)
     assert ctx.me == player, (player, ctx.me)
-    h = Hand(hand)
+    h = Hand(hand, auction.ruleset)
     opts = _options(ctx)
     if opts is not None:
         for o in opts:

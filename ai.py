@@ -5,7 +5,7 @@ from math import comb
 import re
 from game import legal_plays, resolve_trick, AuctionState, PARTNERSHIP, PARTNERS, PLAYERS
 import gib
-from bridge.rulesets import BELT
+from bridge.rulesets import BELT, BELTED
 
 _AI_TAG = '__ai__'
 
@@ -2844,18 +2844,30 @@ def _unplayed_values(suit: str, played: list[Card]) -> list[int]:
     return [v for v in _ALL_VALUES if v not in gone]
 
 
-def _gap(suit: str, hand: list[Card], played: list[Card]) -> int:
+#: `_gap` leaves out the cards of partner's hand in view: declarer's dummy, whose
+#: cards no opponent can play between declarer's two highest (K6; measurement
+#: switch). A defender's view is dummy, an opponent, so its count is unchanged.
+GAP_PARTNER_CARDS = True
+
+
+def _gap(suit: str, hand: list[Card], played: list[Card],
+         partner: list[Card] | None = None) -> int:
     """
     Cards strictly between my two highest in this suit that opponents could hold.
     A gap of 0 means no card can insert between my top and 2nd — safest lead.
+    `partner`: partner's cards in view (dummy's, for declarer), left out of the
+    count under GAP_PARTNER_CARDS.
     """
     mine = sorted([c.value() for c in hand if c.suit == suit], reverse=True)
     if len(mine) < 2:
         return 99   # singleton — avoid leading if possible
     top, second = mine[0], mine[1]
+    ours = {c.value() for c in hand if c.suit == suit}
+    if GAP_PARTNER_CARDS and partner:
+        ours |= {c.value() for c in partner if c.suit == suit}
     unplayed_not_mine = [
         v for v in _unplayed_values(suit, played)
-        if v not in {c.value() for c in hand if c.suit == suit}
+        if v not in ours
     ]
     return sum(1 for v in unplayed_not_mine if second < v < top)
 
@@ -3123,11 +3135,69 @@ def visible_hands(seat: str, contract: dict, hands: dict[str, list[Card]]) -> di
 
 
 
+# ── Declarer looks ahead before drawing trumps ────────────────────────────────
+#
+# `_draw_plan` weighs the trump suit alone: how many trump tricks each trump
+# lead loses. It never asks what the other suits need first (a ruff in the
+# short hand, a side suit set up while trumps still control it), and drawing
+# at the wrong time cost the declaring side 0.28 tricks a board (v0.1.17,
+# 199 deals), 0.23 of it at tricks 2 to 4. A look-ahead does ask: it deals
+# the robots' own sampled layouts (`_sampled_totals`) and solves each double
+# dummy for two cards only, the trump the plan leads and the card the hand
+# leads without the plan, and leads the other card when it takes more tricks
+# over the layouts. On 3,778 fresh boards' draws (research/draw_teacher.py)
+# it waited on one in five, right on the real deal three times for each time
+# wrong. No quick rule copies it (research/draw_rule_fit.py: the best fitted
+# rule gained on the boards it was found on and lost on the next 2,000), and
+# from 11 cards a hand it takes seconds to minutes, so it runs only from
+# DRAW_LOOKAHEAD_CARDS a hand down to where the sampled search starts: trick 4.
+# Off: there it still gained a little (2026-12-23, 4,000 fresh deals), but the
+# longest wait for the robots at phone speed went from 2.0 to 3.8 s.
+
+#: Declarer and dummy check a trump lead against the card they would lead
+#: without `_draw_plan`, over the sampled layouts (measurement switch).
+DRAW_LOOKAHEAD = False
+#: ...from this many cards a hand (10: trick 4, the sampled search weighing
+#: every lead from trick 5).
+DRAW_LOOKAHEAD_CARDS = 10
+#: Set while the look-ahead asks for the card led without the plan.
+_NO_DRAW_PLAN = False
+
+
 def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
             trump: str | None, played: list[Card],
             visible: dict[str, list[Card]] | None = None,
             history: list[list[tuple[str, Card]]] | None = None,
             shown: dict[str, dict[str, int]] | None = None) -> Card:
+    """The robots' card (`_ai_play`), and the trump-draw look-ahead
+    (DRAW_LOOKAHEAD) on top."""
+    global _NO_DRAW_PLAN
+    card = _ai_play(player, hand, trick, trump, played, visible, history, shown)
+    if not (DRAW_LOOKAHEAD and not trick and trump in SUITS and card.suit == trump
+            and not _NO_DRAW_PLAN and not _IN_PLAY_REPLAY and history is not None
+            and visible and PARTNERS[player] in visible
+            and SAMPLED_SEARCH_CARDS < len(hand) <= DRAW_LOOKAHEAD_CARDS):
+        return card
+    _NO_DRAW_PLAN = True
+    try:
+        other = _ai_play(player, hand, trick, trump, played, visible, history, shown)
+    finally:
+        _NO_DRAW_PLAN = False
+    if other == card:
+        return card
+    shown_ = shown if AUCTION_IN_PLAY else None
+    totals = _sampled_totals(player, hand, [], trump, played, visible, history,
+                             [card, other], shown_)
+    if totals and totals[other] > totals[card]:
+        return other
+    return card
+
+
+def _ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
+             trump: str | None, played: list[Card],
+             visible: dict[str, list[Card]] | None = None,
+             history: list[list[tuple[str, Card]]] | None = None,
+             shown: dict[str, dict[str, int]] | None = None) -> Card:
     """
     played:  all cards from completed previous tricks (card memory).
     visible: hands every seat can see, keyed by seat (dummy, once exposed).
@@ -3154,7 +3224,7 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
     if not trick:
         sure = ruffed = None
         draw = (_draw_plan(player, hand, trump, played, visible, history, shown, count=count)
-                if DRAW_TRUMPS else None)
+                if DRAW_TRUMPS and not _NO_DRAW_PLAN else None)
         choice = ((draw if isinstance(draw, Card) else None)
                   or (_entry_to_draw(player, hand, trump, played, visible, history, shown, count=count)
                       if ENTRY_TO_DRAW else None)
@@ -3196,7 +3266,8 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
             # (deal 102: the count chose the Q♣, the K♠ for dummy to ruff is
             # a trick better double dummy).
             if (RUFF_NOT_DRAW and not isinstance(draw, Card)
-                    and trump in (choice.suit, _lead(hand, trump, played).suit)):
+                    and trump in (choice.suit, _lead(hand, trump, played,
+                                              (visible or {}).get(PARTNERS[player])).suit)):
                 ruff = _ruff_for_idle_trump(player, hand, trump, played, visible,
                                             count=count, defence_trumps=True)
                 if ruff is not None:
@@ -3273,10 +3344,7 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
 
     if (not searched and SAMPLED_SEARCH
             and history is not None and visible and len(legal) > 1
-            and (len(hand) <= SAMPLED_SEARCH_CARDS if PARTNERS[player] in visible
-                 else (SAMPLED_DEFENCE_LEAD and not trick
-                       and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT)
-                       and len(hand) <= SAMPLED_DEFENCE_CARDS))):
+            and len(hand) <= _sampled_from(player, trick, trump, visible)):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
         if totals:
@@ -4614,7 +4682,8 @@ _REPLAY_AUCTIONS = 8
 def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
     """How many of `seat`'s calls in `auction` (`shown['auction']`), from the
     first, the robots' bidder makes holding these thirteen `cards`. A Belt
-    auction (`belt.play` marks it) is asked of the Belt bidder."""
+    auction (`belt.play` and `belt.belted_play` mark it) is asked of the
+    Belt bidder."""
     calls = auction['calls']
     ruleset = auction.get('ruleset')
     key = auction.get('_key')
@@ -4632,7 +4701,7 @@ def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
         return memo[memo_key]
     alerts = auction['alerts']
     bidder = ai_bid_explained
-    if ruleset == BELT:
+    if ruleset in (BELT, BELTED):
         import belt                      # belt imports this module
         bidder = belt.bid_explained
     state = AuctionState(dealer=calls[0][0], vulnerability=auction['vulnerability'],
@@ -4843,10 +4912,25 @@ SAMPLED_DEFENCE_LEAD = True
 #: blocked South's K-T-8-5; the suit plan hands out entries for free, the
 #: solved layouts don't) (measurement switch).
 SAMPLED_DEFENCE_LEAD_NT = True
-#: ...from this many cards in hand.
-SAMPLED_DEFENCE_CARDS = 8
+#: ...and a defender's follow, ruff or discard too, any strain (measurement
+#: switch). Following and discarding, the defence played `_middle_play`'s and
+#: `_play_last`'s card: the cheapest that keeps or gives up this trick, and the
+#: lowest side card when void. Neither asks what the card does to the rest of
+#: the hand, nor reads dummy beyond this trick; in tricks 6 to 9 those cards
+#: gave away 0.35 tricks a board (v0.1.17, 199 deals), more than the leads.
+#: Not while the endgame replays partner's discards (`_plays_alike`): there
+#: partner's robot would run its own search for every layout, 939 solves on
+#: one card at the table server; the replay asks partner's rules instead.
+SAMPLED_DEFENCE_PLAY = True
+#: ...from this many cards in hand (9: trick 5).
+SAMPLED_DEFENCE_CARDS = 9
 #: The most cards a hand at which the sampled search starts.
-SAMPLED_SEARCH_CARDS = 8
+SAMPLED_SEARCH_CARDS = 9
+#: ...but a lead in notrump, either side's, only from this many: with nine
+#: cards to choose from and no trump to end a line early it was the slowest
+#: card by far, and won next to nothing (2026-12-23, 4,000 fresh deals: the
+#: changed leads were better 74 times and worse 50).
+SAMPLED_NT_LEAD_CARDS = 8
 #: Layouts dealt for each decision.
 SAMPLED_LAYOUTS = 16
 #: How many candidate deals the generator tries for each layout it keeps.
@@ -4856,6 +4940,20 @@ SAMPLED_TRIES = 40
 #: trick. None: the endgame search's own `_bit_search` (exact, slower than
 #: the Rust solver research/ plugs in, same values).
 SAMPLED_SOLVER = None
+
+
+def _sampled_from(player: str, trick: list[tuple[str, Card]], trump: str | None,
+                  visible: dict[str, list[Card]]) -> int:
+    """The most cards in hand at which the sampled search picks this card, 0
+    where it never does."""
+    if PARTNERS[player] in visible:
+        cards = SAMPLED_SEARCH_CARDS
+    elif trick:
+        cards = SAMPLED_DEFENCE_CARDS if SAMPLED_DEFENCE_PLAY and not _IN_PLAY_REPLAY else 0
+    else:
+        cards = (SAMPLED_DEFENCE_CARDS
+                 if SAMPLED_DEFENCE_LEAD and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT) else 0)
+    return cards if trick or trump in SUITS else min(cards, SAMPLED_NT_LEAD_CARDS)
 
 
 def _bit_solver(hands: dict, trick: list, leader: str, trump: str | None,
@@ -5092,6 +5190,17 @@ NO_FUTILE_DRAW = True
 #: the draw anyway and they stop a suit (measurement switch).
 LAST_TRUMP_CONTROL = True
 
+# A draw that costs trump tricks has a price, and the plan never weighs it
+# against anything. A look-ahead over the sampled layouts (both the draw
+# and the card the hand leads without it, solved double dummy;
+# research/draw_teacher.py) judged 3,778 draws on fresh boards: where the
+# best trump was expected to lose two or more trump tricks, leading the
+# other card was better on the real deal more often than not.
+
+#: Declaring side doesn't lead trumps when the best draw is expected to lose
+#: this many trump tricks or more; 99.0: off (measurement setting).
+DRAW_LOSS_MAX = 99.0
+
 #: `_draw_plan`'s answer when drawing would gain nothing.
 _FUTILE_DRAW = object()
 
@@ -5318,6 +5427,8 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
         near = [t for t in scored if t[0] <= best[0] + DRAW_WIN_MARGIN]
         best = min(near, key=lambda t: (t[2],) + t[:2] + (t[3],))
     if NO_FUTILE_DRAW and len(outstanding) >= 2 and best[0] >= len(outstanding):
+        return _FUTILE_DRAW
+    if best[0] >= DRAW_LOSS_MAX:
         return _FUTILE_DRAW
     if (LAST_TRUMP_CONTROL and len(outstanding) == 1 and best[0] >= 1
             and len(mine) <= 1 and len(theirs_partner) <= 1
@@ -6303,9 +6414,11 @@ def _ruff_for_idle_trump(player: str, hand: list[Card], trump: str | None,
     return min(cards, key=lambda c: (c.value(), SUITS.index(c.suit))).suit if cards else None
 
 
-def _lead(hand: list[Card], trump: str | None, played: list[Card]) -> Card:
+def _lead(hand: list[Card], trump: str | None, played: list[Card],
+          partner: list[Card] | None = None) -> Card:
     """
     Pick the best suit using gap analysis, then lead its 2nd-highest card.
+    `partner`: partner's cards in view, for `_gap`.
     """
     groups: dict[str, list[Card]] = {}
     for c in hand:
@@ -6318,7 +6431,7 @@ def _lead(hand: list[Card], trump: str | None, played: list[Card]) -> Card:
         return cards[min(1, len(cards) - 1)]
 
     def suit_score(s: str) -> tuple:
-        g = _gap(s, hand, played)
+        g = _gap(s, hand, played, partner)
         is_trump_penalty = 1 if (trump in SUITS and s == trump) else 0
         dead = 1 if LIVE_LEAD and _dead(lead_from(s), hand, gone) else 0
         return (-dead, -g, -is_trump_penalty, len(groups[s]), SUITS.index(s))
@@ -6572,7 +6685,7 @@ def _count_discard(player: str, hand: list[Card], trick: list[tuple[str, Card]],
 def _fallback_lead(player: str, hand: list[Card], trump: str | None, played: list[Card],
                    visible: dict[str, list[Card]] | None, count: TableCount) -> Card:
     """`_lead`, its suit chosen from the count where it can be."""
-    choice = _lead(hand, trump, played)
+    choice = _lead(hand, trump, played, (visible or {}).get(PARTNERS[player]))
     if COUNT_LEAD:
         choice = _count_lead(player, hand, trump, visible, choice, count) or choice
     return choice

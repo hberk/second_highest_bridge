@@ -12,7 +12,7 @@
   import Strain from '../components/Strain.svelte';
   import { MAX_LIN_BYTES, fromLinFile, toLin, toLinFile } from '../lin';
   import { MAX_SAVED_BOARDS } from '../saves';
-  import { AUTO_CARDS, DdAnalysis } from '../dd/analysis.svelte';
+  import { DdAnalysis } from '../dd/analysis.svelte';
   import { DdTable, dealKey, parOf } from '../dd/table.svelte';
   import DdTricks from '../components/DdTricks.svelte';
   import { trickTaken, winningSoFar } from '../trickText';
@@ -437,11 +437,12 @@
           <span class="dd-error">Double dummy: {dd.error}</span>
           {#if dd.canRetry}<button class="chip-btn" onclick={() => dd?.retry()}>Try again</button>{/if}
         {:else}
-          <span>Double dummy: {dd.doneFrom > firstTrick ? (dd.running ? 'starting…' : 'not analysed yet') : dd.doneFrom === firstTrick ? `trick ${firstTrick}` : `tricks ${dd.doneFrom}–${firstTrick}`}{#if dd.running}<span class="dd-dim">&nbsp;· working on {dd.doneFrom - 1}…</span>{/if}</span>
-          <!-- Tricks 1-2 wait for a tap, on a claimed board too (it may stop
-               before the automatic range even starts). -->
-          {#if !dd.deep && dd.doneFrom > 1 && !dd.running}
-            <button class="chip-btn" onclick={() => dd?.deeper()}>Add tricks 1–{Math.min(13 - AUTO_CARDS, firstTrick)} (minutes)</button>
+          {@const before = dd.doneFrom - 1 === 1 ? '1' : `1–${dd.doneFrom - 1}`}
+          <!-- Tricks 1-2 are solved in the background (dd/early.svelte.ts)
+               from when the board ended; the rest as the board is shown. -->
+          <span>Double dummy: {dd.doneFrom > firstTrick ? (dd.running || dd.earlyRunning ? 'starting…' : 'not analysed yet') : dd.doneFrom === firstTrick ? `trick ${firstTrick}` : `tricks ${dd.doneFrom}–${firstTrick}`}{#if dd.doneFrom > 1 && dd.doneFrom <= firstTrick && (dd.running || dd.earlyRunning)}<span class="dd-dim">&nbsp;· {before} solving…</span>{/if}</span>
+          {#if dd.doneFrom > 1 && !dd.running && !dd.earlyRunning}
+            <button class="chip-btn" onclick={() => dd?.retryEarly()}>Try again</button>
           {/if}
         {/if}
       </div>
@@ -539,7 +540,7 @@
           <p class="caption">No card cost a trick{dd.doneFrom > 1 ? ` from trick ${dd.doneFrom} on` : ''}.</p>
         {/if}
         {#if dd.doneFrom > 1}
-          <p class="caption">{dd.running ? 'Still analysing: earlier tricks are added as they finish.' : `Tricks 1–${dd.doneFrom - 1} aren't analysed yet.`}</p>
+          <p class="caption">{dd.doneFrom === 2 ? 'Trick 1' : `Tricks 1–${dd.doneFrom - 1}`} {dd.running || dd.earlyRunning ? 'still solving.' : 'not solved yet.'}</p>
         {/if}
       </div>
     {/if}

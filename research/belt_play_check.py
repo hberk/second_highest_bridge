@@ -165,7 +165,8 @@ def main() -> int:
     with ProcessPoolExecutor(a.workers) as pool, out.open('a') as sink:
         jobs = [pool.submit(play_one, d, sets) for d in todo]
         for k, job in enumerate(as_completed(jobs), 1):
-            board = {'robot_version': version, **job.result()}
+            # Through JSON, as a resumed board reads back: calls are lists, not tuples.
+            board = json.loads(json.dumps({'robot_version': version, **job.result()}))
             have[board['deal_id']] = board
             sink.write(json.dumps(board) + '\n')
             sink.flush()
