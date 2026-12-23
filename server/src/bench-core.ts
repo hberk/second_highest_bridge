@@ -10,7 +10,7 @@ import { clearPositionMemo, setSampledSolver } from '../../frontend/src/lib/engi
 import { PLAYERS } from '../../frontend/src/lib/engine/auction';
 import { SUITS, value, type Card, type Suit } from '../../frontend/src/lib/engine/card';
 import { setBeltSolver } from '../../frontend/src/lib/engine/belt';
-import { BELT } from '../../frontend/src/lib/engine/rulesets';
+import { BELT, type Ruleset } from '../../frontend/src/lib/engine/rulesets';
 import { wasmSampledSolver } from '../../frontend/src/lib/dd/sampled';
 import { DdSolver } from '../../frontend/src/lib/dd/solver';
 import { prng } from '../../frontend/src/lib/meanings';
@@ -52,12 +52,13 @@ export async function useWasm(bytes: BufferSource, record?: (line: string) => vo
   setBeltSolver(wasmSampledSolver(dd, BELT));
 }
 
-export function runBench(boards: number, afterBoard: (n: number) => void = () => {}): BenchResult {
+export function runBench(boards: number, ruleset: Ruleset | null = null,
+  afterBoard: (n: number) => void = () => {}): BenchResult {
   const out: BenchResult = { calls: [], cards: [], waits: [], boards: [], slow: [], digest: '' };
   let digest = 2166136261;
   const readings: Readings = new Map();
   const ctx: Context = { now: 0, connected: () => true, awaySince: () => null, random: prng(1000) };
-  const s = newTable('bench', 0);
+  const s = newTable('bench', 0, ruleset);
   addPlayer(s, 'host', '', 'host', 0);
   applyIntent(s, 'host', { type: 'sit', seat: 'South' }, ctx);
   // The host deals from South, and a robot plays South too: every seat is a
