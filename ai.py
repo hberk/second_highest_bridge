@@ -3150,12 +3150,13 @@ def visible_hands(seat: str, contract: dict, hands: dict[str, list[Card]]) -> di
 # wrong. No quick rule copies it (research/draw_rule_fit.py: the best fitted
 # rule gained on the boards it was found on and lost on the next 2,000), and
 # from 11 cards a hand it takes seconds to minutes, so it runs only from
-# DRAW_LOOKAHEAD_CARDS a hand down to where the sampled search starts.
+# DRAW_LOOKAHEAD_CARDS a hand down to where the sampled search starts: trick 4.
 
 #: Declarer and dummy check a trump lead against the card they would lead
 #: without `_draw_plan`, over the sampled layouts (measurement switch).
-DRAW_LOOKAHEAD = False
-#: ...from this many cards a hand (10: tricks 4 and 5).
+DRAW_LOOKAHEAD = True
+#: ...from this many cards a hand (10: trick 4, the sampled search weighing
+#: every lead from trick 5).
 DRAW_LOOKAHEAD_CARDS = 10
 #: Set while the look-ahead asks for the card led without the plan.
 _NO_DRAW_PLAN = False

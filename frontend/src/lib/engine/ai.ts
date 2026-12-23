@@ -2383,8 +2383,9 @@ export function visibleHands(seat: Seat, contract: { dummy: Seat; declarer: Seat
 
 /** Declarer and dummy check a trump lead against the card they would lead
  *  without `drawPlan`, over the sampled layouts (see ai.py's DRAW_LOOKAHEAD). */
-export let DRAW_LOOKAHEAD = false;
-/** ...from this many cards a hand (10: tricks 4 and 5). */
+export let DRAW_LOOKAHEAD = true;
+/** ...from this many cards a hand (10: trick 4, the sampled search weighing
+ *  every lead from trick 5). */
 export let DRAW_LOOKAHEAD_CARDS = 10;
 /** For measurements and tests: the switch as ai.py's is set. */
 export function setDrawLookahead(on: boolean, cards = DRAW_LOOKAHEAD_CARDS): void {
