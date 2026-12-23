@@ -7,7 +7,8 @@
 //! the endgame is cheap and fills the table the earlier tricks reuse.
 //!
 //! Input words: [leader seat, trump (0-3 = C D H S, 4 = notrump; plus
-//! HIGHEST_FLAG for BELT, where the highest card wins), table slots,
+//! HIGHEST_FLAG for BELT, where the highest card wins, and KEEP_FLAG to keep
+//! the last board's table), table slots,
 //! play count, then each seat's hand as two words (low 32 bits, high 20),
 //! North East South West, then the plays as card numbers (13 * suit + rank,
 //! rank 0 = the 2), in play order]. Seats are 0-3 = North East South West.
@@ -28,6 +29,13 @@ use std::cell::RefCell;
 
 /// Set in the trump word to solve under BELT's rule (the highest card wins).
 const HIGHEST_FLAG: u32 = 0x100;
+/// Set in the trump word to keep the last board's table when this one has
+/// the same trump, rule and table size: the robots' sampled search loads a
+/// layout of the unseen cards at a time, and the layouts share most of their
+/// positions. A table entry bounds the tricks from a position (its ranks
+/// compressed to their order among the live cards), whatever deal it came
+/// from, so keeping it changes no value, only the time.
+const KEEP_FLAG: u32 = 0x200;
 
 struct Board {
     engine: Search<'static>,
@@ -36,6 +44,8 @@ struct Board {
     /// The deal before any play, for `value`.
     hands: [u64; 4],
     trump: Option<u32>,
+    highest: bool,
+    limit: usize,
 }
 
 thread_local! {
@@ -70,13 +80,14 @@ pub extern "C" fn output() -> *const u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn load() -> i32 {
     let words = INPUT.with(|b| b.borrow().clone());
-    BOARD.with(|b| *b.borrow_mut() = None);
+    let last = BOARD.with(|b| b.borrow_mut().take());
     if words.len() < 12 {
         return -1;
     }
     let (leader, rule_word, limit, count) = (words[0], words[1], words[2], words[3] as usize);
     let highest = rule_word & HIGHEST_FLAG != 0;
-    let trump_word = rule_word & !HIGHEST_FLAG;
+    let keep = rule_word & KEEP_FLAG != 0;
+    let trump_word = rule_word & !(HIGHEST_FLAG | KEEP_FLAG);
     if leader > 3 || trump_word > 4 || words.len() != 12 + count || count > 52 {
         return -1;
     }
@@ -109,14 +120,14 @@ pub extern "C" fn load() -> i32 {
     if position.moves() != 0 {
         positions.push(position);
     }
-    BOARD.with(|b| {
-        *b.borrow_mut() = Some(Board {
-            engine: Search::preallocated(trump, sh, limit.max(1) as usize),
-            positions,
-            hands,
-            trump,
-        })
-    });
+    let limit = limit.max(1) as usize;
+    let engine = match last {
+        Some(board) if keep && board.trump == trump && board.highest == highest && board.limit == limit => {
+            board.engine
+        }
+        _ => Search::preallocated(trump, sh, limit),
+    };
+    BOARD.with(|b| *b.borrow_mut() = Some(Board { engine, positions, hands, trump, highest, limit }));
     0
 }
 

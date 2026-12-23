@@ -70,7 +70,8 @@ npm install
 npm test           # real sockets on a random port, a temp SQLite file
 npm run check      # tsc
 npm run dev        # build and run on :8787 (BRIDGE_DEV=1 ALLOWED_ORIGINS=http://localhost:5173)
-npm run bench      # robot decision times and retained memory, 200 boards
+npm run bench      # robot decision times and retained memory, 200 boards, same-cards hash
+npm run bench:phone  # the same boards in Chromium at 4x CPU slowdown (needs Playwright)
 ```
 
 ```bash

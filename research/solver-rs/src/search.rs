@@ -790,9 +790,25 @@ impl<'a> Search<'a> {
     /// binary search per card (bench_cards, 10 deals, tricks 1-3, one Search
     /// kept through the hand): identical values, 1.15x fewer nodes median
     /// (1.03x-1.80x), 1.14x less time.
+    ///
+    /// A card next to a lower one of the same hand, with no card in another
+    /// hand or on the table between them, is worth what that one is (the
+    /// search's own `distinct_moves`), so it is copied, not solved again.
     pub fn card_values(&mut self, position: &Position, mut guess: Option<i32>) -> Vec<(u32, i32)> {
         let mut out = Vec::new();
-        for card in cards_in(position.moves()) {
+        let moves = position.moves();
+        let mut table: u64 = 0;
+        for i in 0..position.trick_len as usize {
+            table |= 1u64 << position.trick[i];
+        }
+        let distinct = self.distinct_moves(&position.hands, position.to_act() as usize, moves, table);
+        let mut last_in_suit = [0i32; 4];
+        for card in cards_in(moves) {
+            let suit = suit_of(card) as usize;
+            if distinct & (1u64 << card) == 0 {
+                out.push((card, last_in_suit[suit]));
+                continue;
+            }
             let (after, winner) = position.play(card, self.sh);
             let gained = match winner {
                 Some(w) if NS_SEATS.contains(&w) => 1,
@@ -803,6 +819,7 @@ impl<'a> Search<'a> {
                 None => self.value(&after),
             };
             out.push((card, gained + rest));
+            last_in_suit[suit] = gained + rest;
             guess = Some(gained + rest);
         }
         out

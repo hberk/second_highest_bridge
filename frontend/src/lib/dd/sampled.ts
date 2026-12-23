@@ -8,7 +8,7 @@ import { DdSolver } from './solver';
 
 /** Table slots for one sampled layout: eight cards a hand needs few, and a
  *  full table costs time, never a value. 65,536 slots is about 1.5 MB. */
-export const SAMPLED_TABLE_LIMIT = 65_536;
+export const SAMPLED_TABLE_LIMIT = 262_144;
 
 const key = (c: Card): string => `${c.rank}${c.suit}`;
 
@@ -16,7 +16,7 @@ export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): 
   return (hands, trick, leader, trump, legal) => {
     const plays = [...trick.map(([, c]) => c), legal[0]];
     dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays, ruleset },
-      SAMPLED_TABLE_LIMIT);
+      SAMPLED_TABLE_LIMIT, true);
     const values = dd.analyse(trick.length);
     const out = new Map<string, number>();
     for (const c of legal) out.set(key(c), values.get(key(c))!);

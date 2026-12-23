@@ -3008,6 +3008,7 @@ export function clearPositionMemo(): void {
   POSITION_MEMO.clear();
   RELATIVE_SUITS.clear();
   REPLAY_MEMO.clear();
+  SUIT_PLAN_MEMO.clear();
 }
 
 const cardOrder = (c: Card): number[] => [suitIndex(c.suit), value(c)];
@@ -4640,58 +4641,155 @@ export const DEFENDER_SUIT_PLAN = true;
 export const SUIT_PLAN_MAX_UNSEEN = 9;
 
 const RUFF = -1;                          // ai.py's _RUFF: a void seat ruffs
-type PlanCard = number | null;            // a value, a discard (null) or RUFF
-type PlanHands = readonly [Trumps, Trumps, Trumps, Trumps];
-const SUIT_PLAN_MEMO = new Map<string, number>();
+export type PlanCard = number | null;            // a value, a discard (null) or RUFF
+export type PlanHands = readonly [Trumps, Trumps, Trumps, Trumps];
+/** The suit plan's solved positions, by `planKey`. Values are exact, so this
+ *  changes no card, only the time. Cleared with the position memory. */
+const SUIT_PLAN_MEMO = new Map<number, number>();
 
-function planOptions(seat: number, hands: PlanHands, ruffs: readonly boolean[]): PlanCard[] {
-  const cards = hands[seat];
-  if (cards.length) return distinct(cards, hands.flatMap((h, k) => (k === seat ? [] : h)));
-  return ruffs[seat] ? [null, RUFF] : [null];
-}
+// The suit plan runs on bit masks (bit v: the card of value v), with each
+// trick searched alpha-beta: the same values as ai.py's `_plan_trick` and
+// `_plan_suit`, which build lists and sort them at every card. The fallback
+// lead and the declaring side's discards play out every suit over every
+// layout of its unseen cards, and that was most of the robots' slowest cards
+// (2026-12-23, `npm run bench` in server/).
+const NO_CARD = -2;                       // a discard (ai.py's None)
 
-function planTrick(hands: PlanHands, ruffs: readonly boolean[], plays: [number, PlanCard][],
-  order: number[], memo: Map<string, number>): number {
-  if (plays.length === 4) {
-    const ruffers = plays.filter(([, c]) => c === RUFF).map(([seat]) => seat);
-    let winner: number;
-    if (ruffers.length) winner = ruffers[0];
-    else {
-      const ranked = plays.filter(([, c]) => c !== null)
-        .map(([seat, c]) => [c as number, seat] as const)
-        .sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-      winner = ranked.length === 1 ? ranked[0][1] : ranked[ranked.length - 2][1];
-    }
-    const put = new Map(plays);
-    const left = [0, 1, 2, 3].map((k) => hands[k].filter((v) => v !== put.get(k))) as unknown as PlanHands;
-    if (winner === 0 || winner === 2) return 1 + planSuit(left, ruffs, winner, memo);
-    return planSuit(left, ruffs, null, memo);
+/** The cards `seat` may play: one from each run of its own (as `distinct`),
+ *  or a discard and, where it can, a ruff. Into `out`; returns the count. */
+function planMoves(seat: number, m: Int32Array, ruffs: number, out: Int32Array): number {
+  const own = m[seat];
+  if (!own) {
+    out[0] = NO_CARD;
+    if (ruffs & (1 << seat)) { out[1] = RUFF; return 2; }
+    return 1;
   }
-  const seat = order[plays.length];
-  const values = planOptions(seat, hands, ruffs)
-    .map((c) => planTrick(hands, ruffs, [...plays, [seat, c]], order, memo));
-  return seat === 0 || seat === 2 ? Math.max(...values) : Math.min(...values);
+  const others = (m[0] | m[1] | m[2] | m[3]) & ~own;
+  let n = 0;
+  let previous = -1;
+  for (let v = 0; v < 13; v++) {
+    if (!(own & (1 << v))) continue;
+    // Keep v unless the card below it in this hand is next to it, none of
+    // the others' cards in between.
+    if (previous < 0 || (others & ((1 << v) - (1 << (previous + 1))))) out[n++] = v;
+    previous = v;
+  }
+  return n;
 }
 
-/** Defence tricks in the suit, seats 0 and 2 the defence (see ai.py `_plan_suit`). */
-function planSuit(hands: PlanHands, ruffs: readonly boolean[], leader: number | null,
-  memo: Map<string, number>): number {
-  if (!hands[0].length && !hands[2].length) return 0;
-  if (leader !== null && !hands[leader].length) leader = 2 - leader;
-  const order = new Map(hands.flat().sort((a, b) => a - b).map((v, i) => [v, i]));
-  const key = `${hands.map((h) => h.map((v) => order.get(v)).join(',')).join('|')}|${ruffs.map(Number).join('')}|${leader}`;
+/** The memo key of a position: the owner of each card, lowest first (only
+ *  the order of the cards matters), then the ruffs and the leader. */
+function planKey(m: Int32Array, ruffs: number, leader: number): number {
+  const all = m[0] | m[1] | m[2] | m[3];
+  let owners = 0;
+  let n = 0;
+  for (let v = 0; v < 13; v++) {
+    const bit = 1 << v;
+    if (!(all & bit)) continue;
+    owners = owners * 4 + (m[1] & bit ? 1 : m[2] & bit ? 2 : m[3] & bit ? 3 : 0);
+    n++;
+  }
+  return ((owners * 16 + n) * 16 + ruffs) * 4 + (leader + 1);
+}
+
+const popCount = (x: number): number => {
+  let n = 0;
+  for (; x; x &= x - 1) n++;
+  return n;
+};
+
+/** Defence tricks from here, `count` cards of the trick down (seats in
+ *  `order`, cards in `cards`), searched within (alpha, beta): exact inside
+ *  it, a bound outside it. */
+function planTrickBits(m: Int32Array, ruffs: number, order: readonly number[], cards: Int32Array,
+  count: number, alpha: number, beta: number, memo: Map<number, number>): number {
+  if (count === 4) {
+    let winner = -1;
+    for (let k = 0; k < 4; k++) if (cards[k] === RUFF) { winner = order[k]; break; }
+    if (winner < 0) {
+      let top = -1, second = -1, topSeat = -1, secondSeat = -1;
+      for (let k = 0; k < 4; k++) {
+        const v = cards[k];
+        if (v < 0) continue;
+        if (v > top) { second = top; secondSeat = topSeat; top = v; topSeat = order[k]; }
+        else if (v > second) { second = v; secondSeat = order[k]; }
+      }
+      winner = second < 0 ? topSeat : secondSeat;
+    }
+    const left = new Int32Array(m);
+    for (let k = 0; k < 4; k++) if (cards[k] >= 0) left[order[k]] &= ~(1 << cards[k]);
+    if (winner === 0 || winner === 2) return 1 + planSuitBits(left, ruffs, winner, memo);
+    return planSuitBits(left, ruffs, -1, memo);
+  }
+  const seat = order[count];
+  const moves = new Int32Array(13);
+  const n = planMoves(seat, m, ruffs, moves);
+  const defence = seat === 0 || seat === 2;
+  let best = defence ? -Infinity : Infinity;
+  for (let k = 0; k < n; k++) {
+    cards[count] = moves[k];
+    const v = planTrickBits(m, ruffs, order, cards, count + 1, alpha, beta, memo);
+    if (defence) {
+      if (v > best) best = v;
+      if (best > alpha) alpha = best;
+    } else {
+      if (v < best) best = v;
+      if (best < beta) beta = best;
+    }
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+/** Defence tricks in the suit, exact (ai.py `_plan_suit`); leader -1: the
+ *  defence leads from whichever hand does better. */
+function planSuitBits(m: Int32Array, ruffs: number, leader: number, memo: Map<number, number>): number {
+  if (!m[0] && !m[2]) return 0;
+  if (leader >= 0 && !m[leader]) leader = 2 - leader;
+  const key = planKey(m, ruffs, leader);
   const hit = memo.get(key);
   if (hit !== undefined) return hit;
-  const leaders = leader !== null ? [leader] : [0, 2].filter((k) => hands[k].length);
+  // The defence leads every trick, so it takes at most one a card it holds.
+  const most = popCount(m[0]) + popCount(m[2]);
+  const cards = new Int32Array(4);
+  const moves = new Int32Array(13);
   let best = 0;
-  for (const lead0 of leaders) {
-    const seats = [0, 1, 2, 3].map((k) => (lead0 + k) % 4);
-    for (const c of planOptions(lead0, hands, ruffs)) {
-      best = Math.max(best, planTrick(hands, ruffs, [[lead0, c]], seats, memo));
+  for (const lead0 of leader >= 0 ? [leader] : [0, 2]) {
+    if (!m[lead0] || best >= most) continue;
+    const order = PLAN_ORDERS[lead0];
+    const n = planMoves(lead0, m, ruffs, moves);
+    for (let k = 0; k < n && best < most; k++) {
+      cards[0] = moves[k];
+      best = Math.max(best, planTrickBits(m, ruffs, order, cards, 1, best, Infinity, memo));
     }
   }
   memo.set(key, best);
   return best;
+}
+
+const PLAN_ORDERS = [0, 1, 2, 3].map((lead) => [0, 1, 2, 3].map((k) => (lead + k) % 4));
+
+const planMasks = (hands: PlanHands): Int32Array => {
+  const m = new Int32Array(4);
+  for (let k = 0; k < 4; k++) for (const v of hands[k]) m[k] |= 1 << v;
+  return m;
+};
+const ruffBits = (ruffs: readonly boolean[]): number =>
+  (ruffs[0] ? 1 : 0) | (ruffs[1] ? 2 : 0) | (ruffs[2] ? 4 : 0) | (ruffs[3] ? 8 : 0);
+
+/** Defence tricks from here, the trick under way with `plays` (seat, card),
+ *  seats in `order` (ai.py `_plan_trick`). */
+export function planTrick(hands: PlanHands, ruffs: readonly boolean[], plays: [number, PlanCard][],
+  order: number[], memo: Map<number, number>): number {
+  const cards = new Int32Array(4);
+  plays.forEach(([, c], k) => { cards[k] = c === null ? NO_CARD : c; });
+  return planTrickBits(planMasks(hands), ruffBits(ruffs), order, cards, plays.length, -Infinity, Infinity, memo);
+}
+
+/** Defence tricks in the suit, seats 0 and 2 the defence (see ai.py `_plan_suit`). */
+export function planSuit(hands: PlanHands, ruffs: readonly boolean[], leader: number | null,
+  memo: Map<number, number>): number {
+  return planSuitBits(planMasks(hands), ruffBits(ruffs), leader === null ? -1 : leader, memo);
 }
 
 /** The card of `choice`'s suit that takes the most tricks in it, or null (see ai.py). */

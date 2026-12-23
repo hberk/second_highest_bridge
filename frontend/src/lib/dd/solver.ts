@@ -34,6 +34,8 @@ export interface PlayedBoard {
 
 /** Set in the trump word for BELT's rule (wasm/src/lib.rs HIGHEST_FLAG). */
 const HIGHEST_FLAG = 0x100;
+/** In the trump word: keep the last board's table (wasm/src/lib.rs KEEP_FLAG). */
+const KEEP_FLAG = 0x200;
 
 const index = (c: Card): number => 13 * SUITS.indexOf(c.suit) + RANKS.indexOf(c.rank);
 const fromIndex = (i: number): string => `${RANKS[i % 13]}${SUITS[Math.floor(i / 13)]}`;
@@ -49,10 +51,14 @@ export class DdSolver {
     return new DdSolver(await WebAssembly.instantiate(await WebAssembly.compile(bytes), {}));
   }
 
-  /** Load a board. Throws, naming the problem, on one the solver can't read. */
-  load(board: PlayedBoard, limit = TABLE_LIMIT): void {
+  /** Load a board. Throws, naming the problem, on one the solver can't read.
+   *  `keep`: keep the last board's table if it has the same strain, rule and
+   *  `limit` (the sampled search's layouts share most positions); a table
+   *  only bounds a position's tricks, so this changes the time, never a value. */
+  load(board: PlayedBoard, limit = TABLE_LIMIT, keep = false): void {
     const trump = board.strain === 'NT' ? 4 : SUITS.indexOf(board.strain);
-    const words = [SEATS.indexOf(board.leader), trump | (highestWins(board.ruleset) ? HIGHEST_FLAG : 0),
+    const words = [SEATS.indexOf(board.leader),
+      trump | (highestWins(board.ruleset) ? HIGHEST_FLAG : 0) | (keep ? KEEP_FLAG : 0),
       limit, board.plays.length];
     for (const seat of SEATS) {
       let lo = 0, hi = 0;

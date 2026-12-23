@@ -78,7 +78,19 @@ export class AuctionState {
     return PLAYERS[(PLAYERS.indexOf(this.dealer) + this.calls.length) % 4];
   }
 
+  /** The last `legalCalls` and the call count it was for: the robots ask it
+   *  many times a call (a sampled penalty-double check asks it 4,000 times). */
+  private legalMemo: [number, string[]] | null = null;
+
   legalCalls(): string[] {
+    const memo = this.legalMemo;
+    if (memo !== null && memo[0] === this.calls.length) return [...memo[1]];
+    const calls = this.findLegalCalls();
+    this.legalMemo = [this.calls.length, calls];
+    return [...calls];
+  }
+
+  private findLegalCalls(): string[] {
     if (this.isComplete) return [];
     const calls = this.mustBelt() ? [] : ['Pass'];
     const side = PARTNERSHIP[this.currentPlayer()];
@@ -116,6 +128,7 @@ export class AuctionState {
     if (!this.legalCalls().includes(call)) throw new Error(`Illegal call '${call}' for ${player}`);
 
     this.calls.push([player, call]);
+    this.legalMemo = null;
     const n = this.calls.length;
     if (call === 'Pass') {
       if (n === 4 && this.calls.every(([, c]) => c === 'Pass')) {

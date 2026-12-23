@@ -238,27 +238,56 @@ privacy policy, so the log keeps names, not addresses.
 
 ## What a robot costs
 
-Measured in Node 24 (`npm run bench` in `server/`, `src/bench.ts`: 200 seeded
-robot boards through the table core, `clearPositionMemo()` as each ends),
-2026-10-27:
+Measured with `npm run bench` in `server/` (`src/bench.ts` over
+`src/bench-core.ts`: 200 seeded robot boards through the table core,
+`clearPositionMemo()` as each ends, the sampled search on the WebAssembly
+solver as on the Cloudflare tables), Node 22 on the cloud container,
+2026-12-23. "wait" is the robots' cards between two of South's added up: what
+a person waits at a solo table, where the robots play in the page one after
+another. The bench hashes every call and card, so a speed-up shows it plays
+the same.
 
 | | median | p95 | p99 | worst |
 |---|---|---|---|---|
-| a call | 0.03 ms | 0.1 | 79 | 150 ms |
-| a card | 0.06 ms | 9.9 | 59 | 905 ms |
-| a whole robot board | 108 ms | 331 | 615 | 953 ms |
+| a call | 0.08 ms | 0.3 | 3.5 | 422 ms |
+| a card | 0.3 ms | 44 | 205 | 1,590 ms |
+| a solo wait | 1.3 ms | 131 | 525 | 2,640 ms |
+| a whole robot board | 435 ms | 1,630 | 2,640 | 3,180 ms |
+
+Before the 2026-12-23 speed-ups (v0.1.18-alpha with the K6/K7 switches on) a
+card was 0.3 / 103 / 522 / 2,590 ms and a board 963 ms median; the bench had
+been timing the engine's bit search, about six times slower than the
+WebAssembly solver the tables use (`--bit` still runs it).
+
+At phone speed, `node bench-phone.mjs 100 4` (the same boards in headless
+Chromium, CPU slowed 4x, the DevTools mid-range phone), 2026-12-23:
+
+| 100 boards, 4x slower | card p99 | card worst | wait p95 | wait p99 | wait worst | board median |
+|---|---|---|---|---|---|---|
+| before | 1,534 ms | 5.7 s | 1,217 ms | 3,708 ms | 15.6 s | 3.3 s |
+| after | 808 ms | 4.1 s | 571 ms | 2,278 ms | 10.8 s | 1.7 s |
+
+Where the time goes now, in the cards over 250 ms: the WebAssembly solver's
+16 sampled layouts at eight cards a hand (60%), and the auction replay's
+penalty-double check (`doubleIsFree`, 4,000 sampled hands for an auction it
+has not seen, 35%). The suit plan, which was half of all robot time, is a few
+per cent since it runs on bit masks.
 
 - **Memory is the limit that matters.** The shared position memory
   (`SHARED_POSITIONS`) holds about 1 MB a board and grows well past 200 boards
   (169 MB retained after 200 without clearing; a Cloudflare isolate has
   128 MB). `clearPositionMemo()` (`ai.ts`, mirrored as `ai.clear_position_memo`)
   runs when a board ends: a position's value doesn't depend on who looks, so it
-  changes no card, only warms the next board's first searches. Retained heap
-  is then 25 MB after 200 boards. It is not dead code.
-- **CPU is not a limit.** The 600 ms pacing hides the worst decision, and each
-  robot move is its own alarm with its own CPU allowance.
-- The robots have grown since (the sampled search from trick 6, v0.1.13-alpha),
-  so rerun the bench before quoting these. Robot CPU on Cloudflare itself isn't
+  changes no card, only warms the next board's first searches. It clears the
+  suit plan's memory too (since 2026-12-23: before, that grew to its 600,000
+  cap and the heap to 74 MB by board 100). Retained heap is then 28 MB after
+  200 boards. It is not dead code.
+- **CPU is rarely a limit at a table.** The 600 ms pacing hides all but the
+  slowest cards (p99 205 ms, 20 cards in 10,296 over 500 ms), and each robot
+  move is its own alarm with its own CPU allowance. A solo table has no
+  pacing to hide behind: the page plays the robots' cards in a row (the
+  "wait" rows above).
+- Rerun the bench before quoting these. Robot CPU on Cloudflare itself isn't
   measured: workerd doesn't enforce the limits, and its timers don't advance
   during a move, so the log's robot `ms` reads 0 there.
 

@@ -25,6 +25,9 @@ export const STRAINS: readonly Strain[] = ['C', 'D', 'H', 'S', 'NT'];
 export const STRAIN_SYMBOLS: Record<Strain, string> = { ...SUIT_SYMBOLS, NT: 'NT' };
 export const STRAIN_NAMES: Record<Strain, string> = { ...SUIT_NAMES, NT: 'No-Trump' };
 export const LEVELS = [1, 2, 3, 4, 5, 6, 7];
+/** Every bid, "1C" to "7NT", as parseBid answers it. */
+const BIDS = new Map<string, readonly [number, Strain]>(
+  LEVELS.flatMap((level) => STRAINS.map((strain) => [`${level}${strain}`, [level, strain] as const] as const)));
 export const VULNERABILITIES: readonly Vulnerability[] = ['None', 'N/S', 'E/W', 'Both'];
 
 export const card = (suit: Suit, rank: string): Card => ({ suit, rank });
@@ -55,12 +58,8 @@ export function bidIndex(level: number, strain: Strain): number {
 
 /** '1C', '3NT' -> [level, strain]; null for Pass/X/XX or anything invalid. */
 export function parseBid(call: string): [number, Strain] | null {
-  if (!call || call === 'Pass' || call === 'X' || call === 'XX') return null;
-  if (call.length < 2 || !/^\d/.test(call)) return null;
-  const level = Number(call[0]);
-  const strain = call.slice(1) as Strain;
-  if (!LEVELS.includes(level) || !STRAINS.includes(strain)) return null;
-  return [level, strain];
+  const bid = BIDS.get(call);
+  return bid === undefined ? null : [bid[0], bid[1]];
 }
 
 /** Sorted the way card.deal() sorts: spades first, high to low in each suit. */
