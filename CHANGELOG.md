@@ -16,8 +16,8 @@ waiting, defend better, and History works out tricks 1 and 2 in seconds.
 **Second highest, belted**
 - A new game on Home: tricks won by the second highest card, with Buy it
   or belt it's auction (every contract doubled). The robots bid Belt's
-  system counted in judgement points: +0.8 IMPs a board against Belt's
-  bidding with GIB's values on 2,000 fresh deals.
+  system counted in judgement points: +0.8 IMPs a board against GIB's
+  bidding with the forced double, on 2,000 fresh deals.
 - Training and Challenge on its own 200 solved deals, and a How to play
   page.
 
@@ -28,8 +28,9 @@ waiting, defend better, and History works out tricks 1 and 2 in seconds.
 - Defenders pick their follows, ruffs and discards from trick 6 by
   looking at the layouts the play so far allows, as their leads already
   did, and no longer count dummy's cards as the other defender's.
-- Buy it or belt it: the opening lead no longer cashes a lone ace that
-  sets up declarer's suit (+0.81 IMPs a board).
+- Buy it or belt it: the opening lead no longer cashes an ace blind,
+  which gave away the defence's tricks; AK still goes out as a sequence
+  (+0.81 IMPs a board).
 
 **History**
 - Tricks 1 and 2 are worked out in the background as soon as a board
