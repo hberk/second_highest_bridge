@@ -240,53 +240,63 @@ privacy policy, so the log keeps names, not addresses.
 
 Measured with `npm run bench` in `server/` (`src/bench.ts` over
 `src/bench-core.ts`: 200 seeded robot boards through the table core,
-`clearPositionMemo()` as each ends, the sampled search on the WebAssembly
-solver as on the Cloudflare tables), Node 22 on the cloud container,
-2026-12-23. "wait" is the robots' cards between two of South's added up: what
-a person waits at a solo table, where the robots play in the page one after
-another. The bench hashes every call and card, so a speed-up shows it plays
-the same.
+`clearPositionMemo()` as each ends, the searches on the WebAssembly solver as
+on the Cloudflare tables; `--belt` for the other game), Node 22 on the cloud
+container, 2026-12-23. "wait" is the robots' cards between two of South's
+added up: what a person waits at a solo table, where the robots play in the
+page one after another. The bench hashes every call and card, so a speed-up
+shows it plays the same (`188064a5`, Belt `54f09f32`).
 
-| | median | p95 | p99 | worst |
-|---|---|---|---|---|
-| a call | 0.08 ms | 0.3 | 3.5 | 422 ms |
-| a card | 0.3 ms | 44 | 205 | 1,590 ms |
-| a solo wait | 1.3 ms | 131 | 525 | 2,640 ms |
-| a whole robot board | 435 ms | 1,630 | 2,640 | 3,180 ms |
+| second highest | median | p95 | p99 | worst | p99 / worst before |
+|---|---|---|---|---|---|
+| a call | 0.08 ms | 0.3 | 4 | 268 ms | 4 / 635 ms |
+| a card | 0.3 ms | 8 | 26 | 275 ms | 588 / 4,127 ms |
+| a solo wait | 0.9 ms | 20 | 107 | 420 ms | 1,498 / 4,139 ms |
+| a whole robot board | 93 ms | 250 | 421 | 521 ms | 5,557 / 6,482 ms |
 
-Before the 2026-12-23 speed-ups (v0.1.18-alpha with the K6/K7 switches on) a
-card was 0.3 / 103 / 522 / 2,590 ms and a board 963 ms median; the bench had
-been timing the engine's bit search, about six times slower than the
-WebAssembly solver the tables use (`--bit` still runs it).
+| Belt | median | p95 | p99 | worst | p99 / worst before |
+|---|---|---|---|---|---|
+| a card | 0.8 ms | 6 | 24 | 199 ms | 670 / 12,262 ms |
+| a solo wait | 1.6 ms | 21 | 100 | 235 ms | 2,329 / 14,422 ms |
+| a whole robot board | 85 ms | 238 | 360 | 374 ms | 16,146 / 16,593 ms |
+
+"Before" is the same robots, card for card, on the code before this work
+(`083aea5`, on the same machine): a whole board took 1,210 ms at the median,
+Belt's 936.
 
 At phone speed, `node bench-phone.mjs 100 4` (the same boards in headless
-Chromium, CPU slowed 4x, the DevTools mid-range phone), 2026-12-23:
+Chromium, CPU slowed 4x, the DevTools mid-range phone):
 
 | 100 boards, 4x slower | card p99 | card worst | wait p95 | wait p99 | wait worst | board median |
 |---|---|---|---|---|---|---|
-| before | 1,534 ms | 5.7 s | 1,217 ms | 3,708 ms | 15.6 s | 3.3 s |
-| after | 808 ms | 4.1 s | 571 ms | 2,278 ms | 10.8 s | 1.7 s |
+| second highest, v0.1.18-alpha | 1,534 ms | 5.7 s | 1,217 ms | 3,708 ms | 15.6 s | 3.3 s |
+| second highest, now | 142 ms | 0.8 s | 110 ms | 588 ms | 1.7 s | 0.5 s |
+| Belt, before | 3,769 ms | 37 s | 2,156 ms | 9,704 ms | 50 s | 4.4 s |
+| Belt, now | 161 ms | 1.0 s | 128 ms | 660 ms | 1.6 s | 0.5 s |
 
-Where the time goes now, in the cards over 250 ms: the WebAssembly solver's
-16 sampled layouts at eight cards a hand (60%), and the auction replay's
-penalty-double check (`doubleIsFree`, 4,000 sampled hands for an auction it
-has not seen, 35%). The suit plan, which was half of all robot time, is a few
-per cent since it runs on bit masks.
+The v0.1.18-alpha row is the app as it shipped, whose robots searched fewer
+cards (no `SAMPLED_DEFENCE_PLAY`).
 
-- **Memory is the limit that matters.** The shared position memory
-  (`SHARED_POSITIONS`) holds about 1 MB a board and grows well past 200 boards
-  (169 MB retained after 200 without clearing; a Cloudflare isolate has
-  128 MB). `clearPositionMemo()` (`ai.ts`, mirrored as `ai.clear_position_memo`)
-  runs when a board ends: a position's value doesn't depend on who looks, so it
-  changes no card, only warms the next board's first searches. It clears the
-  suit plan's memory too (since 2026-12-23: before, that grew to its 600,000
-  cap and the heap to 74 MB by board 100). Retained heap is then 28 MB after
-  200 boards. It is not dead code.
-- **CPU is rarely a limit at a table.** The 600 ms pacing hides all but the
-  slowest cards (p99 205 ms, 20 cards in 10,296 over 500 ms), and each robot
-  move is its own alarm with its own CPU allowance. A solo table has no
-  pacing to hide behind: the page plays the robots' cards in a row (the
-  "wait" rows above).
+What made the difference: the solver ([SOLVER.md](SOLVER.md#the-rust-engine)),
+then the engine's own repeated work ([FRONTEND.md](FRONTEND.md), "Where the
+port isn't line for line"). In second highest, the slowest 1% of cards now
+spend two thirds of their time asking what a penalty double would mean
+(`doubleIsFree`: 4,000 sampled hands for an auction it has not seen) and a
+quarter in the solver; Belt's are all solver.
+
+- **Memory is the limit that matters.** A Cloudflare isolate has 128 MB. The
+  bit search's shared position memory (`SHARED_POSITIONS`) holds about 1 MB a
+  board (169 MB after 200 boards without clearing), so `clearPositionMemo()`
+  (`ai.ts`, mirrored as `ai.clear_position_memo`) runs when a board ends: a
+  position's value doesn't depend on who looks, so it changes no card. It
+  clears the auction replays too, which are the board's. Since 2026-12-23 the
+  Cloudflare tables' searches all run on the WebAssembly solver, whose table
+  is 2 MB, and fill no position memory; the Node server still needs the
+  clearing. Retained heap is 29 MB after 200 boards.
+- **CPU is no limit at a table.** The 600 ms pacing hides every card (the
+  worst of 10,296 takes 275 ms), and each robot move is its own alarm with its
+  own CPU allowance. A solo table has no pacing to hide behind: the page plays
+  the robots' cards in a row (the "wait" rows above).
 - Rerun the bench before quoting these. Robot CPU on Cloudflare itself isn't
   measured: workerd doesn't enforce the limits, and its timers don't advance
   during a move, so the log's robot `ms` reads 0 there.

@@ -111,7 +111,10 @@ the Belt bidder, not GIB, which hidden hands bid as they did
   An edit to Belt's part of the solver passes, since the highest-card code
   never runs on a second-highest line; a change to the second-highest search
   fails (a reordered lead list: 16 of 16 differ) and nothing is reused.
-  `--no-carry` skips the check.
+  `--no-carry` skips the check. After a rewrite of that search
+  `--refresh-cache` solves every cached line again (all 1,703 in an hour on
+  4 cores, 2026-12-23), and the cache goes over to the new solver only if
+  every card has the value it had. Stopped, it resumes.
   Lines still to solve start slowest first. `--no-cache` solves afresh;
   `--adopt FILE...` adds a presolve output to the cache. For a combined PR, run
   main's lines first and the branch's second (not side by side), then commit
@@ -208,9 +211,12 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
   `relativeKey`). A position's value doesn't depend on who looks or which
   layout led there. `clear_position_memo()` (TS `clearPositionMemo()`) frees it
   between boards on the table server; it changes no card.
-- **Six cards is measured and left off** (+26.8 points a board, but 4.6 s a
-  board and up to 17.5 s a move in the TS engine). REQUIREMENTS K5: it waits on
-  the search moving into the WASM solver.
+- **Six cards is measured and left off** (+26.8 points a board before the
+  sampled search existed, but 4.6 s a board and up to 17.5 s a move in the TS
+  engine of then). The app's endgame runs on the WASM solver since 2026-12-23,
+  where six cards take a board from 133 to 207 ms at the median and the
+  slowest card to 1.4 s (Node, 100 boards). What they add over the sampled
+  search isn't measured: REQUIREMENTS K5.
 - **The sampled search from trick 6** (`ai.SAMPLED_SEARCH`, 2026-12-08): when
   declarer or dummy is to play with partner's hand in view, a choice to make, at
   most `SAMPLED_SEARCH_CARDS = 8` cards a hand, and no endgame answer, the
@@ -250,9 +256,13 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
     (`src/test-setup.ts`). Python's own is `_bit_solver`; `tests/run_all.py`
     and the fixture export plug in the Rust binary (`research/sampled_solver.py`)
     when it is built.
-  - Natively a decision is 0.08 s median, 2.2 s worst at eight cards. At nine
-    (trick 5) it was 0.33 s median and 5.8 s worst for 0.04 tricks more, so
-    trick 6 is where it starts.
+  - Trick 6 is where it starts because nine cards a hand (trick 5) took four
+    times as long on the solver of the day, 0.33 s median and 5.8 s worst
+    natively, for 0.04 tricks more. On the solver of 2026-12-23 the wait for
+    the robots between two of South's cards (Node, 60 boards; about 5 times
+    that on a phone) is 156 ms at p99 from eight cards, 214 ms with declarer
+    from nine, 271 ms with the defence too, 925 ms from ten: nine is worth
+    measuring again.
 
 ## The play rules
 
