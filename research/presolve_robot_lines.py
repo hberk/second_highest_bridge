@@ -152,6 +152,10 @@ def version_with(sets: Dict[str, object]) -> str:
     return base + '+' + ','.join(f"{k}={sets[k]!r}" for k in sorted(sets))
 
 
+#: research/draw_teacher.py's solver: its own binary, no part of line_values.
+PAIR_SOURCE = SOLVER_SOURCES / 'bin' / 'pair_values.rs'
+
+
 def stale_binary() -> Optional[Path]:
     """The newest solver source file changed after line_values was built, if
     any. A stale binary solves with the old code while its results are
@@ -160,9 +164,10 @@ def stale_binary() -> Optional[Path]:
     built = LINE_EXE.stat().st_mtime
     # The .rs files only: cargo doesn't rewrite the binary when just Cargo.toml
     # is newer, so checking it would refuse even after a rebuild.
-    # src/main.rs is the other binary's: line_values isn't rebuilt for it.
+    # src/main.rs and pair_values are other binaries': line_values isn't
+    # rebuilt for them.
     newer = [p for p in SOLVER_SOURCES.rglob('*.rs')
-             if p != SOLVER_SOURCES / 'main.rs' and p.stat().st_mtime > built]
+             if p not in (SOLVER_SOURCES / 'main.rs', PAIR_SOURCE) and p.stat().st_mtime > built]
     return max(newer, key=lambda p: p.stat().st_mtime) if newer else None
 
 
@@ -171,6 +176,8 @@ def solver_version() -> str:
     under the solver that computed them."""
     digest = hashlib.sha256()
     for path in sorted(SOLVER_SOURCES.rglob('*.rs')):
+        if path == PAIR_SOURCE:
+            continue                  # another binary (research/draw_lookahead.py's)
         digest.update(path.relative_to(SOLVER_SOURCES).as_posix().encode())
         digest.update(_source_bytes(path))
     return digest.hexdigest()[:12]

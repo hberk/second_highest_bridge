@@ -2374,9 +2374,12 @@ export function visibleHands(seat: Seat, contract: { dummy: Seat; declarer: Seat
  *  without `drawPlan`, over the sampled layouts (see ai.py's DRAW_LOOKAHEAD). */
 export let DRAW_LOOKAHEAD = false;
 /** ...from this many cards a hand (10: tricks 4 and 5). */
-export const DRAW_LOOKAHEAD_CARDS = 10;
+export let DRAW_LOOKAHEAD_CARDS = 10;
 /** For measurements and tests: the switch as ai.py's is set. */
-export function setDrawLookahead(on: boolean): void { DRAW_LOOKAHEAD = on; }
+export function setDrawLookahead(on: boolean, cards = DRAW_LOOKAHEAD_CARDS): void {
+  DRAW_LOOKAHEAD = on;
+  DRAW_LOOKAHEAD_CARDS = cards;
+}
 /** Set while the look-ahead asks for the card led without the plan. */
 let noDrawPlan = false;
 

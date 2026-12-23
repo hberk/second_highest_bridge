@@ -10,13 +10,17 @@ import { DdSolver } from './solver';
  *  full table costs time, never a value. 65,536 slots is about 1.5 MB. */
 export const SAMPLED_TABLE_LIMIT = 65_536;
 
+/** ...and for the trump-draw look-ahead's layouts, 9 or 10 cards a hand:
+ *  262,144 slots, about 6 MB, while it solves. */
+export const LOOKAHEAD_TABLE_LIMIT = 262_144;
+
 const key = (c: Card): string => `${c.rank}${c.suit}`;
 
 export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): SampledSolver {
   return (hands, trick, leader, trump, legal) => {
     const plays = [...trick.map(([, c]) => c), legal[0]];
     dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays, ruleset },
-      SAMPLED_TABLE_LIMIT);
+      legal.length <= 2 && (hands as Record<string, Card[]>)[leader].length > 8 ? LOOKAHEAD_TABLE_LIMIT : SAMPLED_TABLE_LIMIT);
     const out = new Map<string, number>();
     if (legal.length <= 2) {
       // A few cards asked (the trump-draw look-ahead): solve only those.
