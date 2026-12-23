@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unstable_dev, type Unstable_DevWorker } from 'wrangler';
 import { rowFor, rowsFor, storeBoards, type BoardRow } from '../src/boards';
+import { possibleRobotGrade, possibleTrainingRobot } from '../src/grading';
 import { playedShare, trainingShare, type SharedBoard } from '../../../frontend/src/lib/shareRecord';
 import { fromLin, toLin } from '../../../frontend/src/lib/lin';
-import { grade, robotTable } from '../../../frontend/src/lib/engine/challenge';
-import { contractScore, robotAuction, trainingPar } from '../../../frontend/src/lib/trainingDeals';
+import { ddTricks, dealIds, grade, par, robotTable } from '../../../frontend/src/lib/engine/challenge';
+import { contractScore, robotAuction, trainingDealIds, trainingDeals, trainingPar } from '../../../frontend/src/lib/trainingDeals';
 import type { ChallengeLogEntry, HistoryRecord } from '../../../frontend/src/lib/saves';
 import type { CallRecord } from '../../../frontend/src/lib/engine/auction';
-import { BELT } from '../../../frontend/src/lib/engine/rulesets';
+import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 import { setSampledCards } from '../../../frontend/src/lib/engine/belt';
 
 const DAY = '2026-11-28';
@@ -129,17 +130,27 @@ describe('a shared board becomes one anonymous row', () => {
     expect(rowFor({ ...solo(), ruleset: BELT }, DAY)).toBe('lin');
   });
 
-  it('grades a Belt challenge board on Belt\'s own deal, rules and par', () => {
+  /** Challenge deal 0 of `ruleset` as the robots play it, and its record and grade. */
+  function forcedBoard(ruleset: Ruleset) {
     setSampledCards(4);     // the robots' sampled play is slow without WebAssembly
-    const t = robotTable(0, 'North', 'None', BELT);
+    const t = robotTable(0, 'North', 'None', ruleset);
     setSampledCards(10);
-    const record = { board_num: 1, ruleset: BELT, dealer: 'North', vulnerability: 'None', initial_hands: t.initial_hands,
+    const record = { board_num: 1, ruleset, dealer: 'North', vulnerability: 'None', initial_hands: t.initial_hands,
       auction_calls: t.calls, bid_alerts: {}, contract: t.contract, passed_out: t.contract === null,
       tricks_log: t.tricks_log, tricks_taken: t.tricks_taken, result: t.result } as HistoryRecord;
-    const g = grade(0, 'N/S', t.contract, t.declarer_tricks, 'None', BELT);
-    const entry: ChallengeLogEntry = { deal_id: 0, ruleset: BELT, board_num: 1, you: g.actual, robot: g.actual, margin: 0,
+    const g = grade(0, 'N/S', t.contract, t.declarer_tricks, 'None', ruleset);
+    const entry: ChallengeLogEntry = { deal_id: 0, ruleset, board_num: 1, you: g.actual, robot: g.actual, margin: 0,
       your_bidding_loss: g.bidding_loss, your_play_loss: g.play_loss,
       robot_bidding_loss: g.bidding_loss, robot_play_loss: g.play_loss };
+    return { record, entry, g };
+  }
+  const forcedChallenge = (ruleset: Ruleset): SharedBoard => {
+    const { record, entry } = forcedBoard(ruleset);
+    return playedShare(record, entry);
+  };
+
+  it('grades a Belt challenge board on Belt\'s own deal, rules and par', () => {
+    const { record, entry, g } = forcedBoard(BELT);
     const shared = playedShare(record, entry);
     expect(shared.ruleset).toBe(BELT);
     const row = rowFor(shared, DAY) as BoardRow;
@@ -165,8 +176,38 @@ describe('a shared board becomes one anonymous row', () => {
     expect(rowFor({ ...b, mode: 'suit' } as never, DAY)).toBe('suit');
   });
 
-  it('checks a full batch in a few milliseconds (a Worker request gets 10 ms of CPU)', () => {
-    const text = JSON.stringify({ boards: Array.from({ length: 20 }, (_, i) => (i % 2 ? challengeBoard() : solo())) });
+  it.each<Ruleset>([BELT, BELTED])('takes no undoubled robot score where every contract ends doubled: %s', (ruleset) => {
+    // 1NT making exactly: 90 undoubled, 180 doubled, 560 redoubled (N/S not vulnerable).
+    const id = trainingDealIds(ruleset).find((d) => (['North', 'South'] as const)
+      .some((s) => trainingDeals(ruleset).get(d)!.tricks[`NT:${s}`] === 7))!;
+    expect(possibleTrainingRobot(id, 'None', 180, ruleset)).toBe(true);
+    expect(possibleTrainingRobot(id, 'None', 90, ruleset)).toBe(false);
+    const plain = trainingDealIds().find((d) => trainingDeals().get(d)!.tricks['NT:South'] === 7)!;
+    expect(possibleTrainingRobot(plain, 'None', 90)).toBe(true);
+    // The same on a challenge board: par less the loss must be a doubled score too.
+    const lib = dealIds(ruleset).find((d) => ddTricks(d, 'NT', 'N/S', 'South', ruleset) === 7)!;
+    const target = par(lib, 'N/S', 'None', ruleset).score;
+    expect(possibleRobotGrade(lib, 'None', 180, target - 180, 0, ruleset)).toBe(true);
+    expect(possibleRobotGrade(lib, 'None', 90, target - 90, 0, ruleset)).toBe(false);
+  });
+
+  it("says a refused board's game and app, and nothing a stranger could write there", () => {
+    const refused = (b: unknown) => rowsFor(JSON.stringify({ boards: [b] })).refused[0];
+    const app = solo().app;
+    expect(refused({ ...solo(), ruleset: BELT })).toEqual({ reason: 'lin', game: BELT, app });
+    expect(refused({ ...solo(), lin: 'x' })).toEqual({ reason: 'lin', game: SECOND_HIGHEST, app });
+    expect(refused({ ...solo(), ruleset: 'x'.repeat(99), app: '<b>' })).toEqual({ reason: 'app', game: '?', app: '?' });
+    expect(refused(null)).toEqual({ reason: 'not a board', game: '?', app: '?' });
+    expect(rowsFor('nope').refused).toEqual([{ reason: 'not JSON', game: '?', app: '?' }]);
+  });
+
+  it.each<[string, () => SharedBoard[]]>([
+    ['second highest', () => [solo(), challengeBoard()]],
+    ['Belt', () => [forcedChallenge(BELT)]],
+    ['Second highest, belted', () => [forcedChallenge(BELTED)]],
+  ])('checks a full batch in a few milliseconds (a Worker request gets 10 ms of CPU): %s', (_, some) => {
+    const boards = some();
+    const text = JSON.stringify({ boards: Array.from({ length: 20 }, (_, i) => boards[i % boards.length]) });
     rowsFor(text);
     // Wall-clock time on a shared machine measures the machine as well as
     // the batch: with the fixture export on every core the median of 20 runs

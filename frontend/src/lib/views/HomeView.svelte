@@ -1,11 +1,12 @@
-<!-- The front door: pick a game (second highest or Buy it or belt it), then a
+<!-- The front door: pick a game (second highest, Buy it or belt it, or the two
+     together: Second highest, belted), then a
      way in. The table, the challenge, the rules and the history are all one
      tap from here. -->
 <script lang="ts">
   import type { Game } from '../game.svelte';
   import SessionScore from '../components/SessionScore.svelte';
   import { settings } from '../settings.svelte';
-  import { BELT } from '../engine/rulesets';
+  import { BELT, BELTED, SECOND_HIGHEST } from '../engine/rulesets';
 
   let { game, onplay, ontraining, onchallenge, onhowto, onhistory, onsettings, onfriends, shareNotice = false, onsharenoticed }: {
     game: Game;
@@ -26,6 +27,8 @@
   const started = $derived(game.phase !== 'bidding' || game.calls.some(([p]) => p === game.mySeat));
   const live = $derived(started && !game.boardOver && game.ruleset === settings.game);
   const belt = $derived(settings.game === BELT);
+  /** Tables with friends play second highest and Belt only, for now. */
+  const friends = $derived(settings.game !== BELTED);
 </script>
 
 <div class="home">
@@ -57,7 +60,7 @@
   </div>
 
   <div class="games" role="radiogroup" aria-label="Game">
-    <button class="game-tile" role="radio" aria-checked={!belt} onclick={() => (settings.game = 'second_highest')}>
+    <button class="game-tile" role="radio" aria-checked={settings.game === SECOND_HIGHEST} onclick={() => (settings.game = SECOND_HIGHEST)}>
       <span class="game-name">Second highest</span>
       <span class="game-rule">The second-highest card takes the trick.</span>
     </button>
@@ -65,13 +68,17 @@
       <span class="game-name">Buy it or belt it</span>
       <span class="game-rule">Normal bridge. Every contract ends doubled.</span>
     </button>
+    <button class="game-tile wide" role="radio" aria-checked={settings.game === BELTED} onclick={() => (settings.game = BELTED)}>
+      <span class="game-name">Second highest, belted</span>
+      <span class="game-rule">The second-highest card wins. Every contract ends doubled.</span>
+    </button>
   </div>
 
   <nav class="home-actions" aria-label="Start">
     <button class="btn primary full huge" onclick={onplay}>{live ? `Resume board ${game.boardNum}` : 'Play'}</button>
     <button class="btn ghost full big" onclick={ontraining}>{belt ? 'Bidding training' : 'Training'}</button>
     <button class="btn ghost full big" onclick={onchallenge}>Challenge the robots</button>
-    <button class="btn ghost full big" onclick={onfriends}>Play with friends</button>
+    {#if friends}<button class="btn ghost full big" onclick={onfriends}>Play with friends</button>{/if}
     <div class="home-links">
       <button class="link-btn" onclick={onhowto}>How to play</button>
       <button class="link-btn" onclick={onhistory}>Hand history</button>
@@ -91,6 +98,7 @@
   .game-tile[aria-checked="true"] { border-color: var(--gold); background: rgba(255, 255, 255, 0.07); }
   .game-tile[aria-checked="true"] .game-name { color: var(--gold-hi); }
   .game-name { font-weight: 700; font-size: 17px; }
+  .game-tile.wide { grid-column: 1 / -1; }
   .game-rule { color: var(--dim); font-size: 14px; line-height: 1.35; }
   .share-notice { display: flex; align-items: center; gap: 2px 12px; flex-wrap: wrap; margin: 0 0 8px; }
   .share-notice > span:first-child { flex: 1 1 200px; }

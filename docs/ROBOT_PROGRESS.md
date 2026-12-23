@@ -258,6 +258,14 @@ Each combined PR adds a "Belt card play, mistakes added up" row from
 
 Data: `/mnt/project-files/dec21-combined/review-fixes/`; the Dec 23 trace and head to heads `/mnt/project-files/belt-play-trace/`.
 
+### Second highest, belted
+
+Its robots under second highest's tricks with Belt's forced double, measured by `research/belt_h2h.py --game second_highest_belt` on second-highest-solved tricks.
+
+| date | change | measured | result | status |
+|---|---|---|---|---|
+| 2026-12-23 | `BELTED_OWN_SYSTEM`: Belt's system counting judgement points (Belt-point thresholds through `BELTED_EQUIVALENT`, its own trick estimate), against GIB with the forced double | 2,000 fresh deals, seed 21, both seatings (an untuned 80-board trial on seed 98: +2.7 IMPs) | **+0.8 IMPs** a board (t 4.1), +41 points (t 3.1); better 902, worse 708. Contracts down 466 of 1,238 (old 914 of 1,974), above Belt game 234 (old 834), redoubled 97 (old 9) | on (owner, Dec 23) |
+
 ## Adding a row
 
 1. Put the change behind a switch in `ai.py` or `gib.py`.

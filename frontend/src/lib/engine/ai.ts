@@ -10,7 +10,7 @@ import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
 import { advanceRaiseGuard, agreedTrump, auctionContest, INTERFERENCE_READ, quantitative, ARTIFICIAL_READ, MICHAELS_DEFENSE, Ctx, DOUBLE_SHOWN_NATURAL, NT_X_SYSTEMS, OVER_1NT_2C, shownSuit, doublerGuard, FIVE_TWO_PREFERENCE, gibBid, Hand, ourTwoSuiter, isGameBid, gameValuesShown, jamAlert, leadDoubler, LOTT, LOTT_ALERT, LOTT_MAX, nameTheSuit, REOPEN, ourSuitAfterArtificial, raiseAlert, rankOf, SUPPORT_XX, supportXRaise, supportXRaiseAlert, weakJumpOvercall } from './gib';
-import { BELT, type Ruleset } from './rulesets';
+import { BELT, BELTED, type Ruleset } from './rulesets';
 // belt.ts and meanings.ts import this module; their functions are only called, never at load.
 import { beltBidExplained } from './belt';
 import { prng, SAMPLE_HANDS, sampleHand, seedOf } from '../meanings';
@@ -3449,7 +3449,7 @@ function callsAlike(seat: Seat, cards: Card[], auction: ShownAuction): number {
   const memoKey = `${seat}|${hand.map(cardKey).join(',')}`;
   const hit = memo.get(memoKey);
   if (hit !== undefined) return hit;
-  const bidder = auction.ruleset === BELT ? beltBidExplained : aiBidExplained;
+  const bidder = auction.ruleset === BELT || auction.ruleset === BELTED ? beltBidExplained : aiBidExplained;
   const state = new AuctionState(calls[0][0], auction.vulnerability, auction.ruleset ?? null);
   let alike = 0;
   for (let i = 0; i < calls.length; i++) {

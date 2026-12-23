@@ -7,7 +7,7 @@ import { toLin } from './lin';
 import type { CallRecord } from './engine/auction';
 import type { ChallengeLogEntry, HistoryRecord } from './saves';
 import pkg from '../../package.json';
-import { BELT } from './engine/rulesets';
+import { rulesetField, type Ruleset } from './engine/rulesets';
 
 export const SHARE_MODES = ['solo', 'challenge', 'training', 'suit'] as const;
 /** Boards one request carries, and its size, at most (the server's limits). */
@@ -25,9 +25,10 @@ export interface SharedBoard {
   mode: (typeof SHARE_MODES)[number];
   /** The app's version, so a robot change can be told apart in the data. */
   app: string;
-  /** Buy it or belt it's boards say so; left out, second highest. Belt's
-   *  challenge and training ids are its own libraries'. */
-  ruleset?: typeof BELT;
+  /** Buy it or belt it's and Second highest, belted's boards say so; left
+   *  out, second highest. Their challenge and training ids are their own
+   *  libraries'. */
+  ruleset?: Ruleset;
   /** Solo and challenge: the board as LIN, without names or alerts. */
   lin?: string;
   /** Challenge: data/solved_deals.json; training: data/training_deals.json. */
@@ -46,7 +47,7 @@ export interface SharedBoard {
 /** A solo or challenge board, from its Hand history record. */
 export function playedShare(record: HistoryRecord, challenge: ChallengeLogEntry | null): SharedBoard {
   const lin = toLin({ ...record, bid_alerts: {}, label: undefined });
-  const game = record.ruleset === BELT ? { ruleset: BELT as typeof BELT } : {};
+  const game = rulesetField(record.ruleset);
   if (!challenge) return { v: 1, mode: 'solo', app: pkg.version, ...game, lin };
   const { you, robot, your_bidding_loss, your_play_loss, robot_bidding_loss, robot_play_loss } = challenge;
   return {
@@ -59,7 +60,7 @@ export function playedShare(record: HistoryRecord, challenge: ChallengeLogEntry 
 export function trainingShare(dealId: number, boardNum: number, calls: CallRecord[],
   scores: { score: number; par: number; robotScore: number }, ruleset: string | null = null): SharedBoard {
   return {
-    v: 1, mode: 'training', app: pkg.version, ...(ruleset === BELT ? { ruleset: BELT as typeof BELT } : {}),
+    v: 1, mode: 'training', app: pkg.version, ...rulesetField(ruleset),
     deal_id: dealId, board_num: boardNum,
     calls: calls.map(([, c]) => c),
     training: { score: scores.score, par: scores.par, robot_score: scores.robotScore },
@@ -79,7 +80,7 @@ export function suitShare(puzzle: number, west: number, tricks: { plays: [string
   ruleset: string | null = null): SharedBoard {
   let w = '';
   for (let r = 12; r >= 0; r--) if (west >> r & 1) w += '23456789TJQKA'[r];
-  const game = ruleset === BELT ? { ruleset: BELT as typeof BELT } : {};
+  const game = rulesetField(ruleset);
   return { v: 1, mode: 'suit', app: pkg.version, ...game, suit: { puzzle, west: w || '-', plays: suitPlaysText(tricks), kept: Math.round(kept * 1e4) / 1e4 } };
 }
 

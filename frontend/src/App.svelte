@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { Game, type HistoryRecord } from './lib/game.svelte';
   import { Trainer } from './lib/trainer.svelte';
-  import { BELT } from './lib/engine/rulesets';
+  import { BELT, BELTED } from './lib/engine/rulesets';
   import { settings } from './lib/settings.svelte';
   import HomeView from './lib/views/HomeView.svelte';
   import TableView from './lib/views/TableView.svelte';
@@ -42,6 +42,10 @@
   const trainer = new Trainer();
   /** Buy it or belt it's bidding training: its own deals and log. */
   const beltTrainer = new Trainer(undefined, undefined, BELT);
+  /** Second highest, belted's: its own deals and log. Its Suit play is second
+   *  highest's (the trick rule is the same, and the auction plays no part). */
+  const beltedTrainer = new Trainer(undefined, undefined, BELTED);
+  const trainerFor = (g: string) => (g === BELT ? beltTrainer : g === BELTED ? beltedTrainer : trainer);
   const suit = new SuitTrainer();
   /** Buy it or belt it's Suit play: its own puzzles (the highest card wins) and save. */
   const beltSuit = new SuitTrainer(undefined, undefined, BELT);
@@ -61,7 +65,7 @@
       early.add(record);
       if (settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
     };
-    for (const t of [trainer, beltTrainer]) {
+    for (const t of [trainer, beltTrainer, beltedTrainer]) {
       t.onRecap = (recap, board) => {
         if (settings.shareResults) {
           shareBoard(shareStorage, trainingShare(board.dealId, board.boardNum, board.calls,
@@ -188,7 +192,7 @@
 
 {#snippet section()}
   {#if screen === 'training'}
-    <TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} suit={settings.game === BELT ? beltSuit : suit} />
+    <TrainingView trainer={trainerFor(settings.game)} suit={settings.game === BELT ? beltSuit : suit} />
   {:else if screen === 'challenge'}
     <ChallengeView {game} ondealt={() => go('table')} />
   {:else if screen === 'howto'}
@@ -225,7 +229,7 @@
 {:else if screen === 'training'}
   <div class="tabbed-table">
     <TabStrip {screen} {game} onnav={go} />
-    <div class="tabbed"><TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} suit={settings.game === BELT ? beltSuit : suit} /></div>
+    <div class="tabbed"><TrainingView trainer={trainerFor(settings.game)} suit={settings.game === BELT ? beltSuit : suit} /></div>
   </div>
 {:else if screen !== 'howto'}
   <div class="screen">

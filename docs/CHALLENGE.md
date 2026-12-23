@@ -61,13 +61,28 @@ the highest card, and par doubles a failing contract and redoubles a making
 one. A Belt log entry and record carry `ruleset: 'belt'`; second highest ones
 carry nothing, so older saves read as before. The TS port's parity is
 `belt_challenge.json` (every tenth Belt deal) in `belt.test.ts`. The forced
-double shows nothing, in the bidding and in the play: when a person runs from
-it GIB reads it as a pass (`belt.FORCED_AS_PASS`), and the sampled play asks
+double shows nothing, in the bidding and in the play, and the sampled play asks
 the Belt bidder, not GIB, which hidden hands bid as they did
 (`belt.BELT_REPLAY`, through `ai._calls_alike`). The opening lead, blind,
 never cashes a lone ace: its only "sure winner" (`belt.OPENING_LEAD_NO_CASH`,
 +0.81 IMPs a board, `research/belt_play_h2h.py`); AK still goes out as a
 sequence.
+
+**Second highest, belted (2026-12-23).** Second highest's tricks with Belt's
+auction. Its own deals too, 200 for Challenge (`data/belted_challenge_deals.json`)
+and 200 for Bidding training (`data/belted_training_deals.json`), solved under
+second highest's rule by `research/solve_belt_deals.py --game second_highest_belt`,
+which can add more. Par doubles and redoubles as Belt's does. The robots play
+second highest's cards (`belt.belted_play`, which is `ai.ai_play` asking this
+game's bidder what the hidden hands would have called) and bid Belt's system
+counting judgement points (`belt.BELTED_OWN_SYSTEM`,
+[BELT_BIDDING.md](BELT_BIDDING.md)).
+Tests: `tests/test_belted.py`.
+
+`robot_table` / `robotTable` hands every seat to `belt.robot_play` /
+`robotPlay`, which pick the robot from the ruleset, so a new game is added
+there and nowhere else. (Python still calls second highest's `ai_play` by name:
+the research scripts swap it for a traced one.)
 
 ## Measuring card play
 

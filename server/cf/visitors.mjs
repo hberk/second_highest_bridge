@@ -25,16 +25,22 @@ async function sql(query) {
 }
 
 const since = `timestamp > NOW() - INTERVAL '${days}' DAY`;
-// blob1 event, blob2 country, blob3 the day's visitor mark, blob4 referrer
-// (visits.ts, BLOBS). _sample_interval undoes sampling, which only starts
+// blob1 event, blob2 country, blob3 the day's visitor mark, blob4 referrer,
+// blob5 a table's or a refused board's game, blob6 why it was refused, blob7
+// the app that sent it (visits.ts, BLOBS). double1 is how many boards. _sample_interval undoes sampling, which only starts
 // far above this site's traffic.
-const [byVisitor, countries, referrers] = await Promise.all([
+const [byVisitor, countries, referrers, games, refused] = await Promise.all([
   sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, blob1 AS event, blob3 AS visitor,
-       SUM(_sample_interval) AS n FROM bridge_visits WHERE ${since} GROUP BY day, event, visitor`),
+       SUM(_sample_interval) AS n FROM bridge_visits
+       WHERE ${since} AND blob1 IN ('view', 'create', 'join') GROUP BY day, event, visitor`),
   sql(`SELECT blob2 AS country, SUM(_sample_interval) AS n FROM bridge_visits
        WHERE ${since} AND blob1 = 'view' GROUP BY country ORDER BY n DESC LIMIT 15`),
   sql(`SELECT blob4 AS referrer, SUM(_sample_interval) AS n FROM bridge_visits
        WHERE ${since} AND blob1 = 'view' AND blob4 != '' GROUP BY referrer ORDER BY n DESC LIMIT 15`),
+  sql(`SELECT blob5 AS game, SUM(_sample_interval) AS n FROM bridge_visits
+       WHERE ${since} AND blob1 = 'create' GROUP BY game ORDER BY n DESC`),
+  sql(`SELECT blob6 AS reason, blob5 AS game, blob7 AS app, SUM(_sample_interval * double1) AS n FROM bridge_visits
+       WHERE ${since} AND blob1 = 'refused' GROUP BY reason, game, app ORDER BY n DESC LIMIT 30`),
 ]);
 
 const perDay = new Map();
@@ -57,6 +63,12 @@ for (const [day, d] of [...perDay].sort(([a], [b]) => b.localeCompare(a))) {
 if (!perDay.size) lines.push('| (nothing yet) | | | | |');
 lines.push("", `In all: ${total.view} page views, ${total.create} tables created. Visitors are counted per day, so a`,
   'person who comes back tomorrow counts again.', '');
+lines.push('### Tables created, by game', '', '| game | tables |', '|---|--:|',
+  ...(games.length ? games.map((r) => `| ${r.game || '(not recorded)'} | ${r.n} |`) : ['| (nothing yet) | |']), '');
+lines.push('### Shared boards refused', '',
+  'Boards the Worker would not store. A current app version here means a release whose boards are being lost.', '',
+  '| reason | game | app | boards |', '|---|---|---|--:|',
+  ...(refused.length ? refused.map((r) => `| ${r.reason} | ${r.game} | ${r.app} | ${r.n} |`) : ['| (none) | | | |']), '');
 lines.push('### Countries (page views)', '', '| country | views |', '|---|--:|',
   ...countries.map((r) => `| ${r.country || '?'} | ${r.n} |`), '');
 lines.push('### Came from', '', '| site | views |', '|---|--:|',

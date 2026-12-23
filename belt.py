@@ -1,12 +1,14 @@
 """The robots for BELT, "buy it or belt it" (bridge/rulesets.py): ordinary
 bridge, the highest card wins, and every contract ends doubled.
 
-Bidding is GIB's (gib.py, through ai.ai_bid_explained) with the one call
-BELT adds handled here: the pass-out seat may not pass an undoubled bid, so
-where GIB would pass it doubles ("belt it"), and where GIB would bid it buys
-the contract. That forced double shows nothing, so once it stands the robots
-pass it out: they read it as neither takeout nor penalty. If a person runs
-from it, the robots bid on as if the doubler had passed (FORCED_AS_PASS).
+Bidding is Belt's own system (belt_bidding.py). With its switch off
+(OWN_SYSTEM; BELTED_OWN_SYSTEM for BELTED) it is GIB's (gib.py, through
+ai.ai_bid_explained) with the one call BELT adds handled here: the pass-out
+seat may not pass an undoubled bid, so where GIB would pass it doubles ("belt
+it"), and where GIB would bid it buys the contract. That forced double shows
+nothing, so once it stands the robots pass it out: they read it as neither
+takeout nor penalty. If a person runs from it, the robots bid on as if the
+doubler had passed (FORCED_AS_PASS).
 
 Card play has two parts. From SAMPLED_CARDS cards in hand, and once dummy is
 down, each legal card is solved double dummy over layouts of the two hidden
@@ -16,13 +18,17 @@ full deal is too slow to solve, so the robots play bridge habits: leads from
 sequences, partner's suit or a long suit; second hand low, third hand high;
 win cheaply, ruff when the trick is the opponents', and draw trumps.
 
+Second highest, belted (BELTED) shares the auction rule: its robots bid
+here too (`bid_explained`, with BELTED_OWN_SYSTEM choosing the system) and
+play second highest's cards (ai.ai_play), the forced double read as nothing.
+
 ai.py stays the second-highest robots: nothing here changes them.
 Like ai.py this imports no RNG: the sampling is seeded by the position.
 """
 from __future__ import annotations
 
 import ai
-from bridge.rulesets import BELT, SECOND_HIGHEST
+from bridge.rulesets import BELT, BELTED, SECOND_HIGHEST, forced_double
 from bridge.solver import api as solver_api
 from card import Card, SUITS, parse_bid
 from game import AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legal_plays, resolve_trick
@@ -65,6 +71,12 @@ OWN_SYSTEM = True
 #: since the owner saw the head to head (Dec 23, +0.81 IMPs a board,
 #: research/belt_play_h2h.py).
 OPENING_LEAD_NO_CASH = True
+
+#: Second highest, belted bids Belt's system with judgement points
+#: (belt_bidding.py, the owner's pick 2026-12-23) instead of GIB with the
+#: forced double. On: the owner saw the head to head (research/belt_h2h.py
+#: --game second_highest_belt, +0.8 IMPs a board on 2,000 deals), 2026-12-23.
+BELTED_OWN_SYSTEM = True
 
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 
@@ -127,8 +139,8 @@ def _stands_forced(auction: AuctionState) -> bool:
 
 def bid_explained(player: str, hand: list[Card], auction: AuctionState,
                   alerts: dict | None = None) -> tuple:
-    """The call and its alert, under BELT."""
-    if OWN_SYSTEM:
+    """The call and its alert, under BELT or BELTED."""
+    if (BELTED_OWN_SYSTEM if auction.ruleset == BELTED else OWN_SYSTEM):
         import belt_bidding
         decision = belt_bidding.bid_explained(player, hand, auction)
         auction.__dict__.setdefault('_robot_said', {})[len(auction.calls)] = decision
@@ -396,7 +408,7 @@ def _discard(k: _Known, legal: list[Card]) -> Card:
 def robot_bid_explained(player: str, hand: list[Card], auction: AuctionState,
                         alerts: dict | None = None) -> tuple:
     """The robot's call for whichever ruleset the auction is played under."""
-    if auction.ruleset == BELT:
+    if forced_double(auction.ruleset):
         return bid_explained(player, hand, auction, alerts)
     return ai.ai_bid_explained(player, hand, auction, alerts)
 
@@ -405,4 +417,19 @@ def robot_play(ruleset: str | None, *args, **kwargs) -> Card:
     """The robot's card under `ruleset`: ai.ai_play's arguments after it."""
     if ruleset == BELT:
         return play(*args, **kwargs)
+    if ruleset == BELTED:
+        return belted_play(*args, **kwargs)
     return ai.ai_play(*args, **kwargs)
+
+
+def belted_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
+                trump: str | None, played: list[Card],
+                visible: dict[str, list[Card]] | None = None,
+                history: list[list[tuple[str, Card]]] | None = None,
+                shown: dict | None = None) -> Card:
+    """Second highest, belted's card: second highest's robot (ai.ai_play),
+    whose sampled play asks this auction's bidder which hidden hands bid as
+    they did (ai._calls_alike reads the ruleset off the auction)."""
+    if shown and shown.get('auction'):
+        shown = {**shown, 'auction': {**shown['auction'], 'ruleset': BELTED}}
+    return ai.ai_play(player, hand, trick, trump, played, visible, history, shown)
