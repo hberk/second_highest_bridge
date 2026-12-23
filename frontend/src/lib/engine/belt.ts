@@ -43,8 +43,8 @@ export const BELT_REPLAY = true;
 export let OWN_SYSTEM = true;
 export function setOwnSystem(on: boolean): void { OWN_SYSTEM = on; }
 /** Second highest, belted bids Belt's system with judgement points:
- *  `BELTED_OWN_SYSTEM` in belt.py. Off until its head to head is seen. */
-export let BELTED_OWN_SYSTEM = false;
+ *  `BELTED_OWN_SYSTEM` in belt.py. On: the owner saw the head to head (+0.8 IMPs). */
+export let BELTED_OWN_SYSTEM = true;
 export function setBeltedOwnSystem(on: boolean): void { BELTED_OWN_SYSTEM = on; }
 /** The robots bid beltBidding.ts's tables under this ruleset. */
 export function ownSystemFor(ruleset: string | null | undefined): boolean {

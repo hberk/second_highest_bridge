@@ -59,9 +59,9 @@ OWN_SYSTEM = True
 
 #: Second highest, belted bids Belt's system with judgement points
 #: (belt_bidding.py, the owner's pick 2026-12-23) instead of GIB with the
-#: forced double. Off until its head to head (research/belt_h2h.py --game
-#: second_highest_belt) has been seen.
-BELTED_OWN_SYSTEM = False
+#: forced double. On: the owner saw the head to head (research/belt_h2h.py
+#: --game second_highest_belt, +0.8 IMPs a board on 2,000 deals), 2026-12-23.
+BELTED_OWN_SYSTEM = True
 
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 

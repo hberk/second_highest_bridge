@@ -84,13 +84,18 @@ def test_every_call_is_legal_short_true_in_jp_and_read_as_meant():
                 assert h.len[s] >= n, (before.calls, call, why, s, h.len[s])
 
 
-def test_the_switch_off_bids_gib_with_the_forced_double():
-    assert belt.BELTED_OWN_SYSTEM is False
+def test_the_switch_is_on_and_both_systems_make_the_forced_double():
+    assert belt.BELTED_OWN_SYSTEM is True
     a = AuctionState(dealer='North', vulnerability='None', ruleset=BELTED)
     for c in ('1S', 'Pass', 'Pass'):
         a.apply_call(a.current_player(), c)
     weak = H('5S 4S 3S 2S 6H 5H 4H 7D 6D 5D 8C 7C 6C')
-    assert belt.bid_explained('West', weak, a) == ('X', belt.FORCED_ALERT)
+    try:
+        for on in (True, False):
+            belt.BELTED_OWN_SYSTEM = on
+            assert belt.bid_explained('West', weak, a) == ('X', belt.FORCED_ALERT), on
+    finally:
+        belt.BELTED_OWN_SYSTEM = True
 
 
 def test_a_challenge_board_plays_second_highest_cards_doubled():
