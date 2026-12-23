@@ -51,8 +51,8 @@ from `beltCallMeanings`, so they always say what the robots mean.
 The third game (`rulesets.BELTED`, 2026-12-23) bids this system too, the
 owner's pick: Belt's structure, with second highest's judgement points (JP:
 K = Q = 3, A = J = 10 = 9 = 1) in place of Belt points. Behind
-`belt.BELTED_OWN_SYSTEM` (off: GIB with the forced double) until its head to
-head has been seen.
+`belt.BELTED_OWN_SYSTEM`, on since 2026-12-23: +0.8 IMPs a board (t 4.1)
+against GIB with the forced double on 2,000 fresh deals (ROBOT_PROGRESS).
 
 - **The facts** (`research/belted_bidding_study.py`, the 800 second highest
   solved deals): in an eight-card fit tricks are 0.127 a JP, 0.582 a trump past
