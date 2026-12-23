@@ -16,7 +16,7 @@ import {
 import type { Readings } from '../alerts';
 import type { ClientMessage } from './protocol';
 import { CLAIM_MAX_LEFT, checkClaim } from '../claim';
-import { BELT, SECOND_HIGHEST, type Ruleset } from '../engine/rulesets';
+import { BELT, BELTED, RULESETS, SECOND_HIGHEST, forcedDouble, rulesetField, type Ruleset } from '../engine/rulesets';
 import { FORCED_ALERT, setBeltSolver, setSampledCards } from '../engine/belt';
 import { wasmSampledSolver } from '../dd/sampled';
 import { DdSolver } from '../dd/solver';
@@ -87,7 +87,7 @@ function parity(boards: number, ruleset: Ruleset = SECOND_HIGHEST): void {
     s.board = {
       num: game.boardNum, dealer: game.dealer, vulnerability: game.vulnerability,
       hands: Object.fromEntries(PLAYERS.map((p) => [p, [...game.initialHands[p]]])) as Record<Seat, Card[]>,
-      actions: [], ...(ruleset === BELT ? { ruleset: BELT } : {}),
+      actions: [], ...rulesetField(ruleset),
     };
     for (const choice of decisions) {
       runRobots(s);
@@ -121,6 +121,9 @@ describe('robots at a table play as at a solo table', () => {
       setBeltSolver(null);
     }
   }, 300_000);
+
+  // Tables don't offer it yet (TABLE_GAMES), but the core plays any game.
+  it('under Second highest, belted too', () => parity(8, BELTED), 300_000);
 });
 
 /** Every card some other seat holds that `seat` mustn't see: not its own,
@@ -602,6 +605,26 @@ describe('the table\'s game (BT10)', () => {
       // The game stays through a rematch.
       expect(applyIntent(s, 'p-South', { type: 'rematch' }, c).ok).toBe(true);
       expect(s.board!.ruleset).toBe(BELT);
+    } finally {
+      setSampledCards(10);
+    }
+  });
+
+  it.each(RULESETS)('keeps the game it was given on the table, the board, the view and the record: %s', (ruleset) => {
+    setSampledCards(0);
+    try {
+      const c = ctx({ random: prng(3) });
+      const s = table(['South'], c, ruleset);
+      const field = ruleset === SECOND_HIGHEST ? undefined : ruleset;
+      belted(s, c);
+      const d = derive(s.board!);
+      const v = viewFor(s, 'p-South', c);
+      expect([s.ruleset, s.board!.ruleset, v.ruleset, v.board!.ruleset, v.board!.record!.ruleset]).toEqual(Array(5).fill(field));
+      expect(d.auction.ruleset).toBe(ruleset);
+      if (d.contract && forcedDouble(ruleset)) expect(d.contract.doubled).not.toBe('None');
+      for (const t of d.tricksLog) expect(t.winner).toBe(resolveTrick(t.plays, d.contract!.trump, ruleset));
+      expect(applyIntent(s, 'p-South', { type: 'rematch', game: ruleset }, c).ok).toBe(true);
+      expect(s.board!.ruleset).toBe(field);
     } finally {
       setSampledCards(10);
     }

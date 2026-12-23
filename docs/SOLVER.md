@@ -22,8 +22,9 @@ SOLVER_TEST_SAMPLES=1000000 python tests/test_solver_core.py
 SOLVER_EXACT_MAX_CARDS=5 python tests/test_solver_exact.py
 SOLVER_RUST_DEEP=1 python tests/test_solver_rust.py
 
-# Rebuild the frozen ground-truth fixture (~70s, only when it must change)
-python tests/fixtures/generate_endings.py
+# Rebuild the frozen ground-truth fixtures (only when they must change)
+python tests/fixtures/generate_endings.py        # second highest, ~70s
+python tests/fixtures/generate_endings_belt.py   # highest card wins, a few minutes
 
 # Build the Rust engine once
 cd research/solver-rs && cargo build --release && cargo test --release && cd ../..
@@ -56,12 +57,27 @@ python research/slam_deals.py --slams 100 --workers 4
 python research/hand_value.py
 ```
 
+## The highest-card rule (Buy it or belt it)
+
+Belt is ordinary bridge, so the same solvers run with one thing changed: which
+card of the winning suit takes the trick. Second highest, belted differs from
+second highest only in the auction, so it uses the solver as it is.
+
+- **Python**: a `Position` carries its rule (`bitstate.HIGHEST`), and `api` takes `ruleset`.
+- **Rust**: the CLI's input takes `"ruleset": "belt"`, which builds the search
+  with `SecondHighest::build_highest`. Anything else is second highest.
+- **WebAssembly**: `HIGHEST_FLAG` in the trump word (`frontend/src/lib/dd/solver.ts`).
+- **Ground truth**: `tests/fixtures/endings_belt.json`, the positions of
+  `endings.json` enumerated under the highest-card rule and just as frozen.
+  `tests/test_belt.py` holds the Python solver to it, `tests/fixture.rs` the Rust one.
+- Belt's and the belted game's solved deals come from `research/solve_belt_deals.py`.
+
 ## Solver invariants
 
 Both solvers:
 
 - `bridge/trick.py` is the rules oracle. The solver never redefines the rules; it is property-tested against it.
-- A change to `ns_tricks` in `tests/fixtures/endings.json` means a rules change or a bug — **never** a speedup. Optimisations must reproduce it exactly.
+- A change to `ns_tricks` in `tests/fixtures/endings.json` or `endings_belt.json` means a rules change or a bug — **never** a speedup. Optimisations must reproduce it exactly.
 - Seat rotation by two (N↔S, E↔W) leaves a position's value unchanged; rotation by one complements it. Both are asserted in `tests/test_solver_exact.py` and are the sharpest check on seat indexing.
 - Two solvers that search differently must still agree on every answer. `tests/test_solver_rust.py` compares them past the fixture's five cards; the web app's tests compare the WebAssembly build with Python's answers.
 
@@ -92,7 +108,7 @@ Since 2026-12-23 it is a search of its own, not a port of `search.py`. `src/sear
 | ...entries in the table, the hardest line | 66.9M | 12.6M |
 | History in the browser, 11 boards, tricks 1 and 2: median / worst | 19.5 s / 149 s | 1.6 s / 8.5 s |
 
-**What holds it to the rules**: the frozen fixtures, both rules; every value of the 1,703 robot lines the old solver had stored, solved again and compared (360,724 card values, none different, 62 minutes on 4 cores); and `src/tests.rs`, which compares every card's value, and the robots' choice over layouts, with a plain exhaustive solver on thousands of small deals, half of them in two suits only so entries are shared all the time, and checks that an answer really holds however the cards below its region lie. Seven bugs planted one at a time in the shortcuts were all caught.
+**What holds it to the rules**: the frozen fixtures, both rules; every value of the 1,703 robot lines the old solver had stored, solved again and compared (360,724 card values, none different, 62 minutes on 4 cores); Belt's 800 stored deals, every strain and declarer (16,000 counts, none different, 26x faster: 7.3 CPU hours to 17 minutes); and `src/tests.rs`, which compares every card's value, and the robots' choice over layouts, with a plain exhaustive solver on thousands of small deals, half of them in two suits only so entries are shared all the time, and checks that an answer really holds however the cards below its region lie. Seven bugs planted one at a time in the shortcuts were all caught.
 
 **Measured and rejected** on the 994 decisions, so don't re-add without new evidence:
 

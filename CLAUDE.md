@@ -35,6 +35,7 @@ python tests/test_play_information.py     # what robots may know in play: no pee
 python tests/test_belt.py                 # Buy it or belt it: highest-card tricks, the forced double, Belt par, the solver's rule
 python tests/test_belt_robots.py          # the Belt robots (belt.py): forced double, habits, whole boards
 python tests/test_belt_challenge.py       # Belt's own Challenge and training deals, the Belt robot table
+python tests/test_belted.py               # Second highest, belted: its rules, JP bidding, Challenge
 python tests/test_belt_bidding.py         # Belt's own bidding system: legal calls, true alerts, read as meant
 python tests/test_tenace_lead.py          # no lead into dummy's tenace; cover so partner can see
 python tests/test_belt_play_check.py      # Belt's card play report: switches, pairing, the committed baseline
@@ -125,6 +126,15 @@ This is a Contract Bridge variant where **the second-highest card in the winning
 
 Full Bridge Bidding (Auction) from 1♣ to 7NT with Pass, Double (X), and Redouble (XX), Dealer and Vulnerability rotations, and complete duplicate Bridge scoring. Solo: the human plays South; North, East, and West bid via AI. If N/S wins the contract, dummy is revealed and played by the human declarer. Multiplayer (the beta at bridge.second-highest.workers.dev): two to four people in any seats, robots in the rest; every view turns so you sit at the bottom.
 
+Three games share the app, each a ruleset in `bridge/rulesets.py` (`engine/rulesets.ts`). A board
+stored without one is second highest. Ask the rule (`highest_wins`, `forced_double`), not the game's name.
+
+| game | ruleset | trick | auction | robots |
+|---|---|---|---|---|
+| Second highest | `second_highest` | second-highest card | ordinary | `gib.py`, `ai.py` |
+| Buy it or belt it | `belt` | highest card | the pass-out seat may not pass an undoubled bid, so every contract ends doubled | `belt_bidding.py`, `belt.py` |
+| Second highest, belted | `second_highest_belt` | second-highest card | as Belt | `belt_bidding.py` counting JP, `ai.py`'s cards |
+
 ## Where things are
 
 | path | what | detail |
@@ -133,14 +143,16 @@ Full Bridge Bidding (Auction) from 1♣ to 7NT with Pass, Double (X), and Redoub
 | `bridge/` | auction, trick (the rules oracle), scoring, LIN, suit combinations (`suit_combos.py`) | [ARCHITECTURE](docs/ARCHITECTURE.md) |
 | `bridge/solver/` | double dummy solver | [SOLVER](docs/SOLVER.md) |
 | `gib.py`, `ai.py` | robot bidding (GIB first, the previous system as fallback), hand evaluation, card play | [BIDDING](docs/BIDDING.md), [CHALLENGE](docs/CHALLENGE.md) |
+| `belt.py`, `belt_bidding.py` | the Belt robots: the forced double and card play; Belt's own bidding system | [BELT_BIDDING](docs/BELT_BIDDING.md), [CHALLENGE](docs/CHALLENGE.md) |
 | `challenge.py`, `data/solved_deals.json` | head-to-head mode on 400 solved deals | [CHALLENGE](docs/CHALLENGE.md) |
+| `data/belt_*.json`, `data/belted_*.json` | the other two games' solved deals, and Belt's suit puzzles | [CHALLENGE](docs/CHALLENGE.md), [FRONTEND](docs/FRONTEND.md) |
 | `frontend/src/lib/table/` | multiplayer: the table core, the protocol, the browser's `RemoteTable` | [MULTIPLAYER_PLAN](docs/MULTIPLAYER_PLAN.md) |
 | `server/` | the table code Cloudflare shares (`tables.ts`, `store.ts`), plus a Node server (SQLite, WebSockets) for local dev and tests; not deployed | [MULTIPLAYER_PLAN](docs/MULTIPLAYER_PLAN.md) |
 | `server/cf/` | the same tables on Cloudflare: a Worker, a Durable Object per table | [MULTIPLAYER_PLAN](docs/MULTIPLAYER_PLAN.md#m7-built-2026-11-18) |
 | `data/training_deals.json` | Bidding training's own solved deals, never the challenge's | [FRONTEND](docs/FRONTEND.md) |
 | `frontend/` | the game: the phone-first web app (Svelte), a static site | [FRONTEND](docs/FRONTEND.md) |
 | `research/` | dataset, fitting, the Rust solver; never imported by the Python app. The web app's History replayer runs `research/solver-rs/wasm` as WebAssembly | [SOLVER](docs/SOLVER.md), [BIDDING](docs/BIDDING.md), [FRONTEND](docs/FRONTEND.md) |
-| `tests/` | the Python suites; `tests/fixtures/endings.json` is frozen solver ground truth | |
+| `tests/` | the Python suites; `tests/fixtures/endings.json` (Belt's: `endings_belt.json`) is frozen solver ground truth | |
 
 ## Key Invariants
 
@@ -156,7 +168,7 @@ it before going against one.
 
 **Rules and the solver** ([SOLVER](docs/SOLVER.md))
 - `bridge/trick.py` is the rules oracle; the solver never redefines the rules.
-- A change to `ns_tricks` in `tests/fixtures/endings.json` means a rules change or a bug,
+- A change to `ns_tricks` in `tests/fixtures/endings.json` or `endings_belt.json` means a rules change or a bug,
   **never** a speedup. A solver port (the Rust one) is checked against it before it's trusted.
 - Only `bridge/solver/convert.py` translates between domain objects and solver ints.
 - Don't run `brute.py` on more than 5 cards per hand.

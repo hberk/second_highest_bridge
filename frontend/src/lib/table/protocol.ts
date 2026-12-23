@@ -11,9 +11,9 @@ import { PLAYERS, type CallRecord, type Contract, type Play } from '../engine/au
 import type { ScoreResult } from '../engine/scoring';
 import type { TrickLog } from '../engine/challenge';
 import type { HistoryRecord } from '../saves';
-import { RULESETS, type Ruleset } from '../engine/rulesets';
+import { TABLE_GAMES, type Ruleset } from '../engine/rulesets';
 
-const isGame = (g: unknown): boolean => typeof g === 'string' && (RULESETS as readonly string[]).includes(g);
+const isGame = (g: unknown): boolean => typeof g === 'string' && (TABLE_GAMES as readonly string[]).includes(g);
 
 export const PROTOCOL_VERSION = 1;
 /** Inbound messages longer than this close the socket. */

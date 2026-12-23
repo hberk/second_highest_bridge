@@ -8,13 +8,17 @@ pass the auction out may not pass an undoubled bid; it must double it ("belt
 it") or bid on ("buy it"). A redoubled bid may be passed, and a deal may be
 passed out. Scoring is normal duplicate scoring in both.
 
+``BELTED`` ("second highest, belted") joins the two: second highest's trick
+rule with Belt's auction rule.
+
 A board carries its ruleset; anything stored without one is SECOND_HIGHEST.
 """
 from __future__ import annotations
 
 SECOND_HIGHEST = 'second_highest'
 BELT = 'belt'
-RULESETS = (SECOND_HIGHEST, BELT)
+BELTED = 'second_highest_belt'
+RULESETS = (SECOND_HIGHEST, BELT, BELTED)
 DEFAULT = SECOND_HIGHEST
 
 
@@ -34,4 +38,4 @@ def highest_wins(ruleset: str | None) -> bool:
 
 def forced_double(ruleset: str | None) -> bool:
     """True when the auction may not end on an undoubled bid."""
-    return check(ruleset) == BELT
+    return check(ruleset) in (BELT, BELTED)

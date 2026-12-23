@@ -50,15 +50,15 @@ fixed and measured head to head, then shipped in one combined PR per batch
    sampled follows and discards (`SAMPLED_DEFENCE_PLAY`, 2026-12-23). What is
    left is mostly before trick 6: declarer's trump draw (0.28 a board, no rule
    fix found: it needs look-ahead, K5) and the defence's fallback lead (0.46).
-   The solver of 2026-12-23 makes searching from nine or more cards a hand
-   affordable; not measured yet.
+   The solver of 2026-12-23 makes the sampled search from nine cards a hand
+   (trick 5) affordable; what it is worth isn't measured yet.
 2. **B2** GIB's handoff gaps: the survey lists only real gaps since
    2026-12-07 and nine rules shipped from the surveys, each changing few auctions;
    next is ranking the gaps by points lost rather than by count. 1.5 (systems after
    our 1NT overcall) remains; 1.4 (the overcaller's second call) was checked
    2026-12-22 and needs no rule.
 3. **A3** Tricks 1-2 of the analysis solved in the background and saved with
-   the board (the user's choice, 2026-10-24; mockups waiting for approval).
+   the board: mockups approved and built 2026-12-23, in the next combined PR.
 4. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
 5. **E8** (P2) Robot fixes picked from shared boards: first the script that
    finds and traces where the robots lost on them (paused: the user asked for
@@ -202,13 +202,29 @@ BT8-BT12 were approved by the user on 2026-12-22.
 | BT11 | Suit play puzzles for Belt, solved exactly for the highest-card rule, on their own puzzle set | P2 | Met (v0.1.18-alpha): 150 puzzles of its own, `data/belt_suit_puzzles.json` | `test_suit_combos.py`, `suitCombos.test.ts` |
 | BT12 | Every combined PR reports Belt's card play as tricks given away per side (`research/belt_play_check.py`, CLAUDE.md "How changes ship"), like K7's | P1 (process) | Met (v0.1.18-alpha): 0.97 / 0.34 / 0.77 | ROBOT_PROGRESS "Buy it or belt it" |
 
+## 5d. Second highest, belted
+
+The third game (approved 2026-12-23): second highest's trick rule with Buy it
+or belt it's auction (the pass-out seat may not pass an undoubled bid) and
+duplicate scoring. Ruleset `second_highest_belt` (`rulesets.BELTED`). The
+user picked the robots' bidding: Belt's system with second highest's
+judgement points. Design: Claude Doc "Second highest, belted: design".
+
+| id | requirement | pri | status | how we know |
+|---|---|---|---|---|
+| SB1 | Tricks by the second-highest card, auctions by Belt's forced double, duplicate scoring; par as Belt's (failing contracts doubled, making ones redoubled) on second highest's double dummy | P1 | Built (branch f2e58i) | `tests/test_belted.py` |
+| SB2 | Home's third tile picks it; the board carries its ruleset (live save, History, LIN `gm`, shares), a "Belted" chip, the felt's forced-call note; How to play explains it | P1 | Built (branch f2e58i), from the approved mockups | `beltGame.test.ts`, `howto.test.ts` |
+| SB3 | Its robots bid Belt's system counting judgement points (`belt.BELTED_OWN_SYSTEM`), measured head to head against GIB with the forced double before it goes on; they play second highest's cards, the forced double read as nothing | P1 | Built, on (+0.8 IMPs a board on 2,000 fresh deals, owner 2026-12-23) | `test_belted.py`, `beltBidding.test.ts` |
+| SB4 | Challenge and Bidding training on solved deals, with their own logs; Suit play is second highest's | P1 | Built; 200 solved deals each (`solve_belt_deals.py --game second_highest_belt`, resumable to extend) | `test_belted.py` |
+| SB5 | Friends tables play it | P2 | Open (tables play second highest and Belt: `TABLE_GAMES`) | |
+
 ## 6. History and analysis
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
 | A1 | Every finished board is kept and can be replayed card by card, with all four hands | P1 | Met | `saves.ts`, HistoryView |
 | A2 | Double dummy in the replayer: each legal card's outcome, signed and coloured; tricks 3-13 at once | P1 | Met | `dd.test.ts` against the Python solver |
-| A3 | Tricks 1-2 of the analysis without waiting at the replayer: solved in a background worker when the board ends, saved with the board, resumed on reopen (the user's choice, 2026-10-24) | P1 | Partial: a tap solves them today (~38 s median natively on hard lines, phones slower); the background design is mocked, waiting for the user's approval | SOLVER.md |
+| A3 | Tricks 1-2 of the analysis without waiting at the replayer: solved in a background worker when the board ends, saved with the board, resumed on reopen (the user's choice, 2026-10-24) | P1 | Met (2026-12-23, next combined PR): a worker solves them from the moment the board ends, kept in localStorage, resumed on reopen | `early.test.ts` |
 | A4 | Export and import boards as BBO LIN; hostile or non-variant input refused, as Python refuses it | P1 | Met | `lin.test.ts`, `lin_hostile.json` |
 | A5 | The analysis never shows a wrong value: no fallback, a smaller table only costs time | P0 | Met | `dd.test.ts` runs with 7 entries |
 | A6 | History shows each board's double dummy tricks per strain, a row per declarer with the contract's cell boxed, and par (challenge deals at once, others solved on a tap and kept on the device) | P1 | Met (v0.1.7-alpha, per declarer v0.1.8-alpha) | `dd.test.ts`, `game.test.ts` |
@@ -224,7 +240,7 @@ BT8-BT12 were approved by the user on 2026-12-22.
 | U4 | A desktop layout from 1200px, from the same table model | P2 | Met | `game.test.ts` renders both |
 | U5 | Browser back and the phone's back swipe move between screens | P1 | Met | URL hash routing |
 | U6 | History and Challenge in the Felt style, not the old busy layout | P1 | Met (2026-10-23, approved from phone screenshots) | `HistoryView`, `ChallengeView`, `game.test.ts` |
-| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Open: it still uses the old `FeltTable` | FRONTEND.md |
+| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Met 2026-12-23 (approved from phone screenshots): every game's tricks on `TrickFelt`, the winner ringed and tagged Wins; `FeltTable` removed | `howto.test.ts` |
 | U8 | No stutter when the bid pad opens (bid meanings off the main thread if needed) | P2 | Met 2026-12-22: measured 0.9 s typical, 4.3 s worst at 4x CPU, so the sample now runs in a Web Worker (`meaningsWorker.ts`); no long task left | FRONTEND.md |
 | U9 | Colours readable for colour-blind players: four-colour deck, WCAG AA inks, double dummy values signed as well as coloured | P1 | Met | `settings.svelte.ts` |
 | U10 | UI changes are approved from a phone screenshot before they're built | P0 (process) | Met since 2026-10-22 | the user's rule |

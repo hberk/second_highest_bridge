@@ -9,7 +9,8 @@ import { parseCard, parseHand, removeCard, cardKey, type Card, type Seat, type S
 import { AuctionState, clockwiseFrom, legalPlays, resolveTrick, type Play } from './auction';
 import { shownLengths, visibleHands } from './ai';
 import { BELT, SECOND_HIGHEST } from './rulesets';
-import { FORCED_ALERT, beltBidExplained, beltPlay, forcedDoubles, setBeltSolver } from './belt';
+import { FORCED_ALERT, beltBidExplained, beltPlay, forcedDoubles, setBeltSolver,
+  setOpeningLeadNoCash } from './belt';
 import { grade, par, parFromTricks, robotTable } from './challenge';
 import { scoreContract } from './scoring';
 import { DdSolver } from '../dd/solver';
@@ -59,6 +60,20 @@ describe('the BELT rules', () => {
     a.applyCall('West', 'X');
     expect([...forcedDoubles(a)]).toEqual([3]);
     expect(beltBidExplained('North', weak, a)[0]).toBe('Pass');
+  });
+
+  it('leads blind without cashing a lone ace, as belt.py (OPENING_LEAD_NO_CASH)', () => {
+    const hand = parseHand('KS QS JS 10S KH JH 3H AD 8D QC 9C 7C 5C');
+    try {
+      setOpeningLeadNoCash(false);
+      expect(cardKey(beltPlay('West', hand, [], 'H', []))).toBe(cardKey(C('AD')));
+      setOpeningLeadNoCash(true);
+      expect(cardKey(beltPlay('West', hand, [], 'H', []))).toBe(cardKey(C('KS')));
+      const ak = parseHand('AS KS 5S 3S KH JH 3H 9D 8D QC 9C 7C 5C');
+      expect(cardKey(beltPlay('West', ak, [], 'H', []))).toBe(cardKey(C('AS')));
+    } finally {
+      setOpeningLeadNoCash(true);
+    }
   });
 
   it('keeps the doubler\'s partner quiet when a person runs from it', () => {

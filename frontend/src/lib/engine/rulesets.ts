@@ -3,13 +3,28 @@
 // or belt it") is ordinary bridge -- the highest card wins -- where the seat
 // that would pass the auction out may not pass an undoubled bid: it doubles
 // ("belt it") or bids on ("buy it"). A redoubled bid may be passed, and a deal
-// may be passed out. Anything stored without a ruleset is SECOND_HIGHEST.
+// may be passed out. BELTED ("second highest, belted") joins the two: second
+// highest's trick rule with Belt's auction rule. Anything stored without a
+// ruleset is SECOND_HIGHEST.
 
 export const SECOND_HIGHEST = 'second_highest';
 export const BELT = 'belt';
-export type Ruleset = typeof SECOND_HIGHEST | typeof BELT;
-export const RULESETS: readonly Ruleset[] = [SECOND_HIGHEST, BELT];
+export const BELTED = 'second_highest_belt';
+export type Ruleset = typeof SECOND_HIGHEST | typeof BELT | typeof BELTED;
+export const RULESETS: readonly Ruleset[] = [SECOND_HIGHEST, BELT, BELTED];
 export const DEFAULT_RULESET: Ruleset = SECOND_HIGHEST;
+
+/** The games a table with friends plays (Second highest, belted: not yet). */
+export const TABLE_GAMES: readonly Ruleset[] = [SECOND_HIGHEST, BELT];
+
+/** Each game's name, as Home shows it. */
+export const GAME_NAMES: Record<Ruleset, string> = {
+  [SECOND_HIGHEST]: 'Second highest', [BELT]: 'Buy it or belt it', [BELTED]: 'Second highest, belted',
+};
+/** The chip by a board's title: none for second highest. */
+export const GAME_CHIPS: Record<Ruleset, string | null> = {
+  [SECOND_HIGHEST]: null, [BELT]: 'Belt', [BELTED]: 'Belted',
+};
 
 export function checkRuleset(ruleset: string | null | undefined): Ruleset {
   if (ruleset === null || ruleset === undefined) return DEFAULT_RULESET;
@@ -24,5 +39,13 @@ export function highestWins(ruleset: string | null | undefined): boolean {
 
 /** The auction may not end on an undoubled bid. */
 export function forcedDouble(ruleset: string | null | undefined): boolean {
-  return checkRuleset(ruleset) === BELT;
+  const r = checkRuleset(ruleset);
+  return r === BELT || r === BELTED;
+}
+
+/** A stored board's, record's or table's ruleset field: written for every game
+ *  but second highest, so what was saved before Belt reads the same. */
+export function rulesetField(ruleset: string | null | undefined): { ruleset?: Ruleset } {
+  const r = checkRuleset(ruleset);
+  return r === SECOND_HIGHEST ? {} : { ruleset: r };
 }

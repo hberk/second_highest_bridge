@@ -9,7 +9,7 @@
   import Strain from './Strain.svelte';
   import { POSITION_CLASS, partnerOf, seatAt, type Position } from '../seats';
 
-  let { calls, alerts, dealer, turn = null, me = 'South', names = {}, mustBelt = null, vulnerability = null }: {
+  let { calls, alerts, dealer, turn = null, me = 'South', names = {}, mustBelt = null, gameName = 'Buy it or belt it', vulnerability = null }: {
     calls: CallRecord[];
     alerts: Record<number, string>;
     dealer: Seat;
@@ -20,6 +20,8 @@
     names?: Partial<Record<Seat, string>>;
     /** Buy it or belt it: the bid you may not pass, when it's your call. */
     mustBelt?: string | null;
+    /** The game's name, over the "you can't pass" note. */
+    gameName?: string;
     /** Each seat's name tag is red when its side is vulnerable, white when
      *  not, as on a bridge board. */
     vulnerability?: Vulnerability | null;
@@ -105,7 +107,7 @@
   {/each}
   <div class="af-center" aria-live="polite">
     {#if mustBelt}
-      <span class="af-center-head">Buy it or belt it</span>
+      <span class="af-center-head">{gameName}</span>
       <span class="af-center-text">You can't pass {@render callText(mustBelt, true)}: double it or bid.</span>
     {:else if shown !== null}
       {@const [who, call] = calls[shown]}

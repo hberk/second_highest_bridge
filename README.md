@@ -13,6 +13,10 @@ the trick) where every contract ends doubled: the last seat may not pass an
 undoubled bid. Pick the game on Home; Play, Bidding training and Challenge
 each have a Belt version with its own robots and solved deals.
 
+**A third, Second highest, belted:** the second-highest card wins the trick,
+and the last seat may not pass an undoubled bid. It has its own Challenge and
+Bidding training deals; tables with friends don't play it yet.
+
 **Play with friends (beta):** on the same site, two to four people at one
 table, robots in the empty seats, by invite link and a name, no account.
 Everyone sees the table from their own seat at the bottom, a dropped
@@ -45,7 +49,10 @@ The second game is ordinary bridge, highest card wins, with one auction rule:
 - So every contract is played doubled or redoubled, and with duplicate
   scoring a doubled part score that makes can be worth a game.
 
-How to play in the app has both games' rules.
+Second highest, belted keeps this auction rule and gives the trick to the
+second-highest card.
+
+How to play in the app has all three games' rules.
 
 ## What's here
 

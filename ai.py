@@ -5,7 +5,7 @@ from math import comb
 import re
 from game import legal_plays, resolve_trick, AuctionState, PARTNERSHIP, PARTNERS, PLAYERS
 import gib
-from bridge.rulesets import BELT
+from bridge.rulesets import BELT, BELTED
 
 _AI_TAG = '__ai__'
 
@@ -4684,7 +4684,8 @@ _REPLAY_AUCTIONS = 8
 def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
     """How many of `seat`'s calls in `auction` (`shown['auction']`), from the
     first, the robots' bidder makes holding these thirteen `cards`. A Belt
-    auction (`belt.play` marks it) is asked of the Belt bidder."""
+    auction (`belt.play` and `belt.belted_play` mark it) is asked of the
+    Belt bidder."""
     calls = auction['calls']
     ruleset = auction.get('ruleset')
     key = auction.get('_key')
@@ -4702,7 +4703,7 @@ def _calls_alike(seat: str, cards: list[Card], auction: dict) -> int:
         return memo[memo_key]
     alerts = auction['alerts']
     bidder = ai_bid_explained
-    if ruleset == BELT:
+    if ruleset in (BELT, BELTED):
         import belt                      # belt imports this module
         bidder = belt.bid_explained
     state = AuctionState(dealer=calls[0][0], vulnerability=auction['vulnerability'],

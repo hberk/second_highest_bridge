@@ -1,20 +1,9 @@
 /* ── Phone layout for the older screens ─────────────────────────────────────
    The table, home and bidding are phone-first already (felt.css). What is left
-   here tightens How to play's felt diagrams and the section titles in History
-   and Challenge on narrow screens. Loaded after table.css so it wins at equal
+   here tightens the section titles in History and Challenge on narrow
+   screens. Loaded after table.css so it wins at equal
    specificity. */
 
 @media (max-width: 600px) {
     .section-title { margin: 8px 0 6px; }
-
-    /* Felt diagrams: smaller, so a whole trick fits beside its explanation. */
-    .bridge-felt-container { min-height: 0; padding: 8px 10px; margin: 4px 0 6px; border-radius: 14px; }
-    .felt-top { margin-bottom: 4px; }
-    .felt-card, .empty-felt-slot { width: 42px; height: 58px; }
-    .felt-card-rank { font-size: 16px; }
-    .felt-card-suit { font-size: 15px; }
-    .seat-label { font-size: 10px; }
-    .trick-title { font-size: 12px; }
-    .felt-rule { font-size: 10px; }
-    .winner-badge { font-size: 9px; padding: 1px 5px; }
 }

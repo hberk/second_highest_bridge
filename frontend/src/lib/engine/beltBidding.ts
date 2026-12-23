@@ -3,7 +3,10 @@
 // file explains the system; this one follows it call for call.
 //
 // It imports nothing from the second highest robots (gib.ts, ai.ts).
+// Second highest, belted (BELTED) bids it too, in judgement points: see the
+// Python file's docstring.
 import { PARTNERS, PARTNERSHIP, PLAYERS, AuctionState } from './auction';
+import { BELTED } from './rulesets';
 import { SUIT_SYMBOLS, bidIndex, maxBy, parseBid, type Card, type Seat, type Side, type Strain,
   type Suit } from './card';
 
@@ -22,22 +25,70 @@ export const FORCED_ALERT = 'Forced double: no suit to buy here.';
 let STRICT = false;
 export function setStrict(on: boolean): void { STRICT = on; }
 
+/** Second highest, belted's count: judgement points. */
+export const JUDGEMENT_POINTS: Record<string, number> = { K: 3, Q: 3, A: 1, J: 1, '10': 1, '9': 1 };
+
+/** BELTED: the fewest JP as rare as N Belt points, N = 0..30. Past 30, one
+ *  JP a Belt point. */
+const BELTED_EQUIVALENT: readonly number[] = [0, 3, 4, 5, 6, 7, 7, 8, 9, 9, 10, 11, 12, 12, 13,
+  14, 14, 15, 16, 16, 17, 18, 18, 19, 20, 21, 21, 22, 22, 23, 24];
+
+/** How a ruleset counts a hand (belt_bidding.Unit). */
+export class Unit {
+  constructor(readonly name: string, readonly table: Record<string, number>,
+    readonly equivalent: readonly number[] | null, readonly span: number) {}
+
+  low(bp: number): number {
+    const eq = this.equivalent;
+    if (eq === null || bp <= 0) return bp;
+    if (bp < eq.length) return eq[bp];
+    return eq[eq.length - 1] + bp - (eq.length - 1);
+  }
+
+  high(bp: number): number {
+    if (this.equivalent === null || bp >= MAX_BP) return bp;
+    return this.low(bp + 1) - 1;
+  }
+
+  bp(points: number): number {
+    if (this.equivalent === null) return Math.trunc(points);
+    let n = 0;
+    while (this.low(n + 1) <= points) n++;
+    return n;
+  }
+}
+
+export const BELT_UNIT = new Unit('Belt points', BELT_POINTS, null, 12);
+export const JP_UNIT = new Unit('JP', JUDGEMENT_POINTS, BELTED_EQUIVALENT, 9);
+/** The unit of the auction being read: Ctx sets it from the ruleset. */
+let UNIT: Unit = BELT_UNIT;
+
+export function unitFor(ruleset: string | null | undefined): Unit {
+  return ruleset === BELTED ? JP_UNIT : BELT_UNIT;
+}
+
 // ── Hands ───────────────────────────────────────────────────────────────────
 
 export class Hand {
   readonly len: Record<Suit, number>;
+  readonly unit: Unit;
+  /** The hand's points in its unit (Belt points, or JP): what alerts quote. */
   readonly exactBp: number;
-  /** Whole Belt points (a half rounds down): every range is in these. */
+  readonly points: number;
+  /** Whole Belt points (a half rounds down), or the Belt points as rare as
+   *  its JP: every table compares these. */
   readonly bp: number;
   readonly balanced: boolean;
 
-  constructor(readonly cards: Card[]) {
+  constructor(readonly cards: Card[], ruleset: string | null = null) {
+    this.unit = unitFor(ruleset);
     this.len = { C: 0, D: 0, H: 0, S: 0 };
     for (const c of cards) this.len[c.suit]++;
     let exact = 0;
-    for (const c of cards) exact += BELT_POINTS[c.rank] ?? 0;
+    for (const c of cards) exact += this.unit.table[c.rank] ?? 0;
     this.exactBp = exact;
-    this.bp = Math.trunc(exact);
+    this.points = Math.trunc(exact);
+    this.bp = this.unit.bp(exact);
     const shape = SUITS_UP.map((s) => this.len[s]).sort((a, b) => b - a).join('');
     this.balanced = shape === '4333' || shape === '4432' || shape === '5332';
   }
@@ -54,7 +105,11 @@ export class Hand {
   }
 
   support(trump: Suit, partnerHas: number): number {
-    return this.bp + this.short(trump) + 2 * Math.max(0, this.len[trump] + partnerHas - 8);
+    const extra = Math.max(0, this.len[trump] + partnerHas - 8);
+    if (this.unit.equivalent !== null) {
+      return this.unit.bp(this.points + 2 * this.short(trump) + 5 * extra);
+    }
+    return this.bp + this.short(trump) + 2 * extra;
   }
 
   stopper(suit: Suit): boolean {
@@ -87,9 +142,22 @@ interface Option {
   test: (h: Hand) => boolean;
 }
 
+/** An alert's Belt-point numbers in the auction's unit. */
+function shownText(text: string): string {
+  const u = UNIT;
+  if (u.equivalent === null) return text;
+  const name = (kind: string) => (kind === 'Belt' ? u.name : 'support points');
+  return text
+    .replace(/(\d+)-(\d+) (Belt|support) points/g,
+      (_, a: string, b: string, k: string) => `${u.low(Number(a))}-${u.high(Number(b))} ${name(k)}`)
+    .replace(/(\d+)\+ (Belt|support) points/g,
+      (_, a: string, k: string) => `${u.low(Number(a))}+ ${name(k)}`);
+}
+
 function m(text: string, lo = 0, hi = MAX_BP,
   kw: { minLen?: Partial<Record<Suit, number>>; balanced?: boolean; forcing?: boolean; kind?: string } = {}): Meaning {
-  return { text, lo, hi, minLen: kw.minLen ?? {}, balanced: kw.balanced ?? false,
+  return { text: shownText(text), lo: UNIT.low(lo), hi: UNIT.high(hi), minLen: kw.minLen ?? {},
+    balanced: kw.balanced ?? false,
     forcing: kw.forcing ?? false, kind: kw.kind ?? 'natural' };
 }
 
@@ -115,6 +183,7 @@ class Ctx {
   private legalCache: string[] | null = null;
 
   constructor(readonly a: AuctionState, readonly meanings: Meaning[]) {
+    UNIT = unitFor(a.ruleset);
     this.calls = a.calls.map(([s, c]) => [s, c]);
     this.me = a.currentPlayer();
     this.partner = PARTNERS[this.me];
@@ -176,7 +245,7 @@ const READ_CACHE = new Map<string, Meaning[]>();
 
 /** Every call of the auction, read in this system. */
 export function read(auction: AuctionState): Meaning[] {
-  const key = `${auction.dealer}|${auction.vulnerability}|${auction.calls.map(([, c]) => c).join(' ')}`;
+  const key = `${auction.ruleset}|${auction.dealer}|${auction.vulnerability}|${auction.calls.map(([, c]) => c).join(' ')}`;
   const hit = READ_CACHE.get(key);
   if (hit) return hit;
   let out: Meaning[] = [];
@@ -219,7 +288,7 @@ function unknown(call: string): Meaning {
 // ── Estimates ───────────────────────────────────────────────────────────────
 
 function expect(p: Meaning): number {
-  const hi = Math.min(p.hi, p.lo + 12);
+  const hi = Math.min(p.hi, p.lo + UNIT.span);
   return p.lo + 0.3 * (hi - p.lo);
 }
 
@@ -230,10 +299,15 @@ function partnerLen(ctx: Ctx, h: Hand, suit: Suit): number {
 
 export function tricks(ctx: Ctx, h: Hand, strain: Strain, careful = false): number {
   const p = ctx.shown[ctx.partner];
-  const pbp = careful ? p.lo + 0.15 * (Math.min(p.hi, p.lo + 12) - p.lo) : expect(p);
-  if (strain === 'NT') return (h.exactBp + pbp - 9) / 2;
-  const fit = h.len[strain] + partnerLen(ctx, h, strain);
+  const pbp = careful ? p.lo + 0.15 * (Math.min(p.hi, p.lo + UNIT.span) - p.lo) : expect(p);
+  const fit = strain !== 'NT' ? h.len[strain] + partnerLen(ctx, h, strain) : 0;
   const partnerShort = p.balanced ? 0.5 : 1.0;
+  if (h.unit.equivalent !== null) {          // BELTED: second highest's tricks
+    if (strain === 'NT') return 0.167 * (h.exactBp + pbp) + 2.68;
+    return 0.127 * (h.exactBp + pbp) + 0.582 * (fit - 8)
+      + 0.224 * (h.short(strain) + partnerShort) + 5.16;
+  }
+  if (strain === 'NT') return (h.exactBp + pbp - 9) / 2;
   const total = h.exactBp + pbp + 2 * (fit - 8) + h.short(strain) + partnerShort;
   return total / 3 - 0.2;
 }
@@ -627,7 +701,10 @@ function contestedResponse(ctx: Ctx): Option[] | null {
   const raiseAt = ctx.cheapest(os)!;
   const rl = level(raiseAt);
   if (MAJORS.includes(os)) {
-    opts.push(opt(raiseAt, m(`3+ ${S[os]}, ${rl === 2 ? '8' : '10'}+ support points`, rl === 2 ? 8 : 0, MAX_BP,
+    // The floor of 8 is in Belt points, though the test counts support points:
+    // in JP shortness and length add more, so the floor is left off.
+    const floor = rl === 2 && UNIT === BELT_UNIT ? 8 : 0;
+    opts.push(opt(raiseAt, m(`3+ ${S[os]}, ${rl === 2 ? '8' : '10'}+ support points`, floor, MAX_BP,
       { minLen: one(os, 3), kind: 'raise' }),
     (h) => h.len[os] >= 3 && h.support(os, have) >= (rl === 2 ? 8 : 10)));
     if (rl === 2) {
@@ -904,7 +981,7 @@ function genericMeaning(ctx: Ctx, call: string): Meaning {
 export function beltSystemBid(player: Seat, hand: Card[], auction: AuctionState): [string, string] {
   const ctx = new Ctx(auction, read(auction));
   if (ctx.me !== player) throw new Error(`${player} is not to call (${ctx.me} is)`);
-  const h = new Hand(hand);
+  const h = new Hand(hand, auction.ruleset);
   const opts = options(ctx);
   if (opts !== null) {
     for (const o of opts) if (o.test(h)) return [o.call, o.meaning.text];

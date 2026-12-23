@@ -45,3 +45,29 @@ How to play, Buy it or belt it, "Robots' bidding" (`BeltSystemNotes.svelte`,
 approved from mockups 2026-12-22): Belt points, game being low, competing,
 then the meanings of every call in eight common auctions. The tables are read
 from `beltCallMeanings`, so they always say what the robots mean.
+
+## Second highest, belted
+
+The third game (`rulesets.BELTED`, 2026-12-23) bids this system too, the
+owner's pick: Belt's structure, with second highest's judgement points (JP:
+K = Q = 3, A = J = 10 = 9 = 1) in place of Belt points. Behind
+`belt.BELTED_OWN_SYSTEM`, on since 2026-12-23: +0.8 IMPs a board (t 4.1)
+against GIB with the forced double on 2,000 fresh deals (ROBOT_PROGRESS).
+
+- **The facts** (`research/belted_bidding_study.py`, the 800 second highest
+  solved deals): in an eight-card fit tricks are 0.127 a JP, 0.582 a trump past
+  eight and 0.224 a shortness point, plus 5.16 (error 1.32 tricks); one trick
+  is about 8 JP. Notrump is 0.167 a JP plus 2.68, and eight tricks are rare
+  (a quarter of the time at 19-21 JP). Outbidding their two-level contract with
+  an eight-card fit beats defending it 90% of the time or more.
+- **The tables keep their numbers.** A JP count is turned into the Belt points
+  that are as rare (`BELTED_EQUIVALENT`, 200,000 random hands), so a hand opens
+  as often as in Belt; each range a call shows is turned back into JP
+  (`Unit.low`, `Unit.high`), so the alert quotes JP and stays true of the hand
+  (`test_belted.py` checks it on every call). Support points add 2 a shortness
+  point and 5 a trump past eight, in JP.
+- **`tricks`** uses the fitted second highest formulas above, so game, slam,
+  competing and redoubling are judged on this game's tricks.
+- **Measure:** `python research/belt_h2h.py --game second_highest_belt --deals 2000 --seed 21 --out ...`,
+  scored at second highest's double dummy tricks. A board where both tables
+  reach the same contract is not solved (it nets 0).

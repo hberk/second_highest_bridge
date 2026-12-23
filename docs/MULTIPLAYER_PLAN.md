@@ -33,12 +33,16 @@ accounts, which are not built.
 - A table plays one game for good (BT10, 2026-12-22): second highest, or Buy
   it or belt it when opened with `POST /tables?game=belt` (the game picked on
   Home). The game is kept on the table (`TableState.ruleset`) and on each board
-  (`Board.ruleset`), written only for Belt, so every table and board stored
+  (`Board.ruleset`), written for any game but second highest, so every table and board stored
   before Belt reads as second highest. Under Belt the table refuses a pass that
   would pass out an undoubled bid, the highest card wins, the Belt robots
   (`engine/belt.ts`) play the empty seats, and History gets the board as Belt.
   The host can switch the game before board 1 (`game`), and later only with a
   rematch (`rematch` with `game`), so one score sheet never mixes two games.
+  Second highest, belted isn't offered yet: `TABLE_GAMES` (`engine/rulesets.ts`)
+  lists what a table takes, and the protocol and `POST /tables` refuse the rest.
+  The table core plays all three (`core.test.ts`), so what's left is the game
+  pickers (Home, `RemoteView`, `RematchSheet`).
 
 Not built: accounts, friends, server-side history, chat, kibitzers, async
 duplicate.
@@ -222,7 +226,8 @@ privacy policy, so the log keeps names, not addresses.
   `created`, `joined`, `back`, `gone`; `sit`, `stand`, `deal`, `robot`,
   `reclaim`, `lock`, `remove`, `dealt`, `finished`; trouble (`refused` with its
   code, `bad_message`, `rate_closed`, `robot_error` with its stack); and from
-  the page, `report` and `client_error`. A failed log write never stops a game.
+  the page, `report` and `client_error`. `created`,
+  `dealt` and `robot_error` say which game it was. A failed log write never stops a game.
 - **"Report a problem"**: the flag in the seat strip, or a link in the lobby,
   opens a note (500 characters at most), sent with what only the page knows
   (layout, size, user agent, build, the board and action count it shows). The
@@ -362,7 +367,9 @@ which only main may use.
   `bridge_visits`) per page load (the site's `sendBeacon` to `POST /visit`,
   `VITE_VISITS=1`), per table created and per socket opened. A point holds the
   event, the country, an outside referrer's host and a day's visitor mark (16
-  bits of SHA-256 of day, address and browser): no cookies, no address. Read
+  bits of SHA-256 of day, address and browser): no cookies, no address. A created
+  table's point also holds its game, and a refused shared board is a point of its
+  own (reason, game, app version; no country or mark). Read
   with Actions > **Visitor counts**, or `npm run visitors` in `server/cf`; both
   need `CLOUDFLARE_ANALYTICS_TOKEN` beside the deploy secrets.
 - **Shared boards** (`boards.ts`, `grading.ts`): finished solo, challenge and

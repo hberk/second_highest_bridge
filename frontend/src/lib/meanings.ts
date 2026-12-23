@@ -14,9 +14,9 @@
 import { RANKS, STRAIN_SYMBOLS, SUITS, card, parseBid, type Card } from './engine/card';
 import { AuctionState } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
-import { FORCED_ALERT, OWN_SYSTEM } from './engine/belt';
+import { FORCED_ALERT, ownSystemFor } from './engine/belt';
 import { beltCallMeanings } from './engine/beltBidding';
-import { BELT } from './engine/rulesets';
+import { forcedDouble } from './engine/rulesets';
 import { understoodAlert } from './engine/gib';
 
 /** Hands asked per auction: about 100 ms on a laptop. */
@@ -102,7 +102,7 @@ export function sampleHand(rnd: () => number): Card[] {
 export function callMeanings(auction: AuctionState, hands = SAMPLE_HANDS): Map<string, string> {
   // Belt's own system reads its calls from its tables: no sampling, and the
   // pad shows what the robots mean (the forced double included).
-  if (OWN_SYSTEM && auction.ruleset === BELT) return beltCallMeanings(auction);
+  if (ownSystemFor(auction.ruleset)) return beltCallMeanings(auction);
   const meanings = sampled(auction, hands).meanings;
   // Buy it or belt it: a double that can't be a pass shows nothing.
   return auction.mustBelt() ? new Map([...meanings, ['X', FORCED_ALERT]]) : meanings;
@@ -118,7 +118,7 @@ export const ENOUGH = 12;
  *  when the bidding box has already sampled this auction it costs nothing. */
 export function callMeaning(auction: AuctionState, call: string): string | null {
   if (call === 'Pass') return null;
-  if (OWN_SYSTEM && auction.ruleset === BELT) return beltCallMeanings(auction).get(call) ?? null;
+  if (ownSystemFor(auction.ruleset)) return beltCallMeanings(auction).get(call) ?? null;
   const done = MEMO.get(keyOf(auction, SAMPLE_HANDS));
   if (done) return commonest(done.first.get(call) ?? []) ?? understoodAlert(auction, call);
   const here = copyOf(auction);
@@ -398,8 +398,8 @@ const NOT_TAGS = /^(Natural|Artificial|Forcing|Game forcing|Invitational|Pre-emp
 
 function natural(call: string, ruleset: string | null): string {
   const bid = parseBid(call);
-  // Belt reads every free double as takeout (belt_bidding.py).
-  if (!bid) return call === 'X' ? (ruleset === BELT ? 'a takeout double' : 'a penalty double') : 'a redouble';
+  // Belt's system reads every free double as takeout (belt_bidding.py).
+  if (!bid) return call === 'X' ? (forcedDouble(ruleset) ? 'a takeout double' : 'a penalty double') : 'a redouble';
   return bid[1] === 'NT' ? 'a natural notrump bid' : `natural, showing ${STRAIN_SYMBOLS[bid[1]]}`;
 }
 

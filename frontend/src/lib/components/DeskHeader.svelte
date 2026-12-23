@@ -2,7 +2,7 @@
      and the Display menu with the settings. -->
 <script lang="ts">
   import type { Game } from '../game.svelte';
-  import { BELT } from '../engine/rulesets';
+  import { highestWins } from '../engine/rulesets';
   import { settings } from '../settings.svelte';
   import SettingsPanel from './SettingsPanel.svelte';
 
@@ -19,7 +19,7 @@
 
   // The rule of the board on the table, else of the game picked on Home; How
   // to Play explains second highest.
-  const belt = $derived(screen === 'howto' ? false : (screen === 'table' ? game.ruleset : settings.game) === BELT);
+  const belt = $derived(screen !== 'howto' && highestWins(screen === 'table' ? game.ruleset : settings.game));
 
   let open = $state(false);
   let menu = $state<HTMLElement | null>(null);

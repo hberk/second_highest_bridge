@@ -437,6 +437,7 @@ describe('the game log', () => {
     const t = out.tables[0];
     const kinds = t.log.map((l) => l.kind);
     for (const k of ['created', 'joined', 'sit', 'deal', 'dealt', 'finished']) expect(kinds, k).toContain(k);
+    for (const k of ['created', 'dealt']) expect(t.log.find((l) => l.kind === k)!.detail!.game, k).toBe('second_highest');
     expect(t.log.find((l) => l.kind === 'dealt')!.detail!.people).toEqual([{ id: c.view!.you.playerId, name: 'Alex', seat: 'South' }]);
     const actions = t.boards[0].actions;
     expect(actions.length).toBe(board.calls.length + board.tricksLog.reduce((n, x) => n + x.plays.length, 0));

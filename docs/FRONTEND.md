@@ -85,6 +85,16 @@ remains the reference.
   card at the join screen and the lobby, where the host can switch it before
   board 1; after that "Rematch or change game" (`RematchSheet`) starts a new
   match of either game. Tests: `beltGame.test.ts`, `table/remote.test.ts`.
+- **The third game, Second highest, belted (2026-12-23).** Second highest's
+  tricks with Belt's auction (`rulesets.BELTED`, `second_highest_belt`): Home's
+  wide third tile, a "Belted" chip (`GAME_CHIPS`), its own section in How to
+  play. Challenge and Bidding training run on its own deals
+  (`data/belted_*_deals.json`, `Trainer` key `shb-training-belted-v1`); the
+  training recap has Belt's doubled scores and keeps judgement points. Suit play
+  is second highest's, puzzles and progress alike, since the trick rule is the
+  same. Friends' tables don't offer it yet (`TABLE_GAMES`), so Home hides Play
+  with friends. A board's `ruleset` is written by `rulesetField` for every game
+  but second highest; code asks `highestWins` or `forcedDouble`, not the game.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are
@@ -302,7 +312,8 @@ remains the reference.
   and imported in the History tab. `toLin` writes only what LIN holds (deal,
   dealer, vulnerability, calls, alerts as `mb|1S!|an|...|`, cards); `fromLin`
   rebuilds contract, trick winners and score by **replaying the board under
-  its game's rules**: a Belt board carries `gm|belt|` (our own key; TypeScript
+  its game's rules**: a Belt or belted board carries `gm|belt|` or
+  `gm|second_highest_belt|` (our own key; TypeScript
   only, since `bridge/lin.py` writes second highest), and a board without one
   is second highest. The replay doubles as validation: out-of-turn cards,
   revokes, illegal calls and duplicate cards are refused, so most LINs from
@@ -396,7 +407,18 @@ remains the reference.
     before it means the script never loaded: the page checks the file (404:
     "the app has been updated. Reload the page."), otherwise retries once
     quietly, then offers Try again.
-  - **Depth.** Tricks 3-13 at once (`AUTO_CARDS = 11`); tricks 1-2 on a tap.
+  - **Depth.** Tricks 3-13 when the board is shown (`AUTO_CARDS = 11`), kept
+    only while History is open. Tricks 1-2 in the background
+    (`dd/early.svelte.ts`, A3, approved 2026-12-23): a board joins the queue
+    the moment it ends (solo or at a table), while the next one is played; one
+    board and one decision at a time, in a worker of its own that is closed
+    when the queue empties. The board History shows goes first, stopping
+    another board's decision (asked again later). Values are kept in
+    localStorage (`shb-dd-early-v1`, 300 boards, a few hundred bytes each), so
+    a board is never solved twice; a board started and not finished is picked
+    up when the app opens. Boards from before A3, and imported ones, start
+    when shown. The replayer says "tricks 3–13 · 1–2 solving…", then
+    "tricks 1–13".
     Measured on 11 robot boards, WebAssembly in Node on the cloud container
     (2026-12-23): tricks 3-13 in 0.14 s median, 2.3 s worst (1.9 s and 19 s
     with the solver before it); tricks 1-2 after them, 1.6 s median, 8.5 s

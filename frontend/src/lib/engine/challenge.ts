@@ -4,17 +4,18 @@
 //     par - actual = bidding_loss + play_loss
 //
 // Par is duplicate par: both sides bid perfectly (challenge.py's `par_from_tricks`).
-import { BELT, checkRuleset, forcedDouble } from './rulesets';
+import { BELT, BELTED, checkRuleset, forcedDouble, rulesetField, type Ruleset } from './rulesets';
 import library from '$root/data/solved_deals.json';
 import beltLibrary from '$root/data/belt_challenge_deals.json';
+import beltedLibrary from '$root/data/belted_challenge_deals.json';
 import { STRAINS, parseHand, removeCard, type Card, type Seat, type Side, type Strain,
   type Vulnerability } from './card';
 import {
   AuctionState, PLAYERS, clockwiseFrom, otherSide, resolveTrick,
   type CallRecord, type Contract, type Play,
 } from './auction';
-import { aiBidExplained, aiPlay, shownLengths, visibleHands } from './ai';
-import { beltBidExplained, beltPlay } from './belt';
+import { shownLengths, visibleHands } from './ai';
+import { robotBidExplained, robotPlay } from './belt';
 import { scoreContract, type ScoredContract, type ScoreResult } from './scoring';
 
 interface LibraryDeal {
@@ -33,7 +34,14 @@ const DEALS = new Map<number, LibraryDeal>(
 const BELT_DEALS = new Map<number, LibraryDeal>(
   (beltLibrary.deals as LibraryDeal[]).map((d) => [d.id, d]),
 );
-const deals = (ruleset: string | null | undefined) => (checkRuleset(ruleset) === BELT ? BELT_DEALS : DEALS);
+/** Second highest, belted's own, solved under second highest's rule. */
+const BELTED_DEALS = new Map<number, LibraryDeal>(
+  (beltedLibrary.deals as LibraryDeal[]).map((d) => [d.id, d]),
+);
+const deals = (ruleset: string | null | undefined) => {
+  const r = checkRuleset(ruleset);
+  return r === BELT ? BELT_DEALS : r === BELTED ? BELTED_DEALS : DEALS;
+};
 
 /** A board is abandoned if the auction will not terminate. */
 const AUCTION_GUARD = 60;
@@ -171,14 +179,13 @@ export interface RobotTable {
   tricks_log: TrickLog[];
   tricks_taken: Record<Side, number>;
   result: ScoreResult | null;
-  /** Only on a Belt board (challenge.py writes it the same way). */
-  ruleset?: typeof BELT;
+  /** Only on a Belt or a belted board (challenge.py writes it the same way). */
+  ruleset?: Ruleset;
 }
 
 export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerability = 'None',
   ruleset: string | null = null): RobotTable {
   const rules = checkRuleset(ruleset);
-  const belt = rules === BELT;
   const hands = handsFor(dealId, rules);
   const initial = handsFor(dealId, rules);
   const auction = new AuctionState(dealer, vulnerability, rules);
@@ -186,7 +193,7 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
   let guard = 0;
   while (!auction.isComplete && guard < AUCTION_GUARD) {
     const who = auction.currentPlayer();
-    const [call, why] = (belt ? beltBidExplained : aiBidExplained)(who, hands[who], auction, alerts);
+    const [call, why] = robotBidExplained(who, hands[who], auction, alerts);
     alerts[auction.calls.length] = why;
     auction.applyCall(who, call);
     guard++;
@@ -194,7 +201,7 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
   const contract = auction.getContract();
   const base = {
     contract, calls: [...auction.calls], alerts, initial_hands: initial, dealer, vulnerability,
-    ...(belt ? { ruleset: BELT as typeof BELT } : {}),
+    ...rulesetField(rules),
   };
   if (contract === null) {
     return { ...base, declarer_tricks: 0, tricks_log: [], tricks_taken: { 'N/S': 0, 'E/W': 0 }, result: null };
@@ -210,7 +217,7 @@ export function robotTable(dealId: number, dealer: Seat, vulnerability: Vulnerab
     const trick: Play[] = [];
     const trickLeader = leader;
     for (const seat of clockwiseFrom(leader)) {
-      const c = (belt ? beltPlay : aiPlay)(seat, hands[seat], trick, trump, played, visibleHands(seat, contract, hands),
+      const c = robotPlay(rules, seat, hands[seat], trick, trump, played, visibleHands(seat, contract, hands),
         log.map((e) => e.plays), shown);
       removeCard(hands[seat], c);
       trick.push([seat, c]);
