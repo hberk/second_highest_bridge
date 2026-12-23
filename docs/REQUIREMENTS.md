@@ -219,7 +219,7 @@ BT8-BT12 were approved by the user on 2026-12-22.
 | U4 | A desktop layout from 1200px, from the same table model | P2 | Met | `game.test.ts` renders both |
 | U5 | Browser back and the phone's back swipe move between screens | P1 | Met | URL hash routing |
 | U6 | History and Challenge in the Felt style, not the old busy layout | P1 | Met (2026-10-23, approved from phone screenshots) | `HistoryView`, `ChallengeView`, `game.test.ts` |
-| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Open: it still uses the old `FeltTable` | FRONTEND.md |
+| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Met 2026-12-23 (approved from phone screenshots): every game's tricks on `TrickFelt`, the winner ringed and tagged Wins; `FeltTable` removed | `howto.test.ts` |
 | U8 | No stutter when the bid pad opens (bid meanings off the main thread if needed) | P2 | Met 2026-12-22: measured 0.9 s typical, 4.3 s worst at 4x CPU, so the sample now runs in a Web Worker (`meaningsWorker.ts`); no long task left | FRONTEND.md |
 | U9 | Colours readable for colour-blind players: four-colour deck, WCAG AA inks, double dummy values signed as well as coloured | P1 | Met | `settings.svelte.ts` |
 | U10 | UI changes are approved from a phone screenshot before they're built | P0 (process) | Met since 2026-10-22 | the user's rule |
