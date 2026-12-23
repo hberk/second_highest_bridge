@@ -11,7 +11,8 @@ what it was measured to be worth is in
 ## v0.1.19-alpha (2026-12-23)
 
 A third game, Second highest, belted. The robots no longer keep you
-waiting, defend better, and History works out tricks 1 and 2 in seconds.
+waiting and play better on both sides, and History works out tricks 1 and
+2 in seconds.
 
 **Second highest, belted**
 - A new game on Home: tricks won by the second highest card, with Buy it
@@ -22,12 +23,16 @@ waiting, defend better, and History works out tricks 1 and 2 in seconds.
   page.
 
 **Card play**
-- The robots no longer keep you waiting: on a phone their cards between
-  two of yours take well under a second, two at most, where a hard board
-  could take 15 (50 in Buy it or belt it). They play the same cards.
-- Defenders pick their follows, ruffs and discards from trick 6 by
-  looking at the layouts the play so far allows, as their leads already
-  did, and no longer count dummy's cards as the other defender's.
+- The robots no longer keep you waiting: on a phone nearly all their cards
+  between two of yours take well under a second, about two at most, where
+  a hard board could take 15 (50 in Buy it or belt it).
+- In second highest and belted they look a trick further ahead: from
+  trick 5 instead of 6 they try their cards on the layouts the play so far
+  allows. The two sides together give away a fifth of a trick a board
+  less, on 4,000 fresh deals.
+- Defenders pick their follows, ruffs and discards that way too, as their
+  leads already did, and no longer count dummy's cards as the other
+  defender's.
 - Buy it or belt it: the opening lead no longer cashes an ace blind,
   which gave away the defence's tricks; AK still goes out as a sequence
   (+0.81 IMPs a board).

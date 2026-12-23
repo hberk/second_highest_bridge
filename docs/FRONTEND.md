@@ -70,7 +70,9 @@ remains the reference.
   take the ruleset, and the replayer and table call the WASM solver with
   `HIGHEST_FLAG`. `installWasmSampledSolver` also installs Belt's sampled
   solver (`setBeltSolver`; until it loads, `ai.beltBitSolver`, the same
-  values). Challenge and Training follow the picked game: Belt Challenge deals
+  values). A failed download is tried again after 1, 5, 20 and 60 seconds:
+  without the solver one card can take a phone minutes.
+  Challenge and Training follow the picked game: Belt Challenge deals
   from `data/belt_challenge_deals.json` with its own log entries
   (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
   `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on

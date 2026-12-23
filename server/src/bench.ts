@@ -8,7 +8,7 @@
 //   node --expose-gc dist/bench.js 200 --bit     # the engine's own bit search instead
 //   node dist/bench.js 200 --record=decisions.txt  # each sampled decision, for
 //     research/solver-rs's sampled_bench (positions searched, no clock noise)
-//   node dist/bench.js 200 --set=SAMPLED_SEARCH_CARDS=9  # a switch of engine/ai.ts at
+//   node dist/bench.js 200 --set=SAMPLED_SEARCH_CARDS=8  # a switch of engine/ai.ts at
 //     another value (other cards, so another hash); more with commas
 // The sampled search runs on the WebAssembly solver, as on the Cloudflare
 // tables and in the page; the Node server (main.ts) keeps the bit search,

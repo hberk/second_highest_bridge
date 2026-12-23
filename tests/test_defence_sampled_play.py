@@ -1,6 +1,6 @@
 """Two card play rules from the Dec 22 trace of the robots' gross mistakes.
 
-`ai.SAMPLED_DEFENCE_PLAY`: a defender's follow or discard from trick 6 comes
+`ai.SAMPLED_DEFENCE_PLAY`: a defender's follow or discard from trick 5 comes
 from the sampled search, as its leads already did. Deal 186, 3NT by South,
 trick 8: South leads the 6♦, West holds K♦ 5♦ 3♦ and dummy North J♦ 10♦.
 `_middle_play` ducked with the 3♦, counting dummy's ten and East's unseen ace

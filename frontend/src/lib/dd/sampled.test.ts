@@ -1,13 +1,13 @@
 // The robots' sampled search must play the same card whichever exact solver
 // it uses: the WebAssembly one against the engine's own bit search, on the
 // trick-6 position (eight cards a hand) of each of the 16 fixture boards.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import dd from '../engine/__fixtures__/dd.json';
 import { bitSolver } from '../engine/ai';
 import { legalPlays } from '../engine/auction';
 import { cardKey, parseCard, parseHand, type Card, type Seat } from '../engine/card';
 import { DdSolver } from './solver';
-import { wasmSampledSolver } from './sampled';
+import { installWasmSampledSolver, wasmSampledSolver } from './sampled';
 import wasmData from './solver.wasm?inline';
 
 const bytes = await (await fetch(wasmData)).arrayBuffer();
@@ -70,5 +70,28 @@ describe('sampled search solver (WebAssembly)', () => {
       }
     }
     expect(decided).toBeGreaterThan(5);
+  });
+});
+
+describe('fetching it at start-up', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('asks again when the first tries fail, and stops once it has it', async () => {
+    const answers = [
+      () => { throw new TypeError('no connection'); },
+      () => new Response(null, { status: 503 }),
+      () => new Response(bytes.slice(0)),
+    ];
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => answers[asked++]());
+    await installWasmSampledSolver('solver.wasm', [0, 0, 0, 0]);
+    expect(asked).toBe(3);
+  });
+
+  it('gives up without an error, leaving the bit search in place', async () => {
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => { asked++; throw new TypeError('no connection'); });
+    await expect(installWasmSampledSolver('solver.wasm', [0, 0])).resolves.toBeUndefined();
+    expect(asked).toBe(3);
   });
 });

@@ -276,7 +276,7 @@ const ALLOWED: Record<string, { count: number; kind: 'server' | 'asset'; why: st
   'App.svelte': { count: 2, kind: 'server', why: "fetch('tables') behind Play with friends, and the page-load visit ping (VITE_VISITS, the Cloudflare deploy only)" },
   'lib/share.ts': { count: 1, kind: 'server', why: "a finished board's anonymous record (/boards): App.svelte calls it once a board is over, with Share results on, on the live site only" },
   'lib/table/remote.svelte.ts': { count: 2, kind: 'server', why: 'healthz and the WebSocket: only at a table link (#/t/...)' },
-  'lib/dd/sampled.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file, once at start-up (main.ts): the robots' sampled search" },
+  'lib/dd/sampled.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file, at start-up (main.ts), again if that fails: the robots' sampled search" },
   'lib/dd/worker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: History and Review the deal" },
   'lib/dd/tableWorker.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file: the tricks table, on a tap" },
   'lib/dd/analysis.svelte.ts': { count: 2, kind: 'asset', why: "the solver's worker, and a HEAD of its script after a failed load" },

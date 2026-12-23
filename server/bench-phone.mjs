@@ -3,7 +3,7 @@
 // mid-range phone against a laptop). Needs Playwright (preinstalled in the
 // cloud sessions; elsewhere `npx playwright install chromium`).
 //   node bench-phone.mjs [boards=100] [slowdown=4] [--belt | --belted]
-//     [--set=SAMPLED_SEARCH_CARDS=9]   # switches of engine/ai.ts at other values
+//     [--set=SAMPLED_SEARCH_CARDS=8]   # switches of engine/ai.ts at other values
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

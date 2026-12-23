@@ -1,5 +1,5 @@
 // The robots' switches by name, for the measuring bundles (../switches.mjs
-// puts them there): "SAMPLED_SEARCH_CARDS=9" as the Python tools' --set.
+// puts them there): "SAMPLED_SEARCH_CARDS=8" as the Python tools' --set.
 export type SwitchValue = boolean | number | string | null;
 interface Switch { get(): SwitchValue; set(v: SwitchValue): void }
 

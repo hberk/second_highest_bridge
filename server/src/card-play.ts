@@ -1,15 +1,17 @@
 // The robots' card play measured on the app's own engine: every board bid once
 // by today's robots, then played by them and by each variant, a variant being
 // some switches of engine/ai.ts set to other values. The engine is held to the
-// Python line by line and finds its cards about 300 times faster (the
-// WebAssembly solver), so this is research/card_play_h2h.py on fresh deals in
-// minutes. Card play only: the auction is the same in all of them.
-//   npm run play -- 2000 nine:SAMPLED_SEARCH_CARDS=9 both:SAMPLED_SEARCH_CARDS=9,SAMPLED_DEFENCE_CARDS=9
+// Python line by line and plays a board about 20 times faster (0.1 s against
+// 2.5), so this is research/card_play_h2h.py on fresh deals in minutes. Card
+// play only: the auction is the same in all of them.
+//   npm run card-play -- 2000 look:DRAW_LOOKAHEAD=true ten:SAMPLED_SEARCH_CARDS=10,SAMPLED_DEFENCE_CARDS=10
 //   ... now: --base=SAMPLED_SEARCH_CARDS=8   today's code against an older value: the
 //                         base plays with these switches, and "now" sets none
 //   ... --seed=2          other deals (the default is seed 1)
 //   ... --library         the first N challenge deals at all 16 board positions
 //   ... --belted          Second highest, belted's auctions
+//   ... --gross=5         each side's tricks given away from trick 5 on, every board's
+//                         line solved, not only the changed ones
 //   ... --workers=4 --out=rows.jsonl   one row a board, for later
 // For each variant it reports the declaring side's tricks and points against
 // today's robots on the same boards, and what each side's cards gave away
@@ -40,7 +42,7 @@ const sideOf = (seat: Seat): Side => (seat === 'North' || seat === 'South' ? 'N/
 
 interface Options {
   boards: number; seed: number; library: boolean; ruleset: Ruleset | null;
-  base: string; variants: [string, string][]; lines: boolean;
+  base: string; variants: [string, string][]; lines: boolean; gross: number;
 }
 
 /** One variant on one board, against today's robots. */
@@ -56,6 +58,8 @@ interface Row {
   deal: number; board: number; contract: string | null; tricks: number;
   changes: Record<string, Change>;
   hands?: string[]; lines?: Record<string, string[]>;
+  /** --gross: tricks given away from that trick on, [declaring side, defence]. */
+  gross?: Record<string, [number, number]>;
 }
 
 const copy = (hands: Hands): Hands =>
@@ -148,9 +152,12 @@ async function run(o: Options, shard: number, shards: number, post: (row: Row) =
       const row: Row = { deal: id, board, tricks: base.tricks, changes: {},
         contract: `${contract.level}${contract.strain}${{ None: '', X: 'X', XX: 'XX' }[contract.doubled]} ${contract.declarer}` };
       const lines: Record<string, string[]> = { base: base.cards.map(cardKey) };
+      const gross = (line: Played) => givenAway(dd, hands, contract, line, 4 * (o.gross - 1), o.ruleset).given;
+      if (o.gross) row.gross = { base: gross(base) };
       for (const [name, set] of variants) {
         const line = playWith(set, play);
         const i = line.cards.findIndex((c, n) => cardKey(c) !== cardKey(base.cards[n]));
+        if (row.gross) row.gross[name] = i < 0 ? row.gross.base : gross(line);
         if (i < 0) {
           row.changes[name] = { tricks: 0, points: 0, given: [0, 0] };
           continue;
@@ -188,6 +195,10 @@ function paired(rows: Row[], of: (r: Row) => number): string {
 export function report(rows: Row[], variants: [string, string][]): string[] {
   const played = rows.filter((r) => r.contract);
   const out = [`${rows.length} boards, ${rows.length - played.length} passed out`];
+  for (const name of Object.keys(played[0]?.gross ?? {})) {
+    const [d, f] = [0, 1].map((k) => paired(played, (r) => r.gross![name][k]).replace(/ \(t.*/, ''));
+    out.push(`${name}: tricks given away a board, late in the hand: declaring side ${d}, defence ${f}`);
+  }
   for (const [name, set] of variants) {
     const of = (r: Row) => r.changes[name];
     const changed = played.filter((r) => of(r).first);
@@ -217,7 +228,7 @@ if (!isMainThread) {
     boards: Number(args.find((a) => /^\d+$/.test(a)) ?? 2000), seed: Number(flag('seed') ?? 1),
     library: args.includes('--library'), ruleset: args.includes('--belted') ? BELTED : null, base: flag('base') ?? '',
     variants: args.filter((a) => /^\w+:/.test(a)).map((a) => [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)]),
-    lines: args.includes('--lines'),
+    lines: args.includes('--lines'), gross: Number(flag('gross') ?? 0),
   };
   for (const set of [options.base, ...options.variants.map(([, v]) => v)]) parseSwitches(set);   // a bad name stops here, not in a worker
   const shards = Number(flag('workers') ?? availableParallelism());

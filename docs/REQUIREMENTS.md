@@ -46,17 +46,17 @@ fixed and measured head to head, then shipped in one combined PR per batch
 
 1. **K7** Card play gives away tricks on both sides: 1.59 a board for the
    declaring side, 0.41 on the opening lead and 1.54 for the defence after it
-   (v0.1.17-alpha, 199 library deals); 1.52 / 0.41 / 1.46 with the defence's
-   sampled follows and discards (`SAMPLED_DEFENCE_PLAY`, 2026-12-23). What is
-   left is mostly before trick 6: declarer's trump draw (0.28 a board, 0.23 of
-   it at tricks 2 to 4) and the defence's fallback lead (0.46). A look-ahead for
-   the draw (2026-12-23, `DRAW_LOOKAHEAD`, off) picks the better card over the
-   sampled layouts: on 4,000 fresh deals +0.017 tricks a board from 10 cards
-   (t 2.5), +0.010 from 9 (the 199 library deals showed a loss); from 11 cards
-   it is far too slow for a phone; a rule learned from it
-   didn't hold on new boards (ROBOT_PROGRESS, 2026-12-23).
-   The solver of 2026-12-23 makes the sampled search from nine cards a hand
-   (trick 5) affordable; what it is worth isn't measured yet.
+   (v0.1.17-alpha, 199 library deals); 1.49 / 0.41 / 1.41 in v0.1.19-alpha,
+   whose robots search from trick 5 on both sides, except a lead in notrump
+   (`SAMPLED_SEARCH_CARDS`, `SAMPLED_DEFENCE_CARDS`). On 4,000 fresh deals that
+   gives away 0.128 tricks a board less for the declaring side and 0.081 for
+   the defence than the search from trick 6; the library shows less of it,
+   since the play rules it replaces were tuned there. What is left is mostly
+   before trick 5: declarer's trump draw, where a look-ahead
+   (`DRAW_LOOKAHEAD`, off) gains a little at trick 4 but keeps a phone waiting
+   3.8 s, takes seconds to minutes before that, and a rule learned from it
+   didn't hold on new boards; and the defence's fallback lead (ROBOT_PROGRESS,
+   2026-12-23).
 2. **B2** GIB's handoff gaps: the survey lists only real gaps since
    2026-12-07 and nine rules shipped from the surveys, each changing few auctions;
    next is ranking the gaps by points lost rather than by count. 1.5 (systems after
@@ -72,7 +72,7 @@ fixed and measured head to head, then shipped in one combined PR per batch
 Approved 2026-12-22: Belt's open rows (**BT8**, Belt's own bidding system,
 first; then **BT9**
 the training recap, **BT10** Friends, **BT11** Suit play, **BT12** the play
-report), all five built in v0.1.18-alpha. Still proposed: folding **K5** into **K7** (the sampled search from 8 cards
+report), all five built in v0.1.18-alpha. Still proposed: folding **K5** into **K7** (the sampled search from 9 cards
 already covers the six-card endgame it asked for).
 
 Done since the 2026-10-26 ranking: **E5** (the flaky test seeded), **B7**
@@ -145,10 +145,10 @@ training), and the training history.
 | K1 | Robots see only what a player at the table would: their hand, dummy once down, the auction, cards played | P0 | Met | CHALLENGE.md; the opening leader doesn't see dummy |
 | K2 | Robot play is deterministic for a deal: no RNG in `ai.py` | P0 | Met | the determinism guardrail |
 | K3 | Robots search the endgame single dummy from 5 cards | P1 | Met (PR #23, +22.8 a board) | `DEEP_ENDGAME_CARDS`, ROBOT_PROGRESS |
-| K4 | The robots' slowest cards are fast enough not to notice, playing the same cards. On the phone profile (`npm run bench:phone` in `server/`: Chromium, CPU 4x slower, 100 boards), the robots' cards between two of yours take under 0.5 s at p95, under 1 s at p99, and never over 3 s; at a table (`npm run bench`, 200 boards), a robot card fits the 600 ms pacing at p99. A speed-up never changes a call or a card (the bench's hash) | P1 | Met (2026-12-23), in all three games. Phone profile: wait p95 0.11 s, p99 0.59 s, worst 1.7 s (from 1.2 / 3.7 / 15.6 s); Belt 0.13 / 0.66 / 1.6 s (from 2.2 / 9.7 / 50 s); Second highest, belted 0.09 / 0.37 / 1.1 s. Tables: card p99 26 ms, worst 0.3 s. A new double dummy solver, and the engine's repeated work around it | MULTIPLAYER_PLAN "What a robot costs", SOLVER.md "The Rust engine" |
-| K5 | Search from 6 cards (+26.8 a board measured) | P2 | Open; proposed 2026-12-22 to fold into K7: since v0.1.13-alpha the sampled search (`ai.SAMPLED_SEARCH`, WASM in the app) solves 16 layouts from 8 cards for declarer and the defence, which covers the six-card endgame. What was written before: 4.6 s a board, worst move 17.5 s on a desktop (the TS search, every layout of the unseen cards, ~900 at six cards). A worker alone stops the stutter, not the wait. Since 2026-12-23 the app's five-card endgame runs on the WASM solver, every layout in one call: six cards take a board from 133 to 207 ms at the median there, the slowest card 1.4 s (Node). What they add over the sampled search isn't measured | ROBOT_PROGRESS, CHALLENGE.md |
+| K4 | The robots' slowest cards are fast enough not to notice, playing the same cards. On the phone profile (`npm run bench:phone` in `server/`: Chromium, CPU 4x slower, 100 boards), the robots' cards between two of yours take under 0.5 s at p95, under 1 s at p99, and never over 3 s; at a table (`npm run bench`, 200 boards), a robot card fits the 600 ms pacing at p99. A speed-up never changes a call or a card (the bench's hash) | P1 | Met (2026-12-23), in all three games. Phone profile: wait p95 0.17 s, p99 0.67 s, worst 1.7 s (from 1.2 / 3.7 / 15.6 s), with the robots searching from trick 5 since (K7; from trick 6 as before it was 0.11 / 0.59 / 1.7); Belt 0.13 / 0.66 / 1.6 s (from 2.2 / 9.7 / 50 s); Second highest, belted 0.17 / 0.79 / 2.1 s. Tables: card p99 52 ms, worst 0.36 s (belted 43 ms, 0.68 s). A new double dummy solver, and the engine's repeated work around it | MULTIPLAYER_PLAN "What a robot costs", SOLVER.md "The Rust engine" |
+| K5 | Search from 6 cards (+26.8 a board measured) | P2 | Open; proposed 2026-12-22 to fold into K7: since v0.1.13-alpha the sampled search (`ai.SAMPLED_SEARCH`, WASM in the app) solves up to 16 layouts for declarer and the defence, from 9 cards since 2026-12-23, which covers the six-card endgame. What was written before: 4.6 s a board, worst move 17.5 s on a desktop (the TS search, every layout of the unseen cards, ~900 at six cards). A worker alone stops the stutter, not the wait. Since 2026-12-23 the app's five-card endgame runs on the WASM solver, every layout in one call: six cards take a board from 133 to 207 ms at the median there, the slowest card 1.4 s (Node). What they add over the sampled search isn't measured | ROBOT_PROGRESS, CHALLENGE.md |
 | K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board); `_gap` no longer counts declarer's dummy as a defender's hand (`GAP_PARTNER_CARDS`, 2026-12-23: 16 first changed cards better, none worse) | ROBOT_PROGRESS, `card_play_seated.py` |
-| K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 1.59, opening lead 0.41, defence 1.54 (v0.1.17-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 90% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
+| K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 1.49, opening lead 0.41, defence 1.41 (v0.1.19-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 90% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
 | K8 | Every card-play rule reads one count of what its seat has seen (the table count), and that count is true of the deal | P1 | Met (v0.1.4-alpha) | `test_table_count.py` |
 | K9 | The web app's robots use the faster search the Python robots got on 2026-12-22: the position memory drops its older half when full instead of being wiped, holds more, and tries trick-keeping cards first (identical cards, 3x faster replay, slow deals 5-20x) | P2 | Met 2026-12-23 (branch ysmvu6): ported, same cards (301 web tests); the position memory stays 600,000 for phones and drops its older half. At the table (benchw, 100 boards, WASM solver) a board's median 1,281 -> 1,160 ms, worst card 2.2 s either way, retained heap 85 MB either way: the slow cards are not the endgame search | CHALLENGE.md "Measuring card play" |
 

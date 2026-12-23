@@ -73,6 +73,7 @@ npm run check      # tsc
 npm run dev        # build and run on :8787 (BRIDGE_DEV=1 ALLOWED_ORIGINS=http://localhost:5173)
 npm run bench      # robot decision times and retained memory, 200 boards, same-cards hash
 npm run bench:phone  # the same boards in Chromium at 4x CPU slowdown (needs Playwright)
+npm run card-play -- 2000 now: --base=SAMPLED_SEARCH_CARDS=8   # card play head to head on fresh deals: docs/CHALLENGE.md
 ```
 
 ```bash

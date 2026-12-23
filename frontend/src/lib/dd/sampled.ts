@@ -29,13 +29,21 @@ export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): 
 }
 
 /** The page's own copy of the solver for the robots' sampled search, fetched
- *  once at start-up. Until it arrives (or if it can't), the engine's bit
- *  search plays the same cards, only slower (Belt's robots play by their
- *  habits alone until it does). */
-export async function installWasmSampledSolver(url: string): Promise<void> {
-  const r = await fetch(url);
-  if (!r.ok) return;
-  const dd = await DdSolver.fromBytes(await r.arrayBuffer());
+ *  at start-up. Until it arrives the engine's own bit searches play the same
+ *  cards, but from nine cards a hand one card can take them minutes on a
+ *  phone: a failed fetch is tried again after each wait in `again` (seconds). */
+export async function installWasmSampledSolver(url: string, again = [1, 5, 20, 60]): Promise<void> {
+  const load = async () => {
+    const r = await fetch(url);
+    return r.ok ? DdSolver.fromBytes(await r.arrayBuffer()) : null;
+  };
+  let dd = await load().catch(() => null);
+  for (const seconds of again) {
+    if (dd) break;
+    await new Promise((go) => setTimeout(go, 1000 * seconds));
+    dd = await load().catch(() => null);
+  }
+  if (!dd) return;
   setSampledSolver(wasmSampledSolver(dd));
   // Belt's robots play from trick 4 by the same solver under the highest-card rule.
   setBeltSolver(wasmSampledSolver(dd, 'belt'));
