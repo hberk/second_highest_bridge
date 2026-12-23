@@ -379,7 +379,18 @@ remains the reference.
     before it means the script never loaded: the page checks the file (404:
     "the app has been updated. Reload the page."), otherwise retries once
     quietly, then offers Try again.
-  - **Depth.** Tricks 3-13 at once (`AUTO_CARDS = 11`); tricks 1-2 on a tap.
+  - **Depth.** Tricks 3-13 when the board is shown (`AUTO_CARDS = 11`), kept
+    only while History is open. Tricks 1-2 in the background
+    (`dd/early.svelte.ts`, A3, approved 2026-12-23): a board joins the queue
+    the moment it ends (solo or at a table), while the next one is played; one
+    board and one decision at a time, in a worker of its own that is closed
+    when the queue empties. The board History shows goes first, stopping
+    another board's decision (asked again later). Values are kept in
+    localStorage (`shb-dd-early-v1`, 300 boards, a few hundred bytes each), so
+    a board is never solved twice; a board started and not finished is picked
+    up when the app opens. Boards from before A3, and imported ones, start
+    when shown. The replayer says "tricks 3–13 · 1–2 solving…", then
+    "tricks 1–13".
     Measured on 38 library boards, WebAssembly in Node on the laptop, table
     capped at 1M entries: the last 10 tricks 0.28 s median, 2.0 s worst; the
     last 11, 0.87 s and 4.9 s. The whole hand, tricks 1-2 included: 31 s

@@ -23,6 +23,7 @@
   import { TABLE_ID_RE, restingAt } from './lib/table/protocol';
   import { shareBoard } from './lib/share';
   import { playedShare, suitShare, trainingShare } from './lib/shareRecord';
+  import { early } from './lib/dd/early.svelte';
 
   type Screen = 'home' | 'table' | 'training' | 'challenge' | 'history' | 'howto' | 'remote';
   const SCREENS: Screen[] = ['home', 'table', 'training', 'challenge', 'history', 'howto'];
@@ -50,10 +51,15 @@
    *  VITE_SHARE), and only while Share results is on. Never during play. */
   const SHARING = import.meta.env.VITE_SHARE === '1';
   const shareStorage = (() => { try { return localStorage; } catch { return null; } })();
+  // Tricks 1-2 of History's double dummy are solved in the background from
+  // the moment a board ends (dd/early.svelte.ts), and boards left half done
+  // carry on.
+  early.resume(game.history);
+  game.onBoardDone = (record, graded) => {
+    early.add(record);
+    if (SHARING && settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
+  };
   if (SHARING) {
-    game.onBoardDone = (record, graded) => {
-      if (settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
-    };
     for (const t of [trainer, beltTrainer]) {
       t.onRecap = (recap, board) => {
         if (settings.shareResults) {
@@ -95,7 +101,10 @@
     const t = untrack(() => new RemoteTable(id, {
       storage: (() => { try { return localStorage; } catch { return null; } })(),
       // Finished boards go into Hand history, like solo boards.
-      onfinished: (record) => game.importBoards([record]),
+      onfinished: (record) => {
+        game.importBoards([record]);
+        early.add(record);
+      },
     }));
     remote = t;
     return () => {

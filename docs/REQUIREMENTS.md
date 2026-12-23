@@ -53,7 +53,7 @@ fixed and measured head to head, then shipped in one combined PR per batch
    our 1NT overcall) remains; 1.4 (the overcaller's second call) was checked
    2026-12-22 and needs no rule.
 3. **A3** Tricks 1-2 of the analysis solved in the background and saved with
-   the board (the user's choice, 2026-10-24; mockups waiting for approval).
+   the board: mockups approved and built 2026-12-23, in the next combined PR.
 4. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
 5. **E8** (P2) Robot fixes picked from shared boards: first the script that
    finds and traces where the robots lost on them (paused: the user asked for
@@ -203,7 +203,7 @@ BT8-BT12 were approved by the user on 2026-12-22.
 |---|---|---|---|---|
 | A1 | Every finished board is kept and can be replayed card by card, with all four hands | P1 | Met | `saves.ts`, HistoryView |
 | A2 | Double dummy in the replayer: each legal card's outcome, signed and coloured; tricks 3-13 at once | P1 | Met | `dd.test.ts` against the Python solver |
-| A3 | Tricks 1-2 of the analysis without waiting at the replayer: solved in a background worker when the board ends, saved with the board, resumed on reopen (the user's choice, 2026-10-24) | P1 | Partial: a tap solves them today (~38 s median natively on hard lines, phones slower); the background design is mocked, waiting for the user's approval | SOLVER.md |
+| A3 | Tricks 1-2 of the analysis without waiting at the replayer: solved in a background worker when the board ends, saved with the board, resumed on reopen (the user's choice, 2026-10-24) | P1 | Met (2026-12-23, next combined PR): a worker solves them from the moment the board ends, kept in localStorage, resumed on reopen | `early.test.ts` |
 | A4 | Export and import boards as BBO LIN; hostile or non-variant input refused, as Python refuses it | P1 | Met | `lin.test.ts`, `lin_hostile.json` |
 | A5 | The analysis never shows a wrong value: no fallback, a smaller table only costs time | P0 | Met | `dd.test.ts` runs with 7 entries |
 | A6 | History shows each board's double dummy tricks per strain, a row per declarer with the contract's cell boxed, and par (challenge deals at once, others solved on a tap and kept on the device) | P1 | Met (v0.1.7-alpha, per declarer v0.1.8-alpha) | `dd.test.ts`, `game.test.ts` |
