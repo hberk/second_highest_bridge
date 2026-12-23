@@ -8,6 +8,42 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.19-alpha (2026-12-23)
+
+A third game, Second highest, belted. The robots no longer keep you
+waiting, defend better, and History works out tricks 1 and 2 in seconds.
+
+**Second highest, belted**
+- A new game on Home: tricks won by the second highest card, with Buy it
+  or belt it's auction (every contract doubled). The robots bid Belt's
+  system counted in judgement points: +0.8 IMPs a board against Belt's
+  bidding with GIB's values on 2,000 fresh deals.
+- Training and Challenge on its own 200 solved deals, and a How to play
+  page.
+
+**Card play**
+- The robots no longer keep you waiting: on a phone their cards between
+  two of yours take well under a second, two at most, where a hard board
+  could take 15 (50 in Buy it or belt it). They play the same cards.
+- Defenders pick their follows, ruffs and discards from trick 6 by
+  looking at the layouts the play so far allows, as their leads already
+  did, and no longer count dummy's cards as the other defender's.
+- Buy it or belt it: the opening lead no longer cashes a lone ace that
+  sets up declarer's suit (+0.81 IMPs a board).
+
+**History**
+- Tricks 1 and 2 are worked out in the background as soon as a board
+  ends, in seconds instead of minutes.
+
+**How to play**
+- The examples are drawn on the table's own felt.
+
+**Behind the scenes**
+- The double dummy solver is rewritten: the same answers from 6 to 10
+  times fewer positions.
+- The tests run on three machines at once, about 20 minutes instead of 50.
+- Shared boards and table logs say which game they come from.
+
 ## v0.1.18-alpha (2026-12-23)
 
 Buy it or belt it gets its own bidding system, Suit play, a training recap
