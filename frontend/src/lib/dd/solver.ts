@@ -18,6 +18,7 @@ interface Exports {
   load(): number;
   analyse(i: number): number;
   value(leader: number, guess: number): number;
+  play_value(i: number, card: number, guess: number): number;
   table_entries(): number;
   unload(): void;
 }
@@ -80,6 +81,14 @@ export class DdSolver {
     const values = new Map<string, number>();
     for (let k = 0; k < n; k++) values.set(fromIndex(out[2 * k]), out[2 * k + 1]);
     return values;
+  }
+
+  /** One card's value before play `i`, as `analyse` gives it, without
+   *  solving the other cards. `guess` only orders the search. */
+  playValue(i: number, c: Card, guess = 7): number {
+    const v = this.x.play_value(i, index(c), guess);
+    if (v < 0) throw new Error(`double dummy: ${c.rank}${c.suit} is not a legal play ${i}`);
+    return v;
   }
 
   /** N/S's tricks for the whole loaded deal, `leader` on lead to the first

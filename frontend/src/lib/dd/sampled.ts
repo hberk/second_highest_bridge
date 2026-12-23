@@ -17,8 +17,17 @@ export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): 
     const plays = [...trick.map(([, c]) => c), legal[0]];
     dd.load({ hands: hands as Record<Seat, Card[]>, leader, strain: (trump ?? 'NT') as never, plays, ruleset },
       SAMPLED_TABLE_LIMIT);
-    const values = dd.analyse(trick.length);
     const out = new Map<string, number>();
+    if (legal.length <= 2) {
+      // A few cards asked (the trump-draw look-ahead): solve only those.
+      let guess = 7;
+      for (const c of legal) {
+        guess = dd.playValue(trick.length, c, guess);
+        out.set(key(c), guess);
+      }
+      return out;
+    }
+    const values = dd.analyse(trick.length);
     for (const c of legal) out.set(key(c), values.get(key(c))!);
     return out;
   };

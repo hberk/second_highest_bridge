@@ -2370,9 +2370,42 @@ export function visibleHands(seat: Seat, contract: { dummy: Seat; declarer: Seat
   return view;
 }
 
+/** Declarer and dummy check a trump lead against the card they would lead
+ *  without `drawPlan`, over the sampled layouts (see ai.py's DRAW_LOOKAHEAD). */
+export let DRAW_LOOKAHEAD = false;
+/** ...from this many cards a hand (10: tricks 4 and 5). */
+export const DRAW_LOOKAHEAD_CARDS = 10;
+/** For measurements and tests: the switch as ai.py's is set. */
+export function setDrawLookahead(on: boolean): void { DRAW_LOOKAHEAD = on; }
+/** Set while the look-ahead asks for the card led without the plan. */
+let noDrawPlan = false;
+
 /** `played`: every card from completed tricks. `visible`: hands every seat
- *  can see (the dummy, once exposed). */
+ *  can see (the dummy, once exposed). The robots' card (`aiPlayRules`), and
+ *  the trump-draw look-ahead on top (see ai.py `ai_play`). */
 export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
+  played: Card[], visible: Partial<Record<Seat, Card[]>> = {},
+  history: AnyPlay[][] | null = null, shown: Shown | null = null): Card {
+  const card = aiPlayRules(player, hand, trick, trump, played, visible, history, shown);
+  if (!(DRAW_LOOKAHEAD && !trick.length && trump !== null && (SUITS as readonly string[]).includes(trump)
+    && card.suit === trump && !noDrawPlan && !inPlayReplay && history !== null
+    && PARTNERS[player] in visible
+    && hand.length > SAMPLED_SEARCH_CARDS && hand.length <= DRAW_LOOKAHEAD_CARDS)) return card;
+  noDrawPlan = true;
+  let other: Card;
+  try {
+    other = aiPlayRules(player, hand, trick, trump, played, visible, history, shown);
+  } finally {
+    noDrawPlan = false;
+  }
+  if (cardKey(other) === cardKey(card)) return card;
+  const totals = sampledTotals(player, hand, [], trump, played, visible, history, [card, other],
+    AUCTION_IN_PLAY ? shown : null);
+  if (totals && totals.get(cardKey(other))! > totals.get(cardKey(card))!) return other;
+  return card;
+}
+
+function aiPlayRules(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>> = {},
   history: AnyPlay[][] | null = null, shown: Shown | null = null): Card {
   const led = trick.length ? trick[0][1].suit : null;
@@ -2389,7 +2422,7 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   if (!trick.length) {
     let sure: Card | null = null;
     let ruffed: Card | null = null;
-    const draw = DRAW_TRUMPS ? drawPlan(player, hand, trump, played, visible, history, shown, count) : null;
+    const draw = DRAW_TRUMPS && !noDrawPlan ? drawPlan(player, hand, trump, played, visible, history, shown, count) : null;
     const chosen = (draw === FUTILE_DRAW ? null : draw)
       ?? (ENTRY_TO_DRAW ? entryToDraw(player, hand, trump, played, visible, history, shown, count) : null)
       ?? (RUFF_LEAD ? ruffLead(player, hand, trump, played, visible, count) : null)

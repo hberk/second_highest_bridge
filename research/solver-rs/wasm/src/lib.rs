@@ -36,6 +36,7 @@ struct Board {
     /// The deal before any play, for `value`.
     hands: [u64; 4],
     trump: Option<u32>,
+    sh: &'static SecondHighest,
 }
 
 thread_local! {
@@ -115,6 +116,7 @@ pub extern "C" fn load() -> i32 {
             positions,
             hands,
             trump,
+            sh,
         })
     });
     0
@@ -138,6 +140,29 @@ pub extern "C" fn analyse(i: usize) -> i32 {
             }
         });
         values.len() as i32
+    })
+}
+
+/// One card's value before play `i`: N/S's tricks for the REST of the hand
+/// after it, as `analyse` gives every legal card's, without solving the
+/// others (the robots' trump-draw look-ahead asks two cards). `guess` only
+/// orders the probes. -1 when no board is loaded, `i` is past its plays or
+/// the card isn't legal there.
+#[unsafe(no_mangle)]
+pub extern "C" fn play_value(i: usize, card: u32, guess: i32) -> i32 {
+    BOARD.with(|b| {
+        let mut b = b.borrow_mut();
+        let Some(board) = b.as_mut() else { return -1 };
+        let Some(position) = board.positions.get(i).cloned() else { return -1 };
+        if card >= 52 || position.moves() & (1u64 << card) == 0 {
+            return -1;
+        }
+        let (after, winner) = position.play(card, board.sh);
+        let gained = match winner {
+            Some(w) if solver_rs::bitstate::NS_SEATS.contains(&w) => 1,
+            _ => 0,
+        };
+        gained + board.engine.value_from(&after, guess - gained)
     })
 }
 

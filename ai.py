@@ -3135,11 +3135,66 @@ def visible_hands(seat: str, contract: dict, hands: dict[str, list[Card]]) -> di
 
 
 
+# ── Declarer looks ahead before drawing trumps ────────────────────────────────
+#
+# `_draw_plan` weighs the trump suit alone: how many trump tricks each trump
+# lead loses. It never asks what the other suits need first (a ruff in the
+# short hand, a side suit set up while trumps still control it), and drawing
+# at the wrong time cost the declaring side 0.28 tricks a board (v0.1.17,
+# 199 deals), 0.23 of it at tricks 2 to 4. A look-ahead does ask: it deals
+# the robots' own sampled layouts (`_sampled_totals`) and solves each double
+# dummy for two cards only, the trump the plan leads and the card the hand
+# leads without the plan, and leads the other card when it takes more tricks
+# over the layouts. On 3,778 fresh boards' draws (research/draw_teacher.py)
+# it waited on one in five, right on the real deal three times for each time
+# wrong. No quick rule copies it (research/draw_rule_fit.py: the best fitted
+# rule gained on the boards it was found on and lost on the next 2,000), and
+# from 11 cards a hand it takes seconds to minutes, so it runs only from
+# DRAW_LOOKAHEAD_CARDS a hand down to where the sampled search starts.
+
+#: Declarer and dummy check a trump lead against the card they would lead
+#: without `_draw_plan`, over the sampled layouts (measurement switch).
+DRAW_LOOKAHEAD = False
+#: ...from this many cards a hand (10: tricks 4 and 5).
+DRAW_LOOKAHEAD_CARDS = 10
+#: Set while the look-ahead asks for the card led without the plan.
+_NO_DRAW_PLAN = False
+
+
 def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
             trump: str | None, played: list[Card],
             visible: dict[str, list[Card]] | None = None,
             history: list[list[tuple[str, Card]]] | None = None,
             shown: dict[str, dict[str, int]] | None = None) -> Card:
+    """The robots' card (`_ai_play`), and the trump-draw look-ahead
+    (DRAW_LOOKAHEAD) on top."""
+    global _NO_DRAW_PLAN
+    card = _ai_play(player, hand, trick, trump, played, visible, history, shown)
+    if not (DRAW_LOOKAHEAD and not trick and trump in SUITS and card.suit == trump
+            and not _NO_DRAW_PLAN and not _IN_PLAY_REPLAY and history is not None
+            and visible and PARTNERS[player] in visible
+            and SAMPLED_SEARCH_CARDS < len(hand) <= DRAW_LOOKAHEAD_CARDS):
+        return card
+    _NO_DRAW_PLAN = True
+    try:
+        other = _ai_play(player, hand, trick, trump, played, visible, history, shown)
+    finally:
+        _NO_DRAW_PLAN = False
+    if other == card:
+        return card
+    shown_ = shown if AUCTION_IN_PLAY else None
+    totals = _sampled_totals(player, hand, [], trump, played, visible, history,
+                             [card, other], shown_)
+    if totals and totals[other] > totals[card]:
+        return other
+    return card
+
+
+def _ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
+             trump: str | None, played: list[Card],
+             visible: dict[str, list[Card]] | None = None,
+             history: list[list[tuple[str, Card]]] | None = None,
+             shown: dict[str, dict[str, int]] | None = None) -> Card:
     """
     played:  all cards from completed previous tricks (card memory).
     visible: hands every seat can see, keyed by seat (dummy, once exposed).
@@ -3166,7 +3221,7 @@ def ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
     if not trick:
         sure = ruffed = None
         draw = (_draw_plan(player, hand, trump, played, visible, history, shown, count=count)
-                if DRAW_TRUMPS else None)
+                if DRAW_TRUMPS and not _NO_DRAW_PLAN else None)
         choice = ((draw if isinstance(draw, Card) else None)
                   or (_entry_to_draw(player, hand, trump, played, visible, history, shown, count=count)
                       if ENTRY_TO_DRAW else None)
