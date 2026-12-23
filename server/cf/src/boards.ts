@@ -190,8 +190,8 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
     const c = b.challenge;
     if (!isId(b.deal_id) || !isChallengeHands(b.deal_id, r.initial_hands, ruleset)) return 'deal';
     if (!isObject(c) || !isPoints(c.robot) || !isPoints(c.robot_bidding_loss) || !isPoints(c.robot_play_loss)) return 'challenge';
-    if (!possibleRobotGrade(b.deal_id, r.vulnerability, c.robot, c.robot_bidding_loss, c.robot_play_loss, ruleset)) return 'robot';
     const g = challengeGrade(b.deal_id, r.contract, r.tricks_taken, r.vulnerability, ruleset);
+    if (!possibleRobotGrade(b.deal_id, r.vulnerability, c.robot, c.robot_bidding_loss, c.robot_play_loss, ruleset, g.par.score)) return 'robot';
     Object.assign(row, {
       deal_id: b.deal_id, you: g.actual, robot: c.robot, margin: g.actual - c.robot,
       your_bidding_loss: g.bidding_loss, your_play_loss: g.play_loss,

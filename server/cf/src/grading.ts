@@ -54,10 +54,12 @@ function* contracts(vulnerability: Vulnerability, ruleset: Ruleset) {
  *  app's grade: bidding loss = par - the contract's double dummy score, play
  *  loss = that score - the actual one, all from N/S. So the double dummy
  *  score is robot + play loss, some contract must score exactly that double
- *  dummy, and the same contract must score `robot` on some number of tricks. */
+ *  dummy, and the same contract must score `robot` on some number of tricks.
+ *  `target` is the deal's par from N/S, for a caller that has it: working it
+ *  out is a good part of a board's check. */
 export function possibleRobotGrade(id: number, vulnerability: Vulnerability,
-  robot: number, biddingLoss: number, playLoss: number, ruleset: Ruleset = SECOND_HIGHEST): boolean {
-  const target = par(id, 'N/S', vulnerability, ruleset).score;
+  robot: number, biddingLoss: number, playLoss: number, ruleset: Ruleset = SECOND_HIGHEST,
+  target = par(id, 'N/S', vulnerability, ruleset).score): boolean {
   const dd = robot + playLoss;
   if (biddingLoss !== target - dd) return false;
   if (robot === 0 && playLoss === 0) return true;   // passed out
