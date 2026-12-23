@@ -1408,6 +1408,25 @@ PENALTY_TRUMP_JP: float | None = 4
 #: leaves the count alone. Counting it
 #: in part scores too measured worse on one seed in three (BIDDING.md).
 PENALTY_FIT_JP: float | None = 4
+#: Their misfit counts toward PENALTY_JUDGE (the user's board, 2026-12-22:
+#: P 1H 3D X P 3H P P, North K92 T8754 AK 832 passed 3H on 9 JP + 4 for the
+#: fifth trump + 6 for partner's 3-9 weak jump = 19, one short; 3H took four
+#: tricks double dummy). When only one opponent bid the suit and their
+#: partner made a call that isn't a pass without ever bidding it or naming it
+#: in an alert (no raise, no transfer, no cuebid raise), their side has no
+#: known fit: add this many judgement points. None leaves the count alone.
+#: An artificial call, a two-suiter's "major"/"minor" or a cuebid of our suit
+#: by their partner is no misfit. 4, the user's rule 2026-12-22 (take it if
+#: it gains): 3 x 2,000 fresh deals +0.31, -0.33, +0.91 a board; 2 JP, the
+#: bidder bidding the suit twice, or natural bids only gained less
+#: (ROBOT_PROGRESS.md).
+PENALTY_MISFIT_JP: float | None = 4
+#: The misfit bonus counts only against a bid at this level or higher; below
+#: it the double decides as if PENALTY_MISFIT_JP were None. 3, the user's
+#: pick 2026-12-22: on fresh seeds 17M, 18M, 19M (2,000 deals each, against
+#: no bonus) -0.13, -0.08, +0.29 a board (mean +0.03, noise); every level
+#: measured -0.15, -0.05, +0.19 on the same seeds. None: every level.
+PENALTY_MISFIT_LEVEL: int | None = 3
 #: Separate bars for part scores and for games (the user's study, 2026-11-28:
 #: double their part scores less, their games more). A double of a part score
 #: (below 4H/4S/5C/5D) needs PENALTY_JUDGE_PART judgement points, one of game
@@ -1475,6 +1494,32 @@ def _their_game_fit(player: str, auction: AuctionState, last: str) -> bool:
     return len(bidders) == 2 and gib.game_values_shown(theirs, last)
 
 
+def _their_misfit(player: str, auction: AuctionState, alerts: dict, suit: str) -> bool:
+    """Only one opponent bid `suit` (PENALTY_MISFIT_JP); their partner made a
+    call that isn't a pass, never bid the suit and no alert of theirs names
+    it (no raise, transfer or two-suiter), and none was an artificial call
+    or a cuebid of our suit."""
+    bidders = {w for w, c in auction.calls
+               if w not in (player, PARTNERS[player]) and parse_bid(c) and parse_bid(c)[1] == suit}
+    if len(bidders) != 1:
+        return False
+    other = PARTNERS[bidders.pop()]
+    ours = {parse_bid(c)[1] for w, c in auction.calls
+            if w in (player, PARTNERS[player]) and parse_bid(c)}
+    kind = 'minor' if suit in ('C', 'D') else 'major'
+    acted = False
+    for i, (w, c) in enumerate(auction.calls):
+        if w != other:
+            continue
+        text = alerts.get(i, '')
+        if SUIT_SYM[suit] in text or kind in text or 'rtificial' in text:
+            return False             # a raise, a transfer, a two-suiter
+        if parse_bid(c) and parse_bid(c)[1] in ours:
+            return False             # a cuebid of our suit shows no suit of its own
+        acted = acted or c != 'Pass'
+    return acted
+
+
 def _opp_shown_strong(player: str, auction: AuctionState, alerts: dict) -> bool:
     """Has an opponent's alert shown PENALTY_STRONG or more points?"""
     for i, (who, _) in enumerate(auction.calls):
@@ -1514,6 +1559,9 @@ def _penalty_double(player: str, hand: list[Card], auction: AuctionState,
     extra = PENALTY_TRUMP_JP * max(0, n - need) if PENALTY_TRUMP_JP else 0
     if PENALTY_FIT_JP and _their_game_fit(player, auction, f"{level}{suit}"):
         extra += PENALTY_FIT_JP
+    if (PENALTY_MISFIT_JP and (PENALTY_MISFIT_LEVEL is None or level >= PENALTY_MISFIT_LEVEL)
+            and _their_misfit(player, auction, alerts, suit)):
+        extra += PENALTY_MISFIT_JP
     game = level >= (4 if suit in ('H', 'S') else 5)
     bar = PENALTY_JUDGE_GAME if game else PENALTY_JUDGE_PART
     if mine + extra + _partner_middle(PARTNERS[player], auction, alerts, mine) < (

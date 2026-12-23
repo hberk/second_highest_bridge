@@ -8,6 +8,43 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.17-alpha (2026-12-22)
+
+Try another line in the double dummy replayer, a clearer trick count in
+Suit play, robots that don't raise partner's minor on three small cards,
+and penalty doubles of a three-level bid that count the opponents'
+misfit.
+
+**History**
+- Try another line: tap a card the board didn't play and the replayer
+  leaves the board there. Play every hand yourself, or take the best card
+  or the best play to the end; the line's tricks sit beside the board's,
+  with the trick where the two part marked. A Belt board's line follows
+  Belt's rules.
+
+**How to play**
+- A Buy it or belt it page: its auction rule, a sample auction and a
+  trick. It opens on the game picked on Home; chips switch games.
+
+**Training**
+- Suit play counts tricks as cards turned up (ours) and sideways (theirs),
+  with the tricks still needed, and the result screen replays the best
+  line and yours one card at a time on four open hands.
+- Shorter training text.
+
+**The robots' bidding**
+- Responder's free raise of partner's 1♣ or 1♦ over their overcall needs
+  four cards, or three with a side singleton or void
+  (`RESPONDER_MINOR_RAISE_FOUR`): +0.66, +0.05 and +0.31 points a board on
+  fresh deals.
+- A penalty double of a three-level or higher bid counts their misfit:
+  when only one of them bid the suit and partner acted without supporting
+  it, the double needs 4 judgement points less (`PENALTY_MISFIT_JP`,
+  `PENALTY_MISFIT_LEVEL`): -0.13, -0.08 and +0.29 points a board on fresh
+  deals, within noise.
+- Opener's 1NT after 1x P P 1y is 18-19 balanced with y stopped
+  (`BALANCED_AFTER_BALANCE`); before, it had no meaning and opener passed.
+
 ## v0.1.16-alpha (2026-12-22)
 
 A second game, Buy it or belt it: plain bridge where every contract ends

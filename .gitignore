@@ -32,3 +32,9 @@ Thumbs.db
 
 # Game logs (formerly pulled from the homelab)
 /logs/
+
+# Presolve's played boards, saved deal by deal for resuming
+# (research/presolve_robot_lines.py), and one-rule card play checks
+# (research/rule_play_check.py): local working files, never committed.
+research/data/*.plan.jsonl
+research/data/rule_checks/

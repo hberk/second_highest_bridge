@@ -935,6 +935,10 @@ export const PENALTY_TRUMP_JP: number | null = 4;
  *  and their constructive auction reached game (`gameValuesShown`), add this
  *  many judgement points; null leaves the count alone. See ai.py. */
 export const PENALTY_FIT_JP: number | null = 4;
+/** Their misfit counts toward PENALTY_JUDGE: see PENALTY_MISFIT_JP in ai.py. */
+export const PENALTY_MISFIT_JP: number | null = 4;
+/** The misfit bonus counts only from this level up; null: every level. See ai.py. */
+export const PENALTY_MISFIT_LEVEL: number | null = 3;
 /** Separate bars for part scores (below 4H/4S/5C/5D) and for games and
  *  higher; null uses PENALTY_JUDGE for both. See ai.py. */
 export const PENALTY_JUDGE_PART: number | null = null;
@@ -969,6 +973,32 @@ export function theirGameFit(player: Seat, auction: AuctionState, last: string):
   const suit = parseBid(last)![1];
   const bidders = new Set(theirs.filter(([, c]) => parseBid(c)?.[1] === suit).map(([w]) => w));
   return bidders.size === 2 && gameValuesShown(theirs, last);
+}
+
+/** Only one opponent bid `suit`; their partner made a call that isn't a
+ *  pass, never bid it or named it in an alert, and made no artificial call or
+ *  cuebid of our suit. See `_their_misfit` in ai.py. */
+function theirMisfit(player: Seat, auction: AuctionState, alerts: Record<number, string>,
+  suit: string): boolean {
+  const bids = auction.calls.filter(([w, c]) => w !== player && w !== PARTNERS[player]
+    && parseBid(c)?.[1] === suit);
+  const bidders = new Set(bids.map(([w]) => w));
+  if (bidders.size !== 1) return false;
+  const other = PARTNERS[[...bidders][0]];
+  const ours = new Set(auction.calls.filter(([w, c]) => (w === player || w === PARTNERS[player]) && parseBid(c))
+    .map(([, c]) => parseBid(c)![1]));
+  const kind = suit === 'C' || suit === 'D' ? 'minor' : 'major';
+  let acted = false;
+  for (let i = 0; i < auction.calls.length; i++) {
+    const [w, c] = auction.calls[i];
+    if (w !== other) continue;
+    const text = alerts[i] ?? '';
+    if (text.includes(SUIT_SYM[suit]) || text.includes(kind) || text.includes('rtificial')) return false;
+    const p = parseBid(c);
+    if (p && ours.has(p[1])) return false;
+    acted = acted || c !== 'Pass';
+  }
+  return acted;
 }
 
 /** Has an opponent's alert shown PENALTY_STRONG or more points? */
@@ -1026,6 +1056,8 @@ function penaltyDouble(player: Seat, hand: Card[], auction: AuctionState,
   if (shot && mine < SLAM_SHOT_OWN_JP) return null;
   let extra = PENALTY_TRUMP_JP ? PENALTY_TRUMP_JP * Math.max(0, n - need) : 0;
   if (PENALTY_FIT_JP && theirGameFit(player, auction, `${level}${suit}`)) extra += PENALTY_FIT_JP;
+  if (PENALTY_MISFIT_JP && (PENALTY_MISFIT_LEVEL === null || level >= PENALTY_MISFIT_LEVEL)
+    && theirMisfit(player, auction, alerts, suit)) extra += PENALTY_MISFIT_JP;
   const game = level >= (suit === 'H' || suit === 'S' ? 4 : 5);
   const bar = game ? PENALTY_JUDGE_GAME : PENALTY_JUDGE_PART;
   if (mine + extra + partnerMiddle(PARTNERS[player], auction, alerts, mine) < (bar ?? PENALTY_JUDGE)) return null;

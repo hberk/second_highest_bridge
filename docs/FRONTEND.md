@@ -68,7 +68,8 @@ remains the reference.
   table, Challenge, History and How to play. Play, Challenge and History are
   tabs in one slim row (`TabStrip`, 2026-10-23, the user's call: tabs again,
   but compact): the spade goes home, `?` opens How to play (which keeps a
-  back button, `TopBar`), and Challenge and History use the row as their whole
+  back button, `TopBar`, and opens on the game picked on Home, with chips
+  for each game's rules, 2026-12-22), and Challenge and History use the row as their whole
   top bar, so only the table pays for it (about 40px; the bidding box and
   your hand still fit a 390x844 screen). The tab is "Training" everywhere
   (home page, phone row, desktop header; 2026-12-08, the user's call: it holds
@@ -198,7 +199,10 @@ remains the reference.
   `suitCombos.test.ts` (chances, layouts made, first cards, difficulty, lines
   and node counts, exact). The result card shows your line's chance (the best
   chance scaled by what each card kept of it) against the best, the cards that
-  cost, the best line against this layout and the best line by split. The 150
+  cost, a Replay of the best line or yours (a small table with all four hands
+  open, one card a step) and the best line by split. While you play, a We/They
+  bar shows the tricks as on a real table: ours upright, theirs sideways,
+  dashed slots for the tricks still needed (the user's design, 2026-12-22). The 150
   puzzles (`data/suit_puzzles.json`, from `research/make_suit_puzzles.py`)
   come in three levels, thirds by `Solution.difficulty` (along the best line,
   each choice that lowers the chance counts by the share of the chance it
@@ -327,6 +331,20 @@ remains the reference.
   tricks are analysed. `dd.test.ts` checks the list accounts for every trick:
   from the first decision analysed, N/S's tricks are the best they could force,
   less what N/S gave away, plus what E/W gave away.
+  - **Try another line** (2026-12-22, the user's design from phone mockups,
+    `/mnt/project-files/dd-alternate-lines/`; `dd/line.ts`, `line.test.ts`).
+    Every marked card is a button (`SeatBox` `onpick`): tapping one the board
+    didn't play leaves the board there, and from then on you play all four
+    hands, or **Best card** / **Best to the end** (double dummy for the side to
+    play; among equal cards the board's own card, else the lowest, so the
+    lines differ only where they must). A card names the switch ("Trick 3:
+    North plays 9♦ instead of K♦") with the board's mark against the line's;
+    **Board and your line** lists each trick's winner in both, the tricks a
+    different side won highlighted. Each line card is one `load` + `analyse`
+    of the next decision: the WASM `load` keeps the position after the last
+    play, so `analyse(plays.length)` answers it (`DdAnalysis` `{ next, seed }`;
+    values are kept by the cards before them, so trying a third card reuses
+    them). A line that starts in tricks 1-2 takes minutes a card, as there.
   - **It runs in a worker**, one per board shown (`worker.ts`, terminated on
     leaving the board, which frees the table), and fills in from the last
     trick back with one `Search` kept through the board: the endgame is

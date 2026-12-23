@@ -4562,6 +4562,9 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
     sxx = _support_redouble(ctx) or _after_support_pass(ctx)
     if sxx:
         return sxx
+    balanced_nt = _balanced_after_balance(ctx)
+    if balanced_nt:
+        return balanced_nt
     hb = ctx.auction.highest_bid
     if (ctx.i_am_opener() and level_of(first) == 1 and len(seq) == 1 and not artificial
             and h.hcp >= 18 and ctx.ok('X') and hb and hb[2] not in (ctx.me, ctx.pd)):
@@ -4580,6 +4583,33 @@ def we_opened_contested(ctx: Ctx) -> tuple | None:
     if preference:
         return preference
     return _rebid_over_their_overcall(ctx)
+
+
+#: Opener's 1NT after 1x P P 1y, their natural one-level balance: 18-19 HCP,
+#: balanced, y stopped (the user's rule, 2026-12-22, "the same for any
+#: 1X P P 1Y 1NT"). With 12-14 opener passes and 15-17 opened 1NT, so the
+#: 18-19 hand is the one left; before it, every such hand passed ("no
+#: double without a shape to defend") and the bidding box called 1NT
+#: meaningless. HCP, as the 2NT rebid over their overcall (REBID_2NT).
+BALANCED_AFTER_BALANCE = True
+
+
+def _balanced_after_balance(ctx: Ctx) -> tuple | None:
+    if not BALANCED_AFTER_BALANCE or not ctx.i_am_opener():
+        return None
+    i = next((k for k, (_, c) in enumerate(ctx.calls) if c != 'Pass'), None)
+    if i is None or ctx.calls[i][0] != ctx.me or len(ctx.calls) != i + 4:
+        return None
+    (_, c0), (_, c1), (_, c2), (w3, c3) = ctx.calls[i:]
+    y = strain_of(c3)
+    if (level_of(c0) != 1 or c1 != 'Pass' or c2 != 'Pass' or w3 == ctx.pd
+            or level_of(c3) != 1 or y not in SUITS or _their_artificial(ctx, i + 3)):
+        return None
+    h = ctx.h
+    if (h.balanced and REBID_2NT[0] <= h.hcp <= REBID_2NT[1] and h.stopper(y)
+            and ctx.ok('1NT')):
+        return '1NT', f"{REBID_2NT[0]}-{REBID_2NT[1]} HCP, balanced, {SYM[y]} stopper."
+    return None
 
 
 #: Support redouble (the user's board, 2026-11-04): after 1x (P) 1y (X),
@@ -5767,6 +5797,20 @@ def _passed_responder_raise(ctx: Ctx, x: str) -> tuple | None:
     return None
 
 
+#: Responder's free raise of partner's one-level minor over their overcall
+#: (the user's board, 2026-12-22: 1♦ (2♣) 2♦ on ♠QT7653 ♥KT ♦432 ♣J4, "we
+#: don't have a fit, I only promise 4"). Opener's 1♦ is usually four, 1♣ can
+#: be three, so three of mine is a seven-card fit at best: the raise needs
+#: four, or three with a side singleton or void (ai.MINOR_RAISE_SHORT's
+#: exception). Off, any three cards raise.
+RESPONDER_MINOR_RAISE_FOUR = True
+
+
+def _thin_minor_free_raise(ctx: Ctx, x: str) -> bool:
+    return (RESPONDER_MINOR_RAISE_FOUR and x in MINORS and ctx.h.len[x] == 3
+            and not ctx.h.short(x))
+
+
 def _respond_over_interference(ctx: Ctx, x: str) -> tuple:
     h = ctx.h
     hcp = h.hcp
@@ -5844,7 +5888,7 @@ def _respond_over_interference(ctx: Ctx, x: str) -> tuple:
             rank_of(f"3{x}") > rank_of(ctx.cheapest(x, 1) or '1C'):
         if ctx.cheapest(x, 2) != f"3{x}":
             return f"3{x}", f"{_preempt_support(x)}+ {SYM[x]}, under 10 HCP. Pre-emptive."
-    if sup >= 3 and hcp >= 6:
+    if sup >= 3 and hcp >= 6 and not _thin_minor_free_raise(ctx, x):
         call = ctx.cheapest(x, 2)
         if call and level_of(call) <= 3 and (hcp <= 9 or cue_too_high):
             return call, _raise_alert(x, f"3+ {SYM[x]}, 6+ HCP.")

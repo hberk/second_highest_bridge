@@ -104,6 +104,11 @@ pub extern "C" fn load() -> i32 {
         positions.push(position.clone());
         position = position.play(card, sh).0;
     }
+    // The position after the last play, so `analyse(count)` answers the next
+    // decision: the replayer's "try another line" asks it card by card.
+    if position.moves() != 0 {
+        positions.push(position);
+    }
     BOARD.with(|b| {
         *b.borrow_mut() = Some(Board {
             engine: Search::preallocated(trump, sh, limit.max(1) as usize),

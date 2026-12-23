@@ -51,7 +51,7 @@ describe('hand evaluation', () => {
 // four), and npm test runs the test files in parallel, so the global 60s limit
 // failed them on a busy machine. Their own limit keeps the global one tight
 // for everything else.
-const LONG = 1_200_000;
+const LONG = 2_400_000;   // 800 boards: 916 s on GitHub at v0.1.16, 1,483 s on a slower machine (2026-12-22)
 
 describe('games', () => {
   it(`replays ${(games as FxGame[]).length} boards call for call and card for card`, () => {

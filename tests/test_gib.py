@@ -91,6 +91,23 @@ def test_minor_preference_needs_four():
     assert bid('4S AH QH JH 10H 5H 5D 4D 3D KC 7C 5C 2C', *calls, dealer='South')[0] == '2D'
 
 
+def test_free_minor_raise_needs_four():
+    # The user's board (2026-12-22): 1♦ (2♣) 2♦ on ♠QT7653 ♥KT ♦432 ♣J4,
+    # "we don't have a fit, I only promise 4". Three flat diamonds pass.
+    calls = ('1D', '2C')
+    north = 'QS 10S 7S 6S 5S 3S KH 10H 4D 3D 2D JC 4C'
+    assert bid(north, *calls, dealer='South') == ('Pass', 'Nothing to show.')
+    # Four diamonds, or three with a side singleton, still raise.
+    assert bid('QS 10S 7S 6S 5S KH 10H 5D 4D 3D 2D JC 4C', *calls, dealer='South')[0] == '2D'
+    assert bid('QS 10S 7S 6S 5S 3S KH 10H 9H 4D 3D 2D JC', *calls, dealer='South')[0] == '2D'
+    saved = gib.RESPONDER_MINOR_RAISE_FOUR
+    try:
+        gib.RESPONDER_MINOR_RAISE_FOUR = False
+        assert bid(north, *calls, dealer='South')[0] == '2D'
+    finally:
+        gib.RESPONDER_MINOR_RAISE_FOUR = saved
+
+
 def test_takeout_double_1nt_advance():
     # The user's board (2026-11-21): 1♥ P P X P on ♠964 ♥J632 ♦K98 ♣A76
     # answers 1NT, not 1♠ on three spades.
@@ -630,6 +647,28 @@ def test_support_double_invite_needs_five():
         ('2S', 'Minimum, or invitational with four ♠.')
     assert bid('QS JS 9S 5S 2S 9H AD KD JD 6D 10C 8C 4C', *calls, dealer='West') == \
         ('3S', 'Invitational, ♠.')
+
+
+def test_opener_1nt_after_their_balance():
+    # The user's board (2026-12-22): P 1H P P 1S, 1NT had no meaning and
+    # opener passed 18 HCP. Any 1X P P 1Y: 1NT is 18-19, balanced, Y stopped.
+    saved = gib.BALANCED_AFTER_BALANCE
+    try:
+        gib.BALANCED_AFTER_BALANCE = True
+        calls = ('Pass', '1H', 'Pass', 'Pass', '1S')
+        south = 'AS KS QH JH 10H 6H 4H AD JD 10D AC 9C 8C'
+        assert bid(south, *calls, dealer='East') == \
+            ('1NT', '18-19 HCP, balanced, ♠ stopper.')
+        # No stopper, or a minimum: pass, as before.
+        assert bid('5S 4S AH QH JH 10H 6H AD KD 10D AC 9C 8C', *calls, dealer='East')[0] == 'Pass'
+        assert bid('AS KS QH JH 10H 6H 4H 9D 8D 2D AC 9C 8C', *calls, dealer='East')[0] == 'Pass'
+        assert bid('AS QS 4S AH 6H 4H KD QD 10D 2D AC 9C 8C',
+                   '1D', 'Pass', 'Pass', '1H', dealer='South') == \
+            ('1NT', '18-19 HCP, balanced, ♥ stopper.')
+        gib.BALANCED_AFTER_BALANCE = False
+        assert bid(south, *calls, dealer='East')[0] == 'Pass'
+    finally:
+        gib.BALANCED_AFTER_BALANCE = saved
 
 
 def test_support_redouble():
@@ -3584,3 +3623,64 @@ def test_their_3nt_doubled_when_our_side_showed_the_values():
         assert ai.ai_bid_explained('East', hand(east), auction, alerts) == ('X', ai.NT_PENALTY_ALERT)
     finally:
         ai.NT_PENALTY_X = saved
+
+
+def test_misfit_counts_toward_the_penalty_double():
+    """The user's board (2026-12-22): P 1H 3D X P 3H P P, North K92 T8754 AK
+    832 counted 9 JP + 4 for the fifth trump + 6 for partner's weak jump = 19
+    and passed; 3H took four tricks double dummy. East bid hearts alone and
+    West never supported them: PENALTY_MISFIT_JP adds 4."""
+    hands = {'North': 'KS 9S 2S 10H 8H 7H 5H 4H AD KD 8C 3C 2C',
+             'East': '7S 3S AH KH QH JH 6H 2H 6D 3D 2D QC 4C',
+             'South': 'JS 10S 4S 9H 3H QD JD 10D 9D 7D 4D JC 9C',
+             'West': 'AS QS 8S 6S 5S 8D 5D AC KC 10C 7C 6C 5C'}
+
+    def robots():
+        a = AuctionState(dealer='North', vulnerability='None')
+        while not a.is_complete:
+            seat = a.current_player()
+            a.apply_call(seat, ai.ai_bid_explained(seat, hand(hands[seat]), a)[0])
+        return [c for _, c in a.calls]
+
+    assert ai.PENALTY_MISFIT_JP == 4
+    calls = robots()
+    assert calls[:8] == ['Pass', '1H', '3D', 'X', 'Pass', '3H', 'Pass', 'Pass'], calls
+    assert calls[8] == 'X', calls
+    old = ai.PENALTY_MISFIT_JP
+    ai.PENALTY_MISFIT_JP = None
+    try:
+        assert robots()[8] == 'Pass'
+    finally:
+        ai.PENALTY_MISFIT_JP = old
+
+
+def test_misfit_bonus_only_from_the_three_level():
+    """PENALTY_MISFIT_LEVEL 3, the user's pick (2026-12-22): fresh seed 17,
+    deal 296. 1D (2C) 2H P 2S P P: West bid spades alone, East never named
+    them, but 2S is a two-level bid, so South passes as it did without the
+    bonus. Counted at every level, South would double."""
+    hands = {'North': '6S 4S AH 10H 9H 8H 7H KD QD 6D KC 6C 4C',
+             'East': 'KS JS 8S 3S 2S JH 5H 2H 8D 7D 4D 2D 9C',
+             'South': 'AS QS 10S 7S KH 4H AD 9D 5D 3D 8C 7C 2C',
+             'West': '9S 5S QH 6H 3H JD 10D AC QC JC 10C 5C 3C'}
+
+    def robots():
+        a = AuctionState(dealer='South', vulnerability='E/W')
+        alerts = {}
+        while not a.is_complete:
+            seat = a.current_player()
+            call, alerts[len(a.calls)] = ai.ai_bid_explained(seat, hand(hands[seat]), a, alerts)
+            a.apply_call(seat, call)
+        return [c for _, c in a.calls]
+
+    assert ai.PENALTY_MISFIT_LEVEL == 3
+    calls = robots()
+    assert calls == ['1D', '2C', '2H', 'Pass', '2S', 'Pass', 'Pass', 'Pass'], calls
+    saved = ai.PENALTY_MISFIT_LEVEL, ai.PENALTY_MISFIT_JP
+    try:
+        ai.PENALTY_MISFIT_JP = None
+        assert robots() == calls
+        ai.PENALTY_MISFIT_JP, ai.PENALTY_MISFIT_LEVEL = 4, None
+        assert robots()[7] == 'X'
+    finally:
+        ai.PENALTY_MISFIT_LEVEL, ai.PENALTY_MISFIT_JP = saved

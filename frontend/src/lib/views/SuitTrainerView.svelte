@@ -47,6 +47,27 @@
       .filter((r) => r.found && (!missedOnly || r.t.kept < 1 - 1e-9)).reverse();
   });
   const head = $derived(suit.viewing ? suit.puzzleOf({ id: suit.viewing.puzzle.id, layout: 0, plays: [], kept: 0 }) : null);
+  /** The replay on the result screen: one card a step through either line. */
+  let rline = $state<'best' | 'yours'>('best');
+  let rk = $state(0);
+  const pickLine = (l: 'best' | 'yours') => { rline = l; rk = 0; };
+  $effect(() => { void view?.p; rk = 0; });
+  const replay = $derived.by(() => {
+    if (!view?.done) return null;
+    const p = view.p;
+    const line = rline === 'best' ? p.bestLine() : p.tricks;
+    const flat = line.flatMap((t, ti) => t.plays.map((pl, i) => ({ pl, ti, i })));
+    const k = Math.min(rk, flat.length);
+    const hands: Record<PSeat, number> = { N: p.sol.north, S: p.sol.south, E: p.east, W: p.west };
+    for (const { pl: [seat, c] } of flat.slice(0, k)) if (c !== null) hands[seat] &= ~(1 << c);
+    const at = k ? flat[k - 1] : null;
+    const trick = at ? line[at.ti].plays.slice(0, at.i + 1) : [];
+    const done = !!at && at.i + 1 === line[at.ti].plays.length;
+    const finished = line.slice(0, at ? at.ti + (done ? 1 : 0) : 0);
+    const we = finished.filter((t) => t.winner === 'N' || t.winner === 'S').length;
+    return { k, total: flat.length, hands, trick, done, ti: at?.ti ?? 0, winner: at ? line[at.ti].winner : 'N',
+      we, they: finished.length - we };
+  });
   const shown = $derived(view ? (view.trick.length ? view.trick : view.last?.plays ?? []) : []);
 </script>
 
@@ -153,7 +174,22 @@
         {/if}
       </p>
       <p class="sp-strip"><b>The rule:</b> the second-highest card wins. A lone card wins. Two cards: the <b>lower</b> wins.</p>
-      <div class="sp-tally"><span>Tricks <b>{view.won}</b> of {p.puzzle.target}</span><span>Defenders play their best</span></div>
+      {@const lost = view.tricksPlayed - view.won}
+      <div class="sp-count" aria-label="Tricks: we have {view.won}, they have {lost}">
+        <div class="sp-pile">
+          <span class="sp-who">We</span><b class="sp-n2">{view.won}</b>
+          <span class="sp-backs">
+            {#each { length: view.won } as _, i (i)}<i class="sp-back"></i>{/each}
+            {#each { length: Math.max(0, p.puzzle.target - view.won) } as _, i (i)}<i class="sp-back need"></i>{/each}
+          </span>
+        </div>
+        <div class="sp-pile they">
+          <span class="sp-backs">
+            {#each { length: lost } as _, i (i)}<i class="sp-back side"></i>{/each}
+          </span>
+          <b class="sp-n2">{lost}</b><span class="sp-who">They</span>
+        </div>
+      </div>
     {:else}
       {@const p = view.p}
       {@const yours = p.yourChance}
@@ -191,24 +227,51 @@
         {/if}
       </section>
 
+      {@const r = replay!}
       <section class="sp-box">
-        <div class="sp-ey">Best line on this layout</div>
-        {#each line as t, i (i)}
-          <div class="sp-trick">
-            <span class="sp-n">{i + 1}</span>
-            {#each t.plays as [seat, r], k (k)}
-              <span class="sp-tc">{seat} {r === null ? '–' : `♠${rankName(r)}`}</span>
-            {/each}
-            <span class="sp-tw" class:ok={t.winner === 'N' || t.winner === 'S'}>{NAME[t.winner]}</span>
+        <div class="sp-rhead">
+          <span class="sp-ey">Replay</span>
+          <div class="bh-chips" role="group" aria-label="Line">
+            <button class:on={rline === 'best'} onclick={() => pickLine('best')}>Best line</button>
+            <button class:on={rline === 'yours'} onclick={() => pickLine('yours')}>Your line</button>
           </div>
-        {/each}
-        {#if line.filter((t) => t.winner === 'N' || t.winner === 'S').length < p.puzzle.target}
+        </div>
+        <div class="sp-mini" aria-label="The four hands">
+          {#each ['N', 'W', 'E', 'S'] as PSeat[] as seat (seat)}
+            <div class="sp-mh {seat}">
+              <span class="sp-ml">{NAME[seat]}</span>
+              <span class="sp-fan">
+                {#each cardsOf(r.hands[seat]) as c (c)}<span class="sp-mc"><b>{rankName(c)}</b></span>{/each}
+                {#if !r.hands[seat]}<span class="sp-mc off">–</span>{/if}
+              </span>
+            </div>
+          {/each}
+          <div class="sp-mm">
+            {#each r.trick as [seat, c] (seat)}
+              <span class="sp-ms {seat}">
+                {#if c === null}<span class="sp-mc off">–</span>{:else}<span class="sp-mc" class:win={r.done && r.winner === seat}><b>{rankName(c)}</b></span>{/if}
+              </span>
+            {/each}
+            {#if !r.trick.length}<span class="sp-mstart">{r.k ? '' : 'Tap ▶ to play'}</span>{/if}
+          </div>
+        </div>
+        <div class="sp-rctl">
+          <button class="sp-rb" aria-label="Start" disabled={!r.k} onclick={() => (rk = 0)}>⏮</button>
+          <button class="sp-rb" aria-label="Back one card" disabled={!r.k} onclick={() => (rk = r.k - 1)}>◀</button>
+          <span class="sp-rt">
+            {#if r.k}Trick {r.ti + 1}{#if r.done}: <b class:ok={r.winner === 'N' || r.winner === 'S'} class:bad={r.winner === 'E' || r.winner === 'W'}>{NAME[r.winner]} wins</b>{/if}{:else}Start{/if}
+            <small>We {r.we} · They {r.they}</small>
+          </span>
+          <button class="sp-rb" aria-label="Next card" disabled={r.k >= r.total} onclick={() => (rk = r.k + 1)}>▶</button>
+          <button class="sp-rb" aria-label="End" disabled={r.k >= r.total} onclick={() => (rk = r.total)}>⏭</button>
+        </div>
+        {#if rline === 'best' && line.filter((t) => t.winner === 'N' || t.winner === 'S').length < p.puzzle.target}
           <p class="sp-line dim">The best line fails on this layout.</p>
         {/if}
       </section>
 
       <section class="sp-box">
-        <div class="sp-ey">Best line by split (long–short)</div>
+        <div class="sp-ey">Best line by split</div>
         {#each p.splits() as row (row.west)}
           {@const share = row.chance ? row.made / row.chance : 0}
           <div class="sp-split">
@@ -277,8 +340,17 @@
   .sp-prompt b { color: var(--gold); }
   .sp-strip { margin: 10px 14px 0; font-size: 12.5px; color: var(--dim); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; line-height: 1.45; }
   .sp-strip b { color: var(--text); }
-  .sp-tally { display: flex; justify-content: space-between; margin: 10px 16px 0; font-size: 12.5px; color: var(--dim); }
-  .sp-tally b { color: var(--text); }
+  /* Quitted tricks, the way they lie on a real table: ours upright, theirs sideways.
+     Dashed slots are the tricks we still need. */
+  .sp-count { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 12px 12px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+  .sp-pile { display: flex; align-items: center; gap: 8px; }
+  .sp-who { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; font-weight: 700; color: var(--dim); }
+  .sp-n2 { font-size: 26px; line-height: 1; min-width: .7em; text-align: center; }
+  .sp-pile:not(.they) .sp-n2 { color: var(--gold); }
+  .sp-backs { display: flex; align-items: center; gap: 4px; min-height: 36px; }
+  .sp-back { display: block; width: 24px; height: 34px; border-radius: 4px; border: 1.5px solid var(--gold); background: repeating-linear-gradient(45deg, #1f4a38 0 3px, #163829 3px 6px); }
+  .sp-back.side { width: 34px; height: 24px; border-color: var(--line-2); background: repeating-linear-gradient(45deg, #3a3f45 0 3px, #2a2e33 3px 6px); }
+  .sp-back.need { background: transparent; border: 1.5px dashed var(--line-2); }
   .sp-box { margin: 9px 12px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
   .sp-big { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .sp-res { font-size: 21px; font-weight: 800; color: var(--warn); }
@@ -298,6 +370,34 @@
   .sp-line { font-size: 12.5px; margin: 4px 0 0; }
   .sp-trick { display: flex; gap: 6px; align-items: baseline; font-size: 12.5px; padding: 3px 0; }
   .sp-n { color: var(--dim); width: 14px; }
+  .sp-rhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .sp-rhead .sp-ey { margin: 0; }
+  .sp-mini { position: relative; height: 240px; background: var(--felt); border: 1px solid var(--felt-line); border-radius: 40px; }
+  .sp-mh { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .sp-mh.N { top: 8px; left: 0; right: 0; }
+  .sp-mh.S { bottom: 8px; left: 0; right: 0; flex-direction: column-reverse; }
+  .sp-mh.W { left: 10px; top: 98px; align-items: flex-start; }
+  .sp-mh.E { right: 10px; top: 98px; align-items: flex-end; }
+  .sp-ml { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .sp-fan { display: flex; }
+  .sp-fan .sp-mc + .sp-mc { margin-left: -9px; }
+  .sp-mc { width: 24px; height: 34px; background: var(--card); color: #101820; border: 1px solid #c9c9c0; border-radius: 4px; display: inline-flex; justify-content: flex-start; padding: 2px 0 0 3px; font-size: 13px; box-shadow: -1px 0 2px rgba(0,0,0,.25); }
+  .sp-mc b { line-height: 1; }
+  .sp-mc.off { background: transparent; border: 1.5px dashed var(--line-2); color: var(--dim); box-shadow: none; justify-content: center; padding: 0; align-items: center; }
+  .sp-mc.win { outline: 2px solid var(--gold); box-shadow: 0 0 10px rgba(226,182,92,.6); }
+  .sp-mm { position: absolute; top: 68px; left: 50%; width: 100px; height: 104px; transform: translateX(-50%); }
+  .sp-ms { position: absolute; }
+  .sp-ms .sp-mc { justify-content: center; padding: 0; align-items: center; }
+  .sp-ms.N { top: 0; left: 38px; }
+  .sp-ms.S { bottom: 0; left: 38px; }
+  .sp-ms.W { top: 35px; left: 0; }
+  .sp-ms.E { top: 35px; right: 0; }
+  .sp-mstart { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--dim); }
+  .sp-rctl { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .sp-rb { width: 40px; height: 36px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--text); font-size: 15px; }
+  .sp-rb:disabled { opacity: .35; }
+  .sp-rt { flex: 1; text-align: center; font-size: 13.5px; line-height: 1.3; }
+  .sp-rt small { display: block; font-size: 11.5px; color: var(--dim); }
   .sp-tc { width: 40px; color: var(--text); }
   .sp-tw { margin-left: auto; color: var(--warn); font-weight: 600; }
   .sp-tw.ok { color: var(--good); }

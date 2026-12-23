@@ -179,7 +179,6 @@
           <header class="topbar bt-top">
             <div class="topbar-center">
               <div class="topbar-title">Training · board {trainer.boardNum}</div>
-              <div class="topbar-sub">bid only, no play</div>
             </div>
           </header>
           <div class="table-body">{@render felt()}</div>
@@ -205,7 +204,7 @@
         <span></span>
         <div class="topbar-center">
           <div class="topbar-title">Training · board {trainer.boardNum}</div>
-          <div class="topbar-sub">{trainer.dealer} deals · {VUL[trainer.vulnerability]} · bid only, no play</div>
+          <div class="topbar-sub">{trainer.dealer} deals · {VUL[trainer.vulnerability]}</div>
         </div>
         <button class="icon-btn" aria-label="Show the whole auction" onclick={() => (auctionOpen = true)}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>

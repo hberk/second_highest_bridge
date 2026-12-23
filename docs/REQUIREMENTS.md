@@ -43,9 +43,9 @@ The open requirements, highest first (a proposal, 2026-11-24). Since
 fixed and measured head to head, then shipped in one combined PR per batch
 (v0.1.1 to v0.1.14-alpha). This list is what stays open around that loop.
 
-1. **K7** Card play gives away tricks on both sides: 1.62 a board for the
-   declaring side, 0.40 on the opening lead and 1.56 for the defence after it
-   (v0.1.16-alpha, 199 library deals). The middle of the hand is where it goes.
+1. **K7** Card play gives away tricks on both sides: 1.59 a board for the
+   declaring side, 0.41 on the opening lead and 1.54 for the defence after it
+   (v0.1.17-alpha, 199 library deals). The middle of the hand is where it goes.
 2. **B2** GIB's handoff gaps: the survey lists only real gaps since
    2026-12-07 and nine rules shipped from the surveys, each changing few auctions;
    next is ranking the gaps by points lost rather than by count. 1.4 (the
@@ -174,6 +174,7 @@ on main since v0.1.12-alpha.
 | A4 | Export and import boards as BBO LIN; hostile or non-variant input refused, as Python refuses it | P1 | Met | `lin.test.ts`, `lin_hostile.json` |
 | A5 | The analysis never shows a wrong value: no fallback, a smaller table only costs time | P0 | Met | `dd.test.ts` runs with 7 entries |
 | A6 | History shows each board's double dummy tricks per strain, a row per declarer with the contract's cell boxed, and par (challenge deals at once, others solved on a tap and kept on the device) | P1 | Met (v0.1.7-alpha, per declarer v0.1.8-alpha) | `dd.test.ts`, `game.test.ts` |
+| A7 | Try another line in the replayer: tap any card to leave the board's play, play on for all four hands or let double dummy play, and compare the two lines trick by trick | P1 | Built 2026-12-22 (branch claude/project-thread-a3due5) | `line.test.ts` |
 
 ## 7. Layout and look
 

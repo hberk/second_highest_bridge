@@ -80,19 +80,43 @@ the Belt bidder, not GIB, which hidden hands bid as they did
   card at every decision (BBO's per-card display). Records go to
   `research/data/robot_lines.jsonl`, stamped with a hash of the robot code
   (`robot_version`), so a robot change makes them stale. 200 deals take about
-  45 minutes on four workers from scratch. `research/data/robot_lines.jsonl`
-  holds v0.1.14-alpha's lines (the first 200 deals, 2026-12-13): the "before"
-  for the next change, refreshed with each combined PR.
+  45 minutes on four workers from scratch, half of it playing the boards
+  (about 40 s of robot play a deal). Each deal's played boards are saved as
+  soon as they're played (`<out>.plan.jsonl`, not committed), so a stopped run
+  replays only the deals it hadn't reached, and a rerun of the same robots
+  replays nothing. `--set ai.NAME=VALUE` runs with a switch changed, without
+  editing the file. `research/data/robot_lines.jsonl` holds the last combined
+  PR's lines (the first 200 deals): the "before" for the next change.
   `tests/test_presolve_cache.py` reads a frozen line from
   `tests/fixtures/presolve_line.json` instead, so the file can move on.
 - **The value cache** (`research/data/robot_line_values.jsonl`, committed): a
   line's values depend only on the deal and its cards, so every solved line is
   kept and a line found there, from any robot version, is copied instead of
   solved. It is tied to a hash of the Rust solver's source (`solver_version`).
+  When that source changes, the run first re-solves 16 fixed cached lines (1
+  to 30 s each, notrump and suit): the same values and node counts on all 16
+  and the new version is recorded as the same as the old
+  (`robot_line_values_solvers.json`, committed), and the cache carries over.
+  An edit to Belt's part of the solver passes, since the highest-card code
+  never runs on a second-highest line; a change to the second-highest search
+  fails (a reordered lead list: 16 of 16 differ) and nothing is reused.
+  `--no-carry` skips the check.
   Lines still to solve start slowest first. `--no-cache` solves afresh;
   `--adopt FILE...` adds a presolve output to the cache. For a combined PR, run
   main's lines first and the branch's second (not side by side), then commit
   the cache with the PR.
+- **One card play rule, before it's approved**: `research/rule_play_check.py
+  SWITCH [--off V --on V] [--set ai.OTHER=V]` runs the presolve with the switch
+  off and on on the combined PR's 200 deals and reports tricks given away a
+  board per side for both, the first card each changed board plays
+  differently (the rule's card against the one it replaced, double dummy from
+  the same position, better or worse for the side that played it), and the
+  declaring side's tricks paired by deal. Its files go to
+  `research/data/rule_checks/SWITCH/` and the lines it solves to
+  `research/data/rule_checks/values.jsonl`, never the committed cache, so a
+  rule's branch carries no cache changes. COVER_PARTNER_SIGHT, noise head to
+  head, was worse at its first changed card on 353 boards and better on 58:
+  this finds that in the rule's own thread.
 - **The report**: `research/robot_line_report.py --in <lines> [--compare
   <before>]` adds each side's costly cards up: tricks given away a board by the
   declaring side, on the opening lead and by the defence after it, the share of

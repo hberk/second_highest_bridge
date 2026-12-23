@@ -33,6 +33,20 @@ except who wins a trick:
 So the ace is often a liability, length in trumps is worth more than honours,
 and many of bridge's instincts point the wrong way.
 
+### Buy it or belt it
+
+The second game is ordinary bridge, highest card wins, with one auction rule:
+**nobody may let an undoubled contract stand.**
+
+- When a bid is followed by two passes, the next player may not pass: they
+  **belt it** (double) or **buy it** (bid on).
+- A doubled contract may be redoubled, and a redoubled one may be passed. A
+  deal where all four pass at the start is passed out.
+- So every contract is played doubled or redoubled, and with duplicate
+  scoring a doubled part score that makes can be worth a game.
+
+How to play in the app has both games' rules.
+
 ## What's here
 
 - **Play South against three robots.** They bid **GIB 2/1**, the system BBO's
@@ -53,10 +67,12 @@ and many of bridge's instincts point the wrong way.
   exactly (double dummy) in every strain. You play a board, an all-robot table
   plays the same cards, and the difference is split into what the **auction**
   cost and what the **card play** cost.
-- **Hand history.** Replay any board card by card, see how many tricks each
+- **Hand history.** Replay any board card by card, try another line from any
+  card and see where it parts from the board, see how many tricks each
   declarer makes in every strain and the par score, and export or import it as
-  LIN, BBO's hand-record format. LINs are replayed under second-highest rules,
-  so a board played under ordinary rules will usually be refused.
+  LIN, BBO's hand-record format. LINs are replayed under second-highest rules
+  unless the file marks a board as Belt, so a board from ordinary bridge will
+  usually be refused.
 - **A double dummy solver** for the variant, which is how the library was
   solved. How many tricks a deal is worth with perfect play wasn't known for
   this game. The hand history runs it in your browser: step through a board
@@ -67,9 +83,9 @@ and many of bridge's instincts point the wrong way.
 Measured on the library deals:
 
 - **Card play still gives away tricks on both sides.** Scored card by card
-  against double dummy (v0.1.16-alpha, 199 library deals), the declaring side
-  gives away 1.62 tricks a board, the opening lead 0.40 and the defence after
-  it 1.56, down from 2.81, 0.40 and 2.48 at v0.1.1-alpha; 90% of boards still
+  against double dummy (v0.1.17-alpha, 199 library deals), the declaring side
+  gives away 1.59 tricks a board, the opening lead 0.41 and the defence after
+  it 1.54, down from 2.81, 0.40 and 2.48 at v0.1.1-alpha; 90% of boards still
   have at least one costly card. The endings are close to perfect, the middle
   of the hand is not. Because robots sit on both sides, those mistakes mostly cancel
   in the final score, which is why net figures look close to perfect.
