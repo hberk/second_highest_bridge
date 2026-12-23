@@ -3006,6 +3006,7 @@ function dropOlderHalf<K, V>(table: Map<K, V>): void {
  *  (`callsAlike`) go too: they are the board's. */
 export function clearPositionMemo(): void {
   POSITION_MEMO.clear();
+  RELATIVE_SUITS.clear();
   REPLAY_MEMO.clear();
 }
 
