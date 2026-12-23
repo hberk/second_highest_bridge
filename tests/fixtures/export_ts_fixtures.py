@@ -472,11 +472,11 @@ def export_belt_games(n: int) -> list[dict]:
 BELT_SYSTEM_AUCTIONS = 300
 
 
-def export_belt_system(n: int) -> list[dict]:
+def export_belt_system(n: int, ruleset: str = 'belt') -> list[dict]:
     """Belt's own system in all four seats, or with a random human South on
-    odd boards; at each call the bid pad's meanings (`call_meanings`)."""
+    odd boards; at each call the bid pad's meanings (`call_meanings`). With
+    ruleset BELTED, the same system in judgement points."""
     import belt_bidding
-    from bridge.rulesets import BELT
     from card import deal
     out = []
     for i in range(n):
@@ -484,7 +484,7 @@ def export_belt_system(n: int) -> list[dict]:
         hands = deal()
         rng = random.Random(i) if i % 2 else None
         dealer, vul = DEALER_ROTATION[i % 4], VUL_ROTATION[i % 16]
-        auction = AuctionState(dealer=dealer, vulnerability=vul, ruleset=BELT)
+        auction = AuctionState(dealer=dealer, vulnerability=vul, ruleset=ruleset)
         calls = []
         while not auction.is_complete and len(calls) < GUARD:
             who = auction.current_player()
@@ -525,6 +525,7 @@ def main() -> None:
                  "on Windows: ./.venv/Scripts/python.exe")
     OUT.mkdir(parents=True, exist_ok=True)
     write('belt_system.json', export_belt_system(BELT_SYSTEM_AUCTIONS))
+    write('belted_system.json', export_belt_system(BELT_SYSTEM_AUCTIONS, 'second_highest_belt'))
     if '--only-belt-system' in sys.argv:
         return
     write('belt_games.json', export_belt_games(BELT_GAMES))

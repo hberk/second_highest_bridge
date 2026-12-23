@@ -4,9 +4,10 @@
 // South on odd boards, so the robots also read calls they would not make).
 import { describe, expect, it } from 'vitest';
 import beltSystem from './__fixtures__/belt_system.json';
+import beltedSystem from './__fixtures__/belted_system.json';
 import { parseHand, type Seat } from './card';
 import { AuctionState } from './auction';
-import { BELT } from './rulesets';
+import { BELT, BELTED } from './rulesets';
 import { beltCallMeanings, beltSystemBid, setStrict, FORCED_ALERT } from './beltBidding';
 import { beltBidExplained, setOwnSystem } from './belt';
 import { callMeaning, callMeanings } from '../meanings';
@@ -17,11 +18,11 @@ type Board = {
 };
 
 describe("Belt's own bidding system", () => {
-  it('matches the Python call for call, alert for alert, meaning for meaning', () => {
+  for (const [name, boards, rules] of [['Belt', beltSystem, BELT], ['Second highest, belted (JP)', beltedSystem, BELTED]] as const) it(`${name}: matches the Python call for call, alert for alert, meaning for meaning`, () => {
     setStrict(true);
     let robot = 0, pads = 0;
-    for (const [n, b] of (beltSystem as unknown as Board[]).entries()) {
-      const a = new AuctionState(b.dealer, b.vul as never, BELT);
+    for (const [n, b] of (boards as unknown as Board[]).entries()) {
+      const a = new AuctionState(b.dealer, b.vul as never, rules);
       for (const [k, [who, call, why, meanings]] of b.calls.entries()) {
         const where = `board ${n} call ${k}`;
         if (meanings) {

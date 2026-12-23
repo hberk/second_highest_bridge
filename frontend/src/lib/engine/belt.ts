@@ -2,7 +2,7 @@
 // (rulesets.ts): ordinary bridge, the highest card wins, and every contract
 // ends doubled. Bidding is GIB's, with the forced double handled here; card
 // play is bridge habits for the first tricks, then the sampled solver.
-import { BELT, SECOND_HIGHEST } from './rulesets';
+import { BELT, BELTED, SECOND_HIGHEST } from './rulesets';
 import {
   AuctionState, PARTNERS, PARTNERSHIP, PLAYERS, legalPlays, resolveTrick, type Play,
 } from './auction';
@@ -42,6 +42,10 @@ export const BELT_REPLAY = true;
  *  double: `OWN_SYSTEM` in belt.py. On: the owner saw the head to head (+2.4 IMPs). */
 export let OWN_SYSTEM = true;
 export function setOwnSystem(on: boolean): void { OWN_SYSTEM = on; }
+/** Second highest, belted bids Belt's system with judgement points:
+ *  `BELTED_OWN_SYSTEM` in belt.py. Off until its head to head is seen. */
+export let BELTED_OWN_SYSTEM = false;
+export function setBeltedOwnSystem(on: boolean): void { BELTED_OWN_SYSTEM = on; }
 
 const RANKS_HIGH = ['A', 'K', 'Q', 'J', '10'];
 const FULL_DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
@@ -115,7 +119,7 @@ function standsForced(auction: AuctionState): boolean {
 export function beltBidExplained(player: Seat, hand: Card[], auction: AuctionState,
   alerts?: Record<number, string>): Decision {
   let decision: Decision;
-  if (OWN_SYSTEM) {
+  if (auction.ruleset === BELTED ? BELTED_OWN_SYSTEM : OWN_SYSTEM) {
     decision = beltSystemBid(player, hand, auction);
   } else if (standsForced(auction)) {
     decision = ['Pass', 'Leaving the forced double in.'];
@@ -344,11 +348,23 @@ function discard(k: Known, legal: Card[]): Card {
 /** The robot's call for whichever ruleset the auction is played under. */
 export function robotBidExplained(player: Seat, hand: Card[], auction: AuctionState,
   alerts?: Record<number, string>): Decision {
-  return auction.ruleset === BELT ? beltBidExplained(player, hand, auction, alerts)
+  return auction.ruleset === BELT || auction.ruleset === BELTED
+    ? beltBidExplained(player, hand, auction, alerts)
     : aiBidExplained(player, hand, auction, alerts) as Decision;
 }
 
 /** The robot's card under `ruleset`, with aiPlay's arguments. */
 export function robotPlay(ruleset: string | null | undefined, ...args: Parameters<typeof aiPlay>): Card {
-  return ruleset === BELT ? beltPlay(...args) : aiPlay(...args);
+  if (ruleset === BELT) return beltPlay(...args);
+  if (ruleset === BELTED) return beltedPlay(...args);
+  return aiPlay(...args);
+}
+
+/** Second highest, belted's card: second highest's robot (aiPlay), whose
+ *  sampled play asks this auction's bidder which hidden hands bid as they did. */
+export function beltedPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
+  played: Card[], visible: Partial<Record<Seat, Card[]>> = {},
+  history: AnyPlay[][] | null = null, shown: Shown | null = null): Card {
+  if (shown?.auction) shown = { ...shown, auction: { ...shown.auction, key: undefined, ruleset: BELTED } };
+  return aiPlay(player, hand, trick, trump, played, visible, history, shown);
 }

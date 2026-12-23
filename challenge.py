@@ -32,7 +32,7 @@ from typing import Optional
 from ai import ai_bid_explained, ai_play, shown_lengths, visible_hands
 from bridge.scoring import score_contract
 import belt
-from bridge.rulesets import BELT, check as check_ruleset, forced_double
+from bridge.rulesets import BELT, BELTED, SECOND_HIGHEST, check as check_ruleset, forced_double
 from card import Card
 from game import AuctionState, clockwise_from, resolve_trick
 
@@ -42,6 +42,11 @@ LIBRARY_PATH = Path(__file__).resolve().parent / 'data' / 'solved_deals.json'
 #: rule (research/solve_belt_deals.py). Every function here takes `ruleset`;
 #: left out, it is second highest and the library above.
 BELT_LIBRARY_PATH = Path(__file__).resolve().parent / 'data' / 'belt_challenge_deals.json'
+#: Second highest, belted's: its own too, solved under second highest's rule
+#: (research/solve_belt_deals.py --game second_highest_belt).
+BELTED_LIBRARY_PATH = Path(__file__).resolve().parent / 'data' / 'belted_challenge_deals.json'
+LIBRARY_PATHS = {SECOND_HIGHEST: LIBRARY_PATH, BELT: BELT_LIBRARY_PATH,
+                 BELTED: BELTED_LIBRARY_PATH}
 
 SIDES = ('N/S', 'E/W')
 STRAINS = ('C', 'D', 'H', 'S', 'NT')
@@ -60,7 +65,7 @@ def load_library(ruleset: Optional[str] = None) -> dict:
     `tricks` keyed "<strain>:<declarer>"."""
     ruleset = check_ruleset(ruleset)
     if ruleset not in _libraries:
-        path = BELT_LIBRARY_PATH if ruleset == BELT else LIBRARY_PATH
+        path = LIBRARY_PATHS[ruleset]
         with path.open(encoding='utf-8') as f:
             data = json.load(f)
         _libraries[ruleset] = {d['id']: d for d in data['deals']}
@@ -155,7 +160,7 @@ def par_from_tricks(tricks, side: str, vulnerability: str = 'None',
     stays at the lowest level that outbids the opponents. Only the contract
     moves, never the score.
 
-    Under BELT (``bridge.rulesets``) no contract stands undoubled: one that
+    Under BELT and BELTED (``bridge.rulesets``) no contract stands undoubled: one that
     fails is doubled, and one that makes is redoubled, since declarer who
     knows it makes redoubles and the doubler may then pass. `tricks` must then
     come from the BELT trick rule.
@@ -262,7 +267,7 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None',
     guard = 0
     while not auction.is_complete and guard < _AUCTION_GUARD:
         who = auction.current_player()
-        bidder = belt.bid_explained if ruleset == BELT else ai_bid_explained
+        bidder = belt.bid_explained if ruleset in (BELT, BELTED) else ai_bid_explained
         call, why = bidder(who, hands[who], auction, alerts)
         alerts[len(auction.calls)] = why
         auction.apply_call(who, call)
@@ -273,7 +278,7 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None',
     base = {'contract': contract, 'calls': calls, 'alerts': alerts,
             'initial_hands': initial, 'dealer': dealer,
             'vulnerability': vulnerability,
-            **({'ruleset': BELT} if ruleset == BELT else {})}
+            **({'ruleset': ruleset} if ruleset != SECOND_HIGHEST else {})}
     if contract is None:
         return {**base, 'declarer_tricks': 0, 'ns_tricks': 0, 'ew_tricks': 0,
                 'tricks_log': [], 'tricks_taken': {'N/S': 0, 'E/W': 0},
@@ -292,7 +297,8 @@ def robot_table(deal_id: int, dealer: str, vulnerability: str = 'None',
         trick_leader = leader
         for seat in clockwise_from(leader):
             # ai_play by its name here: research swaps it for a traced one.
-            player = belt.play if ruleset == BELT else ai_play
+            player = (belt.play if ruleset == BELT else belt.belted_play if ruleset == BELTED
+                      else ai_play)
             card = player(seat, remaining[seat], trick, trump, played,
                           visible=visible_hands(seat, contract, remaining),
                           history=[e['plays'] for e in tricks_log], shown=shown)
@@ -332,7 +338,7 @@ def as_history_record(table: dict, board_num, label: str) -> dict:
     """
     return {
         'board_num': board_num,
-        **({'ruleset': BELT} if table.get('ruleset') == BELT else {}),
+        **({'ruleset': table['ruleset']} if table.get('ruleset') in (BELT, BELTED) else {}),
         'label': label,
         'dealer': table['dealer'],
         'vulnerability': table['vulnerability'],

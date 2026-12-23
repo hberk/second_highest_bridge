@@ -10,6 +10,10 @@ in points and IMPs with 0 as the baseline. It measures the auction only.
 
     python research/belt_h2h.py --deals 2000 --seed 1 --out research/data/belt_h2h_1.jsonl
 
+`--game second_highest_belt` measures Second highest, belted the same way:
+Belt's system with judgement points (belt.BELTED_OWN_SYSTEM) against GIB with
+the forced double, scored at second highest's double dummy tricks.
+
 Deals are random.seed(SEED_BASE + 100_000 * seed + i) and `card.deal`, a range
 no Belt library uses (Training 12M, Challenge 13M). Board i has dealer
 PLAYERS[i % 4] and the duplicate vulnerability of board i. Resumable: boards
@@ -34,12 +38,14 @@ sys.path.insert(0, str(ROOT))
 import belt  # noqa: E402
 import challenge  # noqa: E402
 from bridge.auction import clockwise_from  # noqa: E402
-from bridge.rulesets import BELT  # noqa: E402
+from bridge.rulesets import BELT, BELTED  # noqa: E402
 from card import deal  # noqa: E402
 from game import AuctionState, PLAYERS, VUL_ROTATION  # noqa: E402
 from research.dd_dataset import RUST_EXE  # noqa: E402
 
 SEED_BASE = 14_000_000
+#: The game measured (`--game`): BELT or BELTED.
+GAME = BELT
 BELT_GAME = {'C': 3, 'D': 3, 'H': 2, 'S': 2, 'NT': 2}
 IMP_STEPS = (20, 50, 90, 130, 170, 220, 270, 320, 370, 430, 500, 600, 750, 900, 1100,
              1300, 1500, 1750, 2000, 2250, 2500, 3000, 3500, 4000)
@@ -56,14 +62,21 @@ def hands_of(seed: int, i: int) -> dict:
 
 
 def _auction(hands: dict, dealer: str, vul: str, new_side: str) -> tuple[list, dict | None]:
-    a = AuctionState(dealer=dealer, vulnerability=vul, ruleset=BELT)
+    switch = 'OWN_SYSTEM' if GAME == BELT else 'BELTED_OWN_SYSTEM'
+    a = AuctionState(dealer=dealer, vulnerability=vul, ruleset=GAME)
     while not a.is_complete:
         who = a.current_player()
-        belt.OWN_SYSTEM = (who in ('North', 'South')) == (new_side == 'N/S')
+        setattr(belt, switch, (who in ('North', 'South')) == (new_side == 'N/S'))
         call, _ = belt.bid_explained(who, hands[who], a)
         a.apply_call(who, call)
-    belt.OWN_SYSTEM = False
+    setattr(belt, switch, False)
     return [c for _, c in a.calls], a.get_contract()
+
+
+def _set_game(game: str) -> None:
+    """A worker's game (Windows starts workers fresh, without main's globals)."""
+    global GAME
+    GAME = game
 
 
 def bid_board(job: tuple[int, int]) -> dict:
@@ -90,8 +103,10 @@ def solve_needed(rows: list[dict], cache: dict, workers: int) -> None:
     def job(item):
         (board, strain), declarers = item
         declarers = sorted(declarers)
-        payload = {'hands': hands[board], 'strain': strain, 'ruleset': BELT,
+        payload = {'hands': hands[board], 'strain': strain,
                    'queries': [{'leader': clockwise_from(d)[1], 'trick': []} for d in declarers]}
+        if GAME == BELT:                    # BELTED: second highest's rule, the default
+            payload['ruleset'] = BELT
         proc = subprocess.run([str(RUST_EXE)], input=json.dumps(payload), capture_output=True,
                               text=True, check=True)
         results = json.loads(proc.stdout)['results']
@@ -153,6 +168,7 @@ def summary(rows: list[dict], cache: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument('--game', choices=(BELT, BELTED), default=BELT)
     ap.add_argument('--deals', type=int, default=2000)
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--out', required=True)
@@ -161,6 +177,8 @@ def main() -> int:
     ap.add_argument('--reuse', nargs='*', default=[],
                     help="earlier --out files of the same seed: their solved tricks are reused")
     args = ap.parse_args()
+    global GAME
+    GAME = args.game
     if not RUST_EXE.exists():
         print(f'Rust engine not built at {RUST_EXE}: run `cargo build --release` in research/solver-rs/')
         return 1
@@ -182,7 +200,7 @@ def main() -> int:
         for k, t in r.get('tricks', {}).items():
             strain, d = k.split(':')
             cache[(r['board'], strain, d)] = t
-    with Pool(args.workers) as pool, out.open('a') as f:
+    with Pool(args.workers, initializer=_set_game, initargs=(GAME,)) as pool, out.open('a') as f:
         batch = []
         for k, r in enumerate(pool.imap_unordered(bid_board, todo, chunksize=4), 1):
             batch.append(r)
