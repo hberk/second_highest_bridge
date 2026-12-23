@@ -246,11 +246,12 @@ privacy policy, so the log keeps names, not addresses.
 Measured with `npm run bench` in `server/` (`src/bench.ts` over
 `src/bench-core.ts`: 200 seeded robot boards through the table core,
 `clearPositionMemo()` as each ends, the searches on the WebAssembly solver as
-on the Cloudflare tables; `--belt` for the other game), Node 22 on the cloud
-container, 2026-12-23. "wait" is the robots' cards between two of South's
+on the Cloudflare tables; `--belt` and `--belted` for the other two games),
+Node 22 on the cloud container, 2026-12-23. "wait" is the robots' cards between two of South's
 added up: what a person waits at a solo table, where the robots play in the
 page one after another. The bench hashes every call and card, so a speed-up
-shows it plays the same (`188064a5`, Belt `54f09f32`).
+shows it plays the same (200 boards: `188064a5`, `--belt` `495a694e`,
+`--belted` `e09a288b`).
 
 | second highest | median | p95 | p99 | worst | p99 / worst before |
 |---|---|---|---|---|---|
@@ -267,7 +268,8 @@ shows it plays the same (`188064a5`, Belt `54f09f32`).
 
 "Before" is the same robots, card for card, on the code before this work
 (`083aea5`, on the same machine): a whole board took 1,210 ms at the median,
-Belt's 936.
+Belt's 936. Second highest, belted plays second highest's cards: a card takes
+22 ms at p99 and 188 ms at worst, a board 80 ms.
 
 At phone speed, `node bench-phone.mjs 100 4` (the same boards in headless
 Chromium, CPU slowed 4x, the DevTools mid-range phone):
@@ -278,6 +280,7 @@ Chromium, CPU slowed 4x, the DevTools mid-range phone):
 | second highest, now | 142 ms | 0.8 s | 110 ms | 588 ms | 1.7 s | 0.5 s |
 | Belt, before | 3,769 ms | 37 s | 2,156 ms | 9,704 ms | 50 s | 4.4 s |
 | Belt, now | 161 ms | 1.0 s | 128 ms | 660 ms | 1.6 s | 0.5 s |
+| Second highest, belted, now | 84 ms | 0.6 s | 87 ms | 370 ms | 1.1 s | 0.3 s |
 
 The v0.1.18-alpha row is the app as it shipped, whose robots searched fewer
 cards (no `SAMPLED_DEFENCE_PLAY`).
