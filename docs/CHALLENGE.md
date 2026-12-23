@@ -71,9 +71,9 @@ and 200 for Bidding training (`data/belted_training_deals.json`), solved under
 second highest's rule by `research/solve_belt_deals.py --game second_highest_belt`,
 which can add more. Par doubles and redoubles as Belt's does. The robots play
 second highest's cards (`belt.belted_play`, which is `ai.ai_play` asking this
-game's bidder what the hidden hands would have called). They bid GIB with the
-forced double, read as a pass if a person runs from it (`belt.FORCED_AS_PASS`),
-until `belt.BELTED_OWN_SYSTEM` goes on ([BELT_BIDDING.md](BELT_BIDDING.md)).
+game's bidder what the hidden hands would have called) and bid Belt's system
+counting judgement points (`belt.BELTED_OWN_SYSTEM`,
+[BELT_BIDDING.md](BELT_BIDDING.md)).
 Tests: `tests/test_belted.py`.
 
 `robot_table` / `robotTable` hands every seat to `belt.robot_play` /

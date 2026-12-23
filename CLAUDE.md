@@ -132,7 +132,7 @@ stored without one is second highest. Ask the rule (`highest_wins`, `forced_doub
 |---|---|---|---|---|
 | Second highest | `second_highest` | second-highest card | ordinary | `gib.py`, `ai.py` |
 | Buy it or belt it | `belt` | highest card | the pass-out seat may not pass an undoubled bid, so every contract ends doubled | `belt_bidding.py`, `belt.py` |
-| Second highest, belted | `second_highest_belt` | second-highest card | as Belt | bids through `belt.py`, plays `ai.py`'s cards |
+| Second highest, belted | `second_highest_belt` | second-highest card | as Belt | `belt_bidding.py` counting JP, `ai.py`'s cards |
 
 ## Where things are
 

@@ -1,8 +1,8 @@
 """The robots for BELT, "buy it or belt it" (bridge/rulesets.py): ordinary
 bridge, the highest card wins, and every contract ends doubled.
 
-Bidding is Belt's own system (belt_bidding.py, OWN_SYSTEM). With it off, and
-for BELTED until BELTED_OWN_SYSTEM goes on, it is GIB's (gib.py, through
+Bidding is Belt's own system (belt_bidding.py). With its switch off
+(OWN_SYSTEM; BELTED_OWN_SYSTEM for BELTED) it is GIB's (gib.py, through
 ai.ai_bid_explained) with the one call BELT adds handled here: the pass-out
 seat may not pass an undoubled bid, so where GIB would pass it doubles ("belt
 it"), and where GIB would bid it buys the contract. That forced double shows
