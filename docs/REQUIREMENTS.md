@@ -51,8 +51,9 @@ fixed and measured head to head, then shipped in one combined PR per batch
    left is mostly before trick 6: declarer's trump draw (0.28 a board, 0.23 of
    it at tricks 2 to 4) and the defence's fallback lead (0.46). A look-ahead for
    the draw (2026-12-23, `DRAW_LOOKAHEAD`, off) picks the better card over the
-   sampled layouts, but the robots then play the rest of those hands worse,
-   and from 11 cards it is far too slow for a phone; a rule learned from it
+   sampled layouts: on 4,000 fresh deals +0.017 tricks a board from 10 cards
+   (t 2.5), +0.010 from 9 (the 199 library deals showed a loss); from 11 cards
+   it is far too slow for a phone; a rule learned from it
    didn't hold on new boards (ROBOT_PROGRESS, 2026-12-23).
    The solver of 2026-12-23 makes the sampled search from nine cards a hand
    (trick 5) affordable; what it is worth isn't measured yet.
