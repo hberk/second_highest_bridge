@@ -60,10 +60,13 @@ describe('sampled search solver (WebAssembly)', () => {
         for (const hands of layouts) {
           for (const [k, tricks] of bitSolver(hands, trick, leader, strain, legal)) totals.set(k, totals.get(k)! + sign * tricks);
         }
-        const most = Math.max(...totals.values());
-        const best = [...totals].filter(([, n]) => n === most).map(([k]) => k);
-        if (best.length < legal.length) decided++;
-        expect([...solver.best!(layouts, trick, leader, strain)].sort()).toEqual(best.sort());
+        // Every legal card, then only two of them, as the trump-draw look-ahead asks.
+        for (const among of [legal, legal.slice(0, 2), legal.slice(-2)]) {
+          const most = Math.max(...among.map((c) => totals.get(cardKey(c))!));
+          const best = among.map(cardKey).filter((k) => totals.get(k) === most);
+          if (best.length < among.length) decided++;
+          expect([...solver.best!(layouts, trick, leader, strain, among)].sort()).toEqual(best.sort());
+        }
       }
     }
     expect(decided).toBeGreaterThan(5);

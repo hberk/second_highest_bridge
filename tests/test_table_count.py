@@ -54,9 +54,9 @@ def test_only_the_count_derives_what_a_seat_has_seen():
 
 
 def test_every_card_play_rule_takes_the_count():
-    """Each rule `ai_play` calls accepts the count `ai_play` built."""
+    """Each rule `_ai_play` calls accepts the count `_ai_play` built."""
     tree = ast.parse((ROOT / 'ai.py').read_text(encoding='utf-8'))
-    play = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'ai_play')
+    play = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_ai_play')
     called = {sub.func.id for sub in ast.walk(play)
               if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
               and sub.func.id.startswith('_')}

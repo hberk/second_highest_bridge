@@ -164,9 +164,16 @@ fn best_cards_are_the_ones_whose_values_add_up_to_the_most() {
                     *totals.entry(card).or_default() += if seat % 2 == 0 { tricks } else { -tricks };
                 }
             }
+            // Every other round only some of the cards are asked about.
+            let moves: Vec<u32> = cards_in(first.moves()).collect();
+            let among = match round % 2 {
+                0 => u64::MAX,
+                _ => (0..=random.below(moves.len())).fold(0, |mask, _| mask | 1 << moves[random.below(moves.len())]),
+            };
+            totals.retain(|card, _| among >> card & 1 != 0);
             let most = totals.values().max().unwrap();
             let expect = totals.iter().filter(|t| t.1 == most).fold(0u64, |mask, t| mask | 1 << t.0);
-            assert_eq!(search.best_cards(&layouts), expect, "round {round}: {layouts:?}");
+            assert_eq!(search.best_cards(&layouts, among), expect, "round {round}, {among:x}: {layouts:?}");
             *(if expect.count_ones() == 1 { &mut single } else { &mut tied }) += 1;
         }
         assert!(single > 50 && tied > 50, "too few of one kind: {single} single, {tied} tied");

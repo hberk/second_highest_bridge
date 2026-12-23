@@ -2381,9 +2381,44 @@ export function visibleHands(seat: Seat, contract: { dummy: Seat; declarer: Seat
   return view;
 }
 
+/** Declarer and dummy check a trump lead against the card they would lead
+ *  without `drawPlan`, over the sampled layouts (see ai.py's DRAW_LOOKAHEAD). */
+export let DRAW_LOOKAHEAD = false;
+/** ...from this many cards a hand (10: tricks 4 and 5). */
+export let DRAW_LOOKAHEAD_CARDS = 10;
+/** For measurements and tests: the switch as ai.py's is set. */
+export function setDrawLookahead(on: boolean, cards = DRAW_LOOKAHEAD_CARDS): void {
+  DRAW_LOOKAHEAD = on;
+  DRAW_LOOKAHEAD_CARDS = cards;
+}
+/** Set while the look-ahead asks for the card led without the plan. */
+let noDrawPlan = false;
+
 /** `played`: every card from completed tricks. `visible`: hands every seat
- *  can see (the dummy, once exposed). */
+ *  can see (the dummy, once exposed). The robots' card (`aiPlayRules`), and
+ *  the trump-draw look-ahead on top (see ai.py `ai_play`). */
 export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
+  played: Card[], visible: Partial<Record<Seat, Card[]>> = {},
+  history: AnyPlay[][] | null = null, shown: Shown | null = null): Card {
+  const card = aiPlayRules(player, hand, trick, trump, played, visible, history, shown);
+  if (!(DRAW_LOOKAHEAD && !trick.length && trump !== null && (SUITS as readonly string[]).includes(trump)
+    && card.suit === trump && !noDrawPlan && !inPlayReplay && history !== null
+    && PARTNERS[player] in visible
+    && hand.length > SAMPLED_SEARCH_CARDS && hand.length <= DRAW_LOOKAHEAD_CARDS)) return card;
+  noDrawPlan = true;
+  let other: Card;
+  try {
+    other = aiPlayRules(player, hand, trick, trump, played, visible, history, shown);
+  } finally {
+    noDrawPlan = false;
+  }
+  if (cardKey(other) === cardKey(card)) return card;
+  const best = sampledBest(player, hand, [], trump, played, visible, history, [card, other],
+    AUCTION_IN_PLAY ? shown : null);
+  return best && !best.includes(card) ? other : card;
+}
+
+function aiPlayRules(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>> = {},
   history: AnyPlay[][] | null = null, shown: Shown | null = null): Card {
   const led = trick.length ? trick[0][1].suit : null;
@@ -2400,7 +2435,7 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   if (!trick.length) {
     let sure: Card | null = null;
     let ruffed: Card | null = null;
-    const draw = DRAW_TRUMPS ? drawPlan(player, hand, trump, played, visible, history, shown, count) : null;
+    const draw = DRAW_TRUMPS && !noDrawPlan ? drawPlan(player, hand, trump, played, visible, history, shown, count) : null;
     const chosen = (draw === FUTILE_DRAW ? null : draw)
       ?? (ENTRY_TO_DRAW ? entryToDraw(player, hand, trump, played, visible, history, shown, count) : null)
       ?? (RUFF_LEAD ? ruffLead(player, hand, trump, played, visible, count) : null)
@@ -3694,9 +3729,11 @@ export const SAMPLED_TRIES = 40;
 export interface SampledSolver {
   (hands: Record<Seat, Card[]>, trick: AnyPlay[], leader: Seat,
     trump: string | null, legal: Card[]): Map<string, number>;
-  /** The cards (by cardKey) that tie for the most tricks over all `layouts`,
-   *  without the totals: a solver that can skip the cards that fall behind. */
-  best?: (layouts: Record<Seat, Card[]>[], trick: AnyPlay[], leader: Seat, trump: string | null) => Set<string>;
+  /** The cards of `legal` (by cardKey) that tie for the most tricks over all
+   *  `layouts`, without the totals: a solver that can skip the cards that fall
+   *  behind. */
+  best?: (layouts: Record<Seat, Card[]>[], trick: AnyPlay[], leader: Seat,
+    trump: string | null, legal: Card[]) => Set<string>;
 }
 let sampledSolver: SampledSolver | null = null;
 /** Plug in a faster solver (the WebAssembly one); null: `bitSolver`. */
@@ -3854,7 +3891,7 @@ function tiedCards(layouts: Record<Seat, Card[]>[], trick: AnyPlay[], player: Se
   legal: Card[], solver: SampledSolver | null): Card[] {
   const leader = (trick.length ? trick[0][0] : player) as Seat;
   if (solver?.best) {
-    const best = solver.best(layouts, [...trick], leader, trump);
+    const best = solver.best(layouts, [...trick], leader, trump, legal);
     return legal.filter((c) => best.has(cardKey(c)));
   }
   const ours = PARTNERSHIP[player] === 'N/S' ? 1 : -1;
@@ -4436,6 +4473,9 @@ const FUTILE_DRAW = Symbol('futile draw');
 /** The declaring side keeps its last trumps when the defence's lone trump wins
  *  the draw anyway and they stop a suit (see ai.py). */
 export const LAST_TRUMP_CONTROL = true;
+/** No trump lead when the best draw is expected to lose this many trump
+ *  tricks or more; 99: off (see ai.py). */
+export const DRAW_LOSS_MAX: number = 99;
 /** The fallback lead, a trump drawTrump didn't choose, gives way to a suit
  *  visible partner can ruff (see ai.py's RUFF_NOT_DRAW). */
 export const RUFF_NOT_DRAW = true;
@@ -4485,6 +4525,7 @@ function drawPlan(player: Seat, hand: Card[], trump: string | null, played: Card
     best = minBy(near, (t) => [t[2], t[0], t[1], t[3]]);
   }
   if (NO_FUTILE_DRAW && outstanding.length >= 2 && best[0] >= outstanding.length) return FUTILE_DRAW;
+  if (best[0] >= DRAW_LOSS_MAX) return FUTILE_DRAW;
   if (LAST_TRUMP_CONTROL && outstanding.length === 1 && best[0] >= 1
       && mine.length <= 1 && theirsPartner.length <= 1
       && SUITS.some((s) => s !== trump && !hand.some((c) => c.suit === s)

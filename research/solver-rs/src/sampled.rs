@@ -16,25 +16,37 @@ struct Mark {
 
 impl Search {
     /// The mover's best cards over several `layouts` of one decision, as a
-    /// mask: the legal cards whose tricks for the mover's side, added up over
-    /// the layouts, tie for the most. What adding up `card_values` gives.
+    /// mask: the cards of `among` (the illegal ones left out) whose tricks for
+    /// the mover's side, added up over the layouts, tie for the most. What
+    /// adding up `card_values` gives.
     ///
     /// The layouts share the trick so far, the mover's hand and the cards that
     /// are out (only who holds them differs), so the legal cards and their
     /// touching runs are the same in each.
     ///
-    /// It is a race on how far each card falls short of the layouts' best,
-    /// added up. A total only grows, so the card with the smallest so far is
-    /// always the one to ask about, and once it is through every layout, any
-    /// card with a larger one is out for good, wherever it got to. A card's
-    /// next question goes to the layout where the most cards have fallen
-    /// short, the likeliest to show the same of it.
-    pub fn best_cards(&mut self, layouts: &[Position]) -> u64 {
+    /// It is a race on how far each card falls short of the best of them in
+    /// each layout, added up. A total only grows, so the card with the
+    /// smallest so far is always the one to ask about, and once it is through
+    /// every layout, any card with a larger one is out for good, wherever it
+    /// got to. A card's next question goes to the layout where the most cards
+    /// have fallen short, the likeliest to show the same of it.
+    pub fn best_cards(&mut self, layouts: &[Position], among: u64) -> u64 {
         let Some(position) = layouts.first() else { return 0 };
         let layouts: Vec<Decision> = layouts.iter().map(|p| self.decision(p)).collect();
-        let cards = layouts[0].cards();
+        let runs = layouts[0].cards();
+        let mut cards: Vec<u64> = Vec::new();
+        // Each card asked about, with the place in `cards` of its stand-in.
+        let mut asked: Vec<(u32, usize)> = Vec::new();
+        for (card, run) in layouts[0].stand_ins(position) {
+            if among >> card & 1 != 0 {
+                if cards.last() != Some(&runs[run]) {
+                    cards.push(runs[run]);
+                }
+                asked.push((card, cards.len() - 1));
+            }
+        }
         if cards.len() <= 1 {
-            return position.moves();
+            return among & position.moves();
         }
         let mut marks = vec![vec![Mark::default(); layouts.len()]; cards.len()];
         // The mover's side's best in each layout looked at, in order.
@@ -74,12 +86,11 @@ impl Search {
             }
         };
         let best = |i: usize| marks[i].iter().all(|m| m.exact) && Some(marks[i].iter().map(|m| m.short).sum()) == least;
-        let from = self.decision(position);
-        from.stand_ins(position).into_iter().filter(|&(_, i)| best(i)).fold(0, |mask, (card, _)| mask | 1 << card)
+        asked.into_iter().filter(|&(_, i)| best(i)).fold(0, |mask, (card, _)| mask | 1 << card)
     }
 
-    /// The most tricks the mover's side takes in a layout, and for each card
-    /// the fewest and the most it can take as far as finding that out showed.
+    /// The most tricks the mover's side takes in a layout with one of `cards`,
+    /// and for each the fewest and the most as far as finding that out showed.
     /// `order` says which cards to ask about first.
     fn top(&mut self, from: &Decision, cards: &[u64], mut order: Vec<usize>, guess: Option<i32>) -> (i32, Vec<(i32, i32)>) {
         let mut range = vec![(0, from.left); cards.len()];

@@ -33,7 +33,8 @@ export interface BenchResult {
  *  (server/cf/src/table-object.ts) and in the page (dd/sampled.ts). `record`
  *  gets a line per sampled decision, for research/solver-rs's sampled_bench:
  *  leader, trump (4: notrump), cards down, those cards, layouts, then each
- *  layout's four hands as 52-bit masks, North East South West. */
+ *  layout's four hands as 52-bit masks, North East South West, then the cards
+ *  to choose from as one more. */
 export async function useWasm(bytes: BufferSource, record?: (line: string) => void): Promise<void> {
   const dd = await DdSolver.fromBytes(bytes);
   const solver = wasmSampledSolver(dd);
@@ -41,11 +42,11 @@ export async function useWasm(bytes: BufferSource, record?: (line: string) => vo
   const bit = (c: Card) => 13 * SUITS.indexOf(c.suit) + value(c);
   const mask = (cards: Card[]) => cards.reduce((n, c) => n + 2 ** bit(c), 0);
   if (record) {
-    solver.best = (layouts, trick, leader, trump) => {
+    solver.best = (layouts, trick, leader, trump, legal) => {
       record([PLAYERS.indexOf(leader), trump && trump !== 'NT' ? SUITS.indexOf(trump as Suit) : 4,
         trick.length, ...trick.map(([, c]) => bit(c)), layouts.length,
-        ...layouts.flatMap((hands) => PLAYERS.map((p) => mask(hands[p])))].join(' '));
-      return best(layouts, trick, leader, trump);
+        ...layouts.flatMap((hands) => PLAYERS.map((p) => mask(hands[p]))), mask(legal)].join(' '));
+      return best(layouts, trick, leader, trump, legal);
     };
   }
   setSampledSolver(solver);

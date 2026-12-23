@@ -11,19 +11,17 @@ const SEATS: readonly Seat[] = ['North', 'East', 'South', 'West'];
  *  loses entries, which costs time, never a value. */
 export const TABLE_LIMIT = 2_097_152;
 
-/** Each seat's hand as two words, low 32 bits then high 20. */
-function handWords(hands: Record<Seat, Card[]>): number[] {
-  const words: number[] = [];
-  for (const seat of SEATS) {
-    let lo = 0, hi = 0;
-    for (const c of hands[seat]) {
-      const i = index(c);
-      if (i < 32) lo |= 1 << i; else hi |= 1 << (i - 32);
-    }
-    words.push(lo >>> 0, hi >>> 0);
+/** Some cards as two words, low 32 bits then high 20. */
+function cardWords(cards: Card[]): [number, number] {
+  let lo = 0, hi = 0;
+  for (const c of cards) {
+    const i = index(c);
+    if (i < 32) lo |= 1 << i; else hi |= 1 << (i - 32);
   }
-  return words;
+  return [lo >>> 0, hi >>> 0];
 }
+
+const handWords = (hands: Record<Seat, Card[]>): number[] => SEATS.flatMap((seat) => cardWords(hands[seat]));
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -90,16 +88,16 @@ export class DdSolver {
     return values;
   }
 
-  /** The robots' sampled search: the cards that tie for the most tricks for
-   *  the side to act, summed over `layouts` (each seat's cards before this
-   *  trick), keyed like "10H". What adding up `analyse` over the layouts
-   *  gives, without solving the cards that fall behind. The loaded board is
-   *  left alone; the table is kept for the next decision. */
-  bestCards(layouts: Record<Seat, Card[]>[], trick: Card[], leader: Seat, strain: Strain,
+  /** The robots' sampled search: the cards of `legal` that tie for the most
+   *  tricks for the side to act, summed over `layouts` (each seat's cards
+   *  before this trick), keyed like "10H". What adding up `analyse` over the
+   *  layouts gives, without solving the cards that fall behind. The loaded
+   *  board is left alone; the table is kept for the next decision. */
+  bestCards(layouts: Record<Seat, Card[]>[], trick: Card[], leader: Seat, strain: Strain, legal: Card[],
     ruleset: string | null = null, limit = TABLE_LIMIT): Set<string> {
     const trump = strain === 'NT' ? 4 : SUITS.indexOf(strain);
     const words = [SEATS.indexOf(leader), trump | (highestWins(ruleset) ? HIGHEST_FLAG : 0),
-      limit, trick.length, layouts.length, ...trick.map(index)];
+      limit, trick.length, layouts.length, ...cardWords(legal), ...trick.map(index)];
     for (const hands of layouts) words.push(...handWords(hands));
     const ptr = this.x.input(words.length);
     new Uint32Array(this.x.memory.buffer, ptr, words.length).set(words);

@@ -181,31 +181,34 @@ pub extern "C" fn unload() {
     BOARD.with(|b| *b.borrow_mut() = None);
 }
 
-/// The robots' sampled search: the cards that tie for the most tricks for the
-/// side to act, summed over several layouts of the unseen cards.
+/// The robots' sampled search: of the cards asked about, those that tie for
+/// the most tricks for the side to act, summed over several layouts of the
+/// unseen cards.
 ///
 /// Input words: [leader seat, trump word as in `load`, table slots, cards in
-/// the trick so far, layout count, then those cards in play order, then each
-/// layout's hands as in `load`, before the trick]. Output: the best cards.
-/// Returns how many, -1 for malformed input, -2 for hands that overlap or
-/// differ in size, -(100 + i) when trick card i isn't legal.
+/// the trick so far, layout count, the cards asked about as a hand's two
+/// words, then the trick's cards in play order, then each layout's hands as
+/// in `load`, before the trick]. Output: the best cards. Returns how many (0:
+/// none asked about is legal), -1 for malformed input, -2 for hands that
+/// overlap or differ in size, -(100 + i) when trick card i isn't legal.
 #[unsafe(no_mangle)]
 pub extern "C" fn best_cards() -> i32 {
     let words = INPUT.with(|b| b.borrow().clone());
-    if words.len() < 5 {
+    if words.len() < 7 {
         return -1;
     }
     let (leader, rule_word, limit) = (words[0], words[1], words[2].max(1) as usize);
     let (down, count) = (words[3] as usize, words[4] as usize);
+    let among = words[5] as u64 | (words[6] as u64) << 32;
     let highest = rule_word & HIGHEST_FLAG != 0;
     let trump_word = rule_word & !HIGHEST_FLAG;
-    if leader > 3 || trump_word > 4 || down > 3 || !(1..=1024).contains(&count) || words.len() != 5 + down + 8 * count {
+    if leader > 3 || trump_word > 4 || down > 3 || !(1..=1024).contains(&count) || words.len() != 7 + down + 8 * count {
         return -1;
     }
     let trump = if trump_word == 4 { None } else { Some(trump_word) };
     let sh = if highest { HIGH.with(|s| *s) } else { SH.with(|s| *s) };
     let mut layouts = Vec::with_capacity(count);
-    for layout in words[5 + down..].chunks_exact(8) {
+    for layout in words[7 + down..].chunks_exact(8) {
         let mut hands = [0u64; 4];
         let mut seen = 0u64;
         for (seat, hand) in hands.iter_mut().enumerate() {
@@ -220,7 +223,7 @@ pub extern "C" fn best_cards() -> i32 {
             return -2;
         }
         let mut position = Position::new(hands, leader, trump);
-        for (i, &card) in words[5..5 + down].iter().enumerate() {
+        for (i, &card) in words[7..7 + down].iter().enumerate() {
             if card >= 52 || position.moves() & (1u64 << card) == 0 {
                 return -(100 + i as i32);
             }
@@ -243,7 +246,7 @@ pub extern "C" fn best_cards() -> i32 {
             s.engine.set_trump(trump);
             s.trump = trump;
         }
-        s.engine.best_cards(&layouts)
+        s.engine.best_cards(&layouts, among)
     });
     OUTPUT.with(|o| {
         let mut o = o.borrow_mut();

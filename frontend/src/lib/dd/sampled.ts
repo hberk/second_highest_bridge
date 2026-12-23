@@ -22,8 +22,8 @@ export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): 
     for (const c of legal) out.set(key(c), values.get(key(c))!);
     return out;
   };
-  solver.best = (layouts, trick, leader, trump) => dd.bestCards(layouts, trick.map(([, c]) => c), leader,
-    (trump ?? 'NT') as never, ruleset, SAMPLED_TABLE_LIMIT);
+  solver.best = (layouts, trick, leader, trump, legal) => dd.bestCards(layouts, trick.map(([, c]) => c), leader,
+    (trump ?? 'NT') as never, legal, ruleset, SAMPLED_TABLE_LIMIT);
   return solver;
 }
 

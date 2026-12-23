@@ -6,7 +6,8 @@
 //!
 //! A line of the file is one decision: leader, trump (4: notrump), cards
 //! down, those cards, layouts, then each layout's four hands before the trick
-//! as 52-bit masks. One `Search` is kept while the trump stays the same, as in
+//! as 52-bit masks, then the cards to choose from as one more (none: every
+//! legal card). One `Search` is kept while the trump stays the same, as in
 //! the page (wasm/src/lib.rs `best_cards`). `values` solves every card in
 //! every layout and adds up, `best` is `Search::best_cards`; the answers'
 //! digest must agree.
@@ -29,8 +30,9 @@ fn main() {
         let n: Vec<u64> = line.split_whitespace().map(|w| w.parse().expect("a number")).collect();
         let trump = if n[1] == 4 { None } else { Some(n[1] as u32) };
         let down = n[2] as usize;
-        let layouts: Vec<Position> = n[4 + down..]
-            .chunks_exact(4)
+        let hands = n[4 + down..].chunks_exact(4);
+        let among = hands.remainder().first().copied().unwrap_or(u64::MAX);
+        let layouts: Vec<Position> = hands
             .map(|h| {
                 let mut p = Position::new([h[0], h[1], h[2], h[3]], n[0] as u32, trump);
                 for &card in &n[3..3 + down] {
@@ -49,18 +51,20 @@ fn main() {
         let best = if mode == "values" {
             let ns = NS_SEATS.contains(&layouts[0].to_act());
             let mut totals = [i32::MIN; 52];
-            for c in cards_in(layouts[0].moves()) {
+            for c in cards_in(layouts[0].moves() & among) {
                 totals[c as usize] = 0;
             }
             for layout in &layouts {
                 for (card, tricks) in search.card_values(layout, None) {
-                    totals[card as usize] += if ns { tricks } else { -tricks };
+                    if among >> card & 1 != 0 {
+                        totals[card as usize] += if ns { tricks } else { -tricks };
+                    }
                 }
             }
             let most = *totals.iter().max().unwrap();
             (0..52).filter(|&c| totals[c] == most).fold(0u64, |m, c| m | 1 << c)
         } else {
-            search.best_cards(&layouts)
+            search.best_cards(&layouts, among)
         };
         times.push(start.elapsed().as_secs_f64() * 1000.0);
         nodes.push(search.nodes - before);
