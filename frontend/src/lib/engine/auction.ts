@@ -182,6 +182,25 @@ export class AuctionState {
   }
 }
 
+/** Answers about each auction, and how many calls it had when they were made. */
+const KEPT = new WeakMap<AuctionState, { calls: number; answers: Map<string, unknown> }>();
+
+/** `work()`, done once for this `question` while the auction stands. The
+ *  robots ask about one auction with thousands of hands (does a double here
+ *  mean something already, what would each call show, which layouts fit the
+ *  bidding), so what only the calls decide is worked out once. The answer is
+ *  shared: nobody may change it. */
+export function kept<T>(auction: AuctionState, question: string, work: () => T): T {
+  let known = KEPT.get(auction);
+  if (known === undefined || known.calls !== auction.calls.length) {
+    KEPT.set(auction, known = { calls: auction.calls.length, answers: new Map() });
+  }
+  if (known.answers.has(question)) return known.answers.get(question) as T;
+  const answer = work();
+  known.answers.set(question, answer);
+  return answer;
+}
+
 // ── Trick rules (bridge/trick.py) ────────────────────────────────────────────
 
 export type Play<P extends string = Seat> = [P, Card];

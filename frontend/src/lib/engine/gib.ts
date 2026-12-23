@@ -2,14 +2,13 @@
 // A line-for-line port, deliberately -- engine.test.ts holds every call and
 // alert to the Python engine's exact output. Read gib.py for the reasons.
 import { SUITS, maxBy, parseBid, type Card, type Seat, type Suit } from './card';
-import { AuctionState, PARTNERS } from './auction';
+import { AuctionState, PARTNERS, kept } from './auction';
 
 export type Decision = [string, string];
 
 export const SYM: Record<Suit, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const MAJORS: readonly Suit[] = ['H', 'S'];
 const MINORS: readonly Suit[] = ['C', 'D'];
-const HCP: Record<string, number> = { A: 4, K: 3, Q: 2, J: 1 };
 
 export const OPEN_MIN = 11;
 export const NT1: [number, number] = [15, 17];
@@ -111,6 +110,18 @@ function sortedBy<T>(xs: readonly T[], key: (t: T) => number[], reverse = false)
 
 // ── Hands ─────────────────────────────────────────────────────────────────────
 
+/** What an honour or a middle card counts for: HCP, judgement points (K=Q=3,
+ *  A=J=10=9=1: a deck holds 40; the jack counted 0 until 2026-10-23, see
+ *  gib.py) and controls. */
+const WORTH: Partial<Record<string, { hcp: number; judge: number; controls: number }>> = {
+  A: { hcp: 4, judge: 1, controls: 2 },
+  K: { hcp: 3, judge: 3, controls: 1 },
+  Q: { hcp: 2, judge: 3, controls: 0 },
+  J: { hcp: 1, judge: 1, controls: 0 },
+  '10': { hcp: 0, judge: 1, controls: 0 },
+  '9': { hcp: 0, judge: 1, controls: 0 },
+};
+
 export class Hand {
   groups: Record<Suit, Card[]>;
   len: Record<Suit, number>;
@@ -122,21 +133,30 @@ export class Hand {
   judge: number;
 
   constructor(readonly cards: Card[]) {
-    this.groups = { C: [], D: [], H: [], S: [] };
-    for (const s of SUITS) this.groups[s] = cards.filter((c) => c.suit === s);
-    this.len = { C: 0, D: 0, H: 0, S: 0 };
-    for (const s of SUITS) this.len[s] = this.groups[s].length;
-    this.hcp = cards.reduce((n, c) => n + (HCP[c.rank] ?? 0), 0);
-    this.shape = SUITS.map((s) => this.len[s]).sort((a, b) => b - a);
-    const sh = this.shape.join(',');
-    this.points = this.hcp + SUITS.reduce((n, s) => n + Math.max(0, this.len[s] - 4), 0)
-      - (sh === '4,3,3,3' ? 1 : 0);
-    this.balanced = sh === '4,3,3,3' || sh === '4,4,3,2' || sh === '5,3,3,2';
-    this.controls = cards.reduce((n, c) => n + (c.rank === 'A' ? 2 : c.rank === 'K' ? 1 : 0), 0);
-    // K=Q=3, A=J=10=9=1: a deck holds 40 (the jack counted 0 until 2026-10-23). See gib.py.
-    const judge = cards.reduce((n, c) => n + (c.rank === 'K' || c.rank === 'Q' ? 3
-      : c.rank === 'A' || c.rank === 'J' || c.rank === '10' || c.rank === '9' ? 1 : 0), 0);
-    this.judge = settingsGib.judgeByVariant ? judge : this.hcp;
+    const groups: Record<Suit, Card[]> = { C: [], D: [], H: [], S: [] };
+    let hcp = 0;
+    let judge = 0;
+    let controls = 0;
+    for (const c of cards) {
+      groups[c.suit].push(c);
+      const worth = WORTH[c.rank];
+      if (worth === undefined) continue;
+      hcp += worth.hcp;
+      judge += worth.judge;
+      controls += worth.controls;
+    }
+    const len = { C: groups.C.length, D: groups.D.length, H: groups.H.length, S: groups.S.length };
+    this.groups = groups;
+    this.len = len;
+    this.hcp = hcp;
+    this.shape = [len.C, len.D, len.H, len.S].sort((a, b) => b - a);
+    const [a, b, c, d] = this.shape;
+    const flat = a === 4 && b === 3 && c === 3 && d === 3;
+    this.points = hcp + Math.max(0, len.C - 4) + Math.max(0, len.D - 4) + Math.max(0, len.H - 4)
+      + Math.max(0, len.S - 4) - (flat ? 1 : 0);
+    this.balanced = flat || (a === 4 && b === 4 && c === 3 && d === 2) || (a === 5 && b === 3 && c === 3 && d === 2);
+    this.controls = controls;
+    this.judge = settingsGib.judgeByVariant ? judge : hcp;
   }
 
   /** Judgement points (K=Q=3, A=J=10=9=1) in one suit. */
@@ -182,6 +202,20 @@ export class Hand {
   }
 }
 
+let lastHand: Hand | null = null;
+
+/** `cards` as the bidding reads them. The rules that look at a call each ask,
+ *  so the hand they last asked about is kept until the next call is chosen
+ *  (`newHand`): cards leave a hand in the play. */
+export function handOf(cards: Card[]): Hand {
+  if (lastHand === null || lastHand.cards !== cards) lastHand = new Hand(cards);
+  return lastHand;
+}
+
+export function newHand(): void {
+  lastHand = null;
+}
+
 // ── Calls ─────────────────────────────────────────────────────────────────────
 
 export function levelOf(call: string | null | undefined): number {
@@ -201,23 +235,23 @@ export function rankOf(call: string): number {
 
 type Rec = [Seat, string];
 
-export class Ctx {
-  me: Seat;
-  pd: Seat;
-  h: Hand;
-  calls: Rec[];
-  legal: string[];
-  ours: Rec[];
-  theirs: Rec[];
-  seq: string[];
-  weOpened: boolean;
-  opener: Seat | null;
-  ntOvercall: boolean;
+/** What the calls alone tell a seat, whatever its hand: made once for each
+ *  auction (`kept`). */
+class Reading {
+  readonly pd: Seat;
+  readonly calls: Rec[];
+  readonly legal: string[];
+  readonly ours: Rec[];
+  readonly theirs: Rec[];
+  readonly seq: string[];
+  readonly weOpened: boolean;
+  readonly opener: Seat | null;
+  readonly ntOvercall: boolean;
+  /** `once`'s answers. */
+  readonly answers: Answers = [];
 
-  constructor(player: Seat, cards: Card[], readonly auction: AuctionState) {
-    this.me = player;
-    this.pd = PARTNERS[player];
-    this.h = new Hand(cards);
+  constructor(readonly me: Seat, auction: AuctionState) {
+    this.pd = PARTNERS[me];
     this.calls = auction.calls.map(([w, c]) => [w, c] as Rec);
     this.legal = auction.legalCalls();
     const us = (w: Seat) => w === this.me || w === this.pd;
@@ -229,12 +263,98 @@ export class Ctx {
     this.opener = this.ours.length ? this.ours[0][0] : null;
     // Our 1NT overcall of a one-level opening, and they have only passed
     // since: systems on, the 1NT opening's whole structure, every round.
-    this.ntOvercall = false;
+    let ntOvercall = false;
     if (!this.weOpened && this.seq.length && this.seq[0] === '1NT'
       && levelOf(first![1]) === 1) {
       const at = this.calls.findIndex(([w, c]) => us(w) && c === '1NT');
-      this.ntOvercall = this.calls.slice(at + 1).every(([w, c]) => us(w) || c === 'Pass');
+      ntOvercall = this.calls.slice(at + 1).every(([w, c]) => us(w) || c === 'Pass');
     }
+    this.ntOvercall = ntOvercall;
+  }
+}
+
+/** Answers by question, or by question and argument: see `once`. */
+type Answers = unknown[];
+let questions = 0;
+
+/** `f`, worked out once for each auction and seat unless it looks at the hand
+ *  (`Ctx.h`): the same calls take it down the same path until it does. The
+ *  answer is shared: don't change it. */
+function once<T>(f: (ctx: Ctx) => T): (ctx: Ctx) => T {
+  const question = questions++;
+  return (ctx) => {
+    const known = ctx.answers[question] as T | undefined;
+    if (known !== undefined) return known;
+    const before = ctx.looked;
+    ctx.looked = false;
+    const answer = f(ctx);
+    if (!ctx.looked) {
+      ctx.answers[question] = answer;
+      ctx.looked = before;
+    }
+    return answer;
+  };
+}
+
+/** The same for a question with an argument. */
+function onceFor<A extends number | string, T>(f: (ctx: Ctx, about: A) => T): (ctx: Ctx, about: A) => T {
+  const question = questions++;
+  return (ctx, about) => {
+    const answers = (ctx.answers[question] ??= new Map()) as Map<A, T>;
+    const known = answers.get(about);
+    if (known !== undefined) return known;
+    const before = ctx.looked;
+    ctx.looked = false;
+    const answer = f(ctx, about);
+    if (!ctx.looked) {
+      answers.set(about, answer);
+      ctx.looked = before;
+    }
+    return answer;
+  };
+}
+
+export class Ctx {
+  me: Seat;
+  pd: Seat;
+  calls: Rec[];
+  legal: string[];
+  ours: Rec[];
+  theirs: Rec[];
+  seq: string[];
+  weOpened: boolean;
+  opener: Seat | null;
+  ntOvercall: boolean;
+  answers: Answers;
+  /** Has anyone looked at the hand? */
+  looked = false;
+  private readonly hand: Hand;
+
+  constructor(player: Seat, cards: Card[], readonly auction: AuctionState) {
+    const reading = kept(auction, player, () => new Reading(player, auction));
+    this.me = player;
+    this.pd = reading.pd;
+    this.hand = handOf(cards);
+    this.calls = reading.calls;
+    this.legal = reading.legal;
+    this.ours = reading.ours;
+    this.theirs = reading.theirs;
+    this.seq = reading.seq;
+    this.weOpened = reading.weOpened;
+    this.opener = reading.opener;
+    this.ntOvercall = reading.ntOvercall;
+    this.answers = reading.answers;
+  }
+
+  get h(): Hand {
+    this.looked = true;
+    return this.hand;
+  }
+
+  /** The same seat and hand, some of the calls read as others. */
+  reread(changes: Partial<Pick<Ctx, 'calls' | 'ours' | 'theirs' | 'seq'>>): Ctx {
+    this.looked = true;
+    return Object.assign(Object.create(Object.getPrototypeOf(this)), this, { answers: [] }, changes) as Ctx;
   }
 
   ok(call: string | null | undefined): boolean {
@@ -273,11 +393,7 @@ export class Ctx {
    *  or our 1M opening was overcalled and partner's 2NT was natural, not
    *  Jacoby (NATURAL_2NT). Each case touches its own calls only. */
   get natural(): boolean {
-    if (this.naturalMemo === null) {
-      this.naturalMemo = (NATURAL_2C && OVERCALL_READ && this.seq.length > 0 && this.seq[0] === '2C'
-        && ourTwoLevelOvercall(this) !== null) || contested2nt(this);
-    }
-    return this.naturalMemo;
+    return this.naturalMemo ??= readsNaturally(this);
   }
 
   private contestMemo: Contest | null | undefined = undefined;
@@ -285,9 +401,7 @@ export class Ctx {
   /** What the opponents' bids change in reading ours (INTERFERENCE_READ):
    *  `auctionContest` for this side, cached. */
   get contest(): Contest | null {
-    if (this.contestMemo === undefined) {
-      this.contestMemo = INTERFERENCE_READ ? auctionContest(this.calls, this.me) : null;
-    }
+    if (this.contestMemo === undefined) this.contestMemo = INTERFERENCE_READ ? contestFor(this) : null;
     return this.contestMemo;
   }
 
@@ -296,6 +410,10 @@ export class Ctx {
     return hb ? `${hb[0]}${hb[1]}` : null;
   }
 }
+
+const contestFor = once((ctx) => auctionContest(ctx.calls, ctx.me));
+const readsNaturally = once((ctx) => (NATURAL_2C && OVERCALL_READ && ctx.seq.length > 0 && ctx.seq[0] === '2C'
+  && ourTwoLevelOvercall(ctx) !== null) || contested2nt(ctx));
 
 // ── Alerts that recur ─────────────────────────────────────────────────────────
 
@@ -434,6 +552,7 @@ export function lebensohlWeakTwo(ctx: Ctx): Decision | null {
 }
 
 export function gibBid(player: Seat, cards: Card[], auction: AuctionState): Decision | null {
+  newHand();
   const ctx = new Ctx(player, cards, auction);
   if (!ctx.legal.length) return null;
   const runout = ntRunout(ctx);
@@ -3124,7 +3243,7 @@ export function supportXRaiseAlert(s: Suit): string {
 export const CUE_RAISE_FIT = true;
 
 /** The suit our call i raised by cuebidding their suit, or null. */
-function cueRaise(ctx: Ctx, i: number): Suit | null {
+const cueRaise = onceFor((ctx, i: number): Suit | null => {
   if (!CUE_RAISE_FIT) return null;
   const [who, call] = ctx.ours[i];
   if (!theirSuits(ctx).includes(strainOf(call) as Suit)) return null;
@@ -3136,10 +3255,10 @@ function cueRaise(ctx: Ctx, i: number): Suit | null {
     }
   }
   return null;
-}
+});
 
 /** The fewest cards in `s` partner's natural bids have shown. */
-function partnerLength(ctx: Ctx, s: Suit): number {
+const partnerLength = onceFor((ctx, s: Suit): number => {
   if (theirSuits(ctx).includes(s)) return 0;
   let n = 0;
   let mineFirst: number | null = null;
@@ -3171,7 +3290,7 @@ function partnerLength(ctx: Ctx, s: Suit): number {
     } else n = 4;                        // a new suit
   }
   return n;
-}
+});
 
 /** Was our side's call i a jump over the bid before it? */
 function jump(ctx: Ctx, i: number): boolean {
@@ -3344,7 +3463,7 @@ function jamGame(ctx: Ctx): Decision | null {
 /** After the jump to game in the jam seat the contract is placed: the
  *  pre-empter passes over what they bid next. With JAM_NEVER_AGAIN both of us
  *  pass whatever they bid, for the rest of the auction. */
-function afterJam(ctx: Ctx): Decision | null {
+const afterJam = once((ctx: Ctx): Decision | null => {
   if (!JAM_GAME || ctx.seq.length < 2 || !ctx.legal.length) return null;
   if (!JAM_NEVER_AGAIN && (!ctx.iAmOpener() || ctx.seq.length !== 2)) return null;
   const jammer = ctx.ours[1][0];
@@ -3355,7 +3474,7 @@ function afterJam(ctx: Ctx): Decision | null {
   const lott = jamOpenerLott(ctx);
   if (lott) return lott;
   return ['Pass', JAM_NEVER_AGAIN ? 'The contract is placed.' : 'Partner placed the contract.'];
-}
+});
 
 /** After partner's jump to game in my one-level major and their bid, the
  *  opener counts the fit by total tricks (2026-12-01). See gib.py. */
@@ -3912,15 +4031,14 @@ export function ourSuitAfterArtificial(player: Seat, auction: AuctionState, s: s
     && theirArtificial(ctx, k) !== null && weBidItFirst(ctx, k, s as Suit));
 }
 
-function theirSuits(ctx: Ctx): Suit[] {
+const theirSuits = once((ctx): readonly Suit[] => {
   const out: Suit[] = [];
   const us = (w: Seat) => w === ctx.me || w === ctx.pd;
   ctx.calls.forEach(([w, c], k) => {
     if (us(w) || c === 'Pass') return;
     let s: string | null = strainOf(c);
-    if (THEIR_SHOWN_SUITS && isSuit(s)
-        && ((ctx.h.len[s] >= SHOWN_SUIT_LEN && ctx.h.hcp >= SHOWN_SUIT_HCP) || weBidItFirst(ctx, k, s))
-        && theirArtificial(ctx, k)) {
+    if (THEIR_SHOWN_SUITS && isSuit(s) && theirArtificial(ctx, k)
+        && (weBidItFirst(ctx, k, s) || (ctx.h.len[s] >= SHOWN_SUIT_LEN && ctx.h.hcp >= SHOWN_SUIT_HCP))) {
       const seq = ctx.calls.slice(0, k + 1).filter(([v, x]) => !us(v) && x !== 'Pass').map(([, x]) => x);
       s = shownSuit(seq, seq.length - 1);
     }
@@ -3932,7 +4050,7 @@ function theirSuits(ctx: Ctx): Suit[] {
     return [...out.filter((x) => !drop.includes(x)), ...add.filter((x) => !out.includes(x))];
   }
   return out;
-}
+});
 
 function lastTheirBid(ctx: Ctx): string | null {
   for (let i = ctx.theirs.length - 1; i >= 0; i--) {
@@ -5796,18 +5914,17 @@ function staymanXContested(ctx: Ctx): Decision | null {
   const mapped: Rec[] = [...calls.slice(0, i + 1), [calls[i + 1][0], 'Pass'],
     [calls[i + 2][0], '2C'], ...calls.slice(i + 3)];
   const ours = mapped.filter(([w, c]) => us(w) && c !== 'Pass');
-  const asStayman = Object.assign(Object.create(Object.getPrototypeOf(ctx)), ctx, {
+  return staymanContested(ctx.reread({
     calls: mapped,
     ours,
     theirs: mapped.filter(([w, c]) => !us(w) && c !== 'Pass'),
     seq: ours.map(([, c]) => c),
-  }) as Ctx;
-  return staymanContested(asStayman);
+  }));
 }
 
 /** `ctx` with our calls read as `seq`, for the uncontested notrump system. */
 function withSeq(ctx: Ctx, seq: string[]): Ctx {
-  return Object.assign(Object.create(Object.getPrototypeOf(ctx)), ctx, { seq }) as Ctx;
+  return ctx.reread({ seq });
 }
 
 // With the minor transfers on over their 2♣, 2NT is the club transfer, so
@@ -6050,7 +6167,7 @@ export const LEAD_DOUBLE = true;
 const LEAD_DOUBLE_LEN = 5;
 const LEAD_DOUBLE_JUDGE = 4;
 
-function theirArtificial(ctx: Ctx, at: number): Suit | null {
+const theirArtificial = onceFor((ctx: Ctx, at: number): Suit | null => {
   if (at < 0) return null;
   const [who, call] = ctx.calls[at];
   const s = strainOf(call);
@@ -6062,7 +6179,7 @@ function theirArtificial(ctx: Ctx, at: number): Suit | null {
   const seq = ctx.calls.slice(0, at + 1).filter(([w, c]) => !us(w) && c !== 'Pass').map(([, c]) => c);
   if (LEAD_DOUBLE_MORE && theirConvention(ctx, at, seq)) return s;
   return shownSuit(seq, seq.length - 1) !== s ? s : null;
-}
+});
 
 /** More of their artificial suit bids read as artificial (2026-11-17, board
  *  414): Drury and opener's 2♦ over it, new minor forcing, checkback 3♣ and
@@ -6132,7 +6249,7 @@ function wasLeadDouble(ctx: Ctx, seat: Seat): boolean {
 /** Did `player` make a lead-directing double? It then never bids again
  *  (`leadDoublerPasses` in ai.ts). See gib.py. */
 export function leadDoubler(player: Seat, auction: AuctionState): boolean {
-  return wasLeadDouble(new Ctx(player, [], auction), player);
+  return kept(auction, `lead double ${player}`, () => wasLeadDouble(new Ctx(player, [], auction), player));
 }
 
 /** Lessons from championship auctions (2026-10-29): in the pass-out seat
@@ -7201,7 +7318,7 @@ export const TAKEOUT_1NT_HCP: [number, number] = [6, 10];
  *  otherwise name a three-card suit. False allows a four-card minor too. */
 export const TAKEOUT_1NT_ONLY_THREE = true;
 
-function takeout1ntAdvance(ctx: Ctx, opening: string | null | undefined, theirs: string[]): Decision | null {
+function takeout1ntAdvance(ctx: Ctx, opening: string | null | undefined, theirs: readonly string[]): Decision | null {
   const h = ctx.h;
   const partners = ctx.partners();
   if (partners.length !== 1 || partners[0] !== 'X' || !opening || levelOf(opening) !== 1 || !ctx.ok('1NT')) return null;
@@ -7290,7 +7407,7 @@ export const TAKEOUT_3NT_HCP = 16;
 export const TAKEOUT_2NT_ACCEPT = 15;
 export const TAKEOUT_NT_BALANCING = false;
 
-function takeoutNtJump(ctx: Ctx, opening: string | null | undefined, theirs: string[]): Decision | null {
+function takeoutNtJump(ctx: Ctx, opening: string | null | undefined, theirs: readonly string[]): Decision | null {
   const h = ctx.h;
   const partners = ctx.partners();
   if (partners.length !== 1 || partners[0] !== 'X' || !opening || levelOf(opening) !== 1) return null;

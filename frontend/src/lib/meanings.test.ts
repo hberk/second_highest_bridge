@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { AuctionState } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
-import { deal, type Seat, type Vulnerability } from './engine/card';
-import { callMeanings, describeCall } from './meanings';
+import { RANKS, SUITS, card, deal, sortHand, type Card, type Seat, type Suit, type Vulnerability } from './engine/card';
+import { callMeanings, describeCall, prng, sampleHand } from './meanings';
 import { FORCED_ALERT } from './engine/belt';
 import { BELT } from './engine/rulesets';
 
@@ -12,6 +12,35 @@ function auctionOf(dealer: Seat, calls: string[], vul: Vulnerability = 'None'): 
   for (const c of calls) a.applyCall(a.currentPlayer(), c);
   return a;
 }
+
+/** `sampleHand` written the plain way, sorting all 52: as meanings.py has it. */
+function plainSample(rnd: () => number): Card[] {
+  const pick = rnd();
+  const suit = SUITS[Math.floor(rnd() * 4)];
+  const other = SUITS[Math.floor(rnd() * 4)];
+  let honour = 1;
+  let long: Suit[] = [];
+  let boost = 1;
+  if (pick < 0.4) { /* uniform */ }
+  else if (pick < 0.55) honour = 2.5;
+  else if (pick < 0.65) honour = 6;
+  else if (pick < 0.8) { long = [suit]; boost = 4; }
+  else if (pick < 0.9) { long = [suit, other]; boost = 3; }
+  else { long = [suit]; boost = 3; honour = 2.5; }
+  const weight = (c: Card) => (['J', 'Q', 'K', 'A'].includes(c.rank) ? honour : 1) * (long.includes(c.suit) ? boost : 1);
+  const keyed = SUITS.flatMap((s) => RANKS.map((r) => card(s, r))).map((c) => ({ c, k: Math.pow(rnd(), 1 / weight(c)) }));
+  keyed.sort((a, b) => b.k - a.k);
+  return sortHand(keyed.slice(0, 13).map((x) => x.c));
+}
+
+describe('sampleHand', () => {
+  it('deals the hands the plain way deals', () => {
+    for (const seed of [1, 2026, 0xffffffff]) {
+      const [quick, plain] = [prng(seed), prng(seed)];
+      for (let i = 0; i < 2000; i++) expect(sampleHand(quick), `seed ${seed} hand ${i}`).toEqual(plainSample(plain));
+    }
+  });
+});
 
 describe('callMeanings', () => {
   it('reads a negative double the way the robots alert it', () => {

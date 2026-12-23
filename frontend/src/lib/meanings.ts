@@ -11,7 +11,7 @@
 // The sample is seeded from the auction, so the same auction always reads the
 // same way. It is skewed towards strong and long hands, which uniform deals
 // rarely reach: a 2C opening needs 22+ HCP, about one hand in 400.
-import { RANKS, STRAIN_SYMBOLS, SUITS, card, parseBid, sortHand, type Card, type Suit } from './engine/card';
+import { RANKS, STRAIN_SYMBOLS, SUITS, card, parseBid, type Card } from './engine/card';
 import { AuctionState } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
 import { FORCED_ALERT, OWN_SYSTEM } from './engine/belt';
@@ -23,7 +23,7 @@ import { understoodAlert } from './engine/gib';
 export const SAMPLE_HANDS = 4000;
 
 const DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));
-const HONOURS = new Set(['J', 'Q', 'K', 'A']);
+const IS_HONOUR = DECK.map((c) => ['J', 'Q', 'K', 'A'].includes(c.rank));
 
 /** mulberry32: small, fast, and good enough to deal cards. */
 export function prng(seed: number): () => number {
@@ -45,30 +45,55 @@ export function seedOf(auction: AuctionState): number {
   return h >>> 0;
 }
 
+// `weightedHand`'s 13 largest keys so far, largest first, the cards they are
+// for, and the same cards as a mark on each of the 52.
+const topKeys = new Float64Array(13);
+const topCards = new Uint8Array(13);
+const picked = new Uint8Array(52);
+
 /** One hand of 13, drawn without replacement with a weight per card
- *  (Efraimidis-Spirakis: take the 13 largest of u^(1/w)). */
-function weightedHand(rnd: () => number, weight: (c: Card) => number): Card[] {
-  const keyed = DECK.map((c) => ({ c, k: Math.pow(rnd(), 1 / weight(c)) }));
-  keyed.sort((a, b) => b.k - a.k);
-  return sortHand(keyed.slice(0, 13).map((x) => x.c));
+ *  (Efraimidis-Spirakis: take the 13 largest of u^(1/w)): its suit's in
+ *  `suits`, times `honour` for an honour. The robots sample thousands of hands
+ *  to read one call, so only the 13 are ever put in order. */
+function weightedHand(rnd: () => number, honour: number, suits: readonly number[]): Card[] {
+  let n = 0;
+  for (let i = 0; i < 52; i++) {
+    const weight = suits[(i / 13) | 0] * (IS_HONOUR[i] ? honour : 1);
+    const u = rnd();
+    const key = weight === 1 ? u : Math.pow(u, 1 / weight);
+    let at = 12;
+    if (n < 13) at = n++;
+    else if (key > topKeys[12]) picked[topCards[12]] = 0;
+    else continue;
+    for (; at > 0 && topKeys[at - 1] < key; at--) {
+      topKeys[at] = topKeys[at - 1];
+      topCards[at] = topCards[at - 1];
+    }
+    topKeys[at] = key;
+    topCards[at] = i;
+    picked[i] = 1;
+  }
+  // Spades first, high to low in each suit, as `sortHand` has it.
+  const hand: Card[] = [];
+  for (let i = 51; i >= 0; i--) if (picked[i]) hand.push(DECK[i]);
+  picked.fill(0);
+  return hand;
 }
 
 /** A hand from a mix of shapes and strengths, so rare calls get asked about. */
 export function sampleHand(rnd: () => number): Card[] {
   const pick = rnd();
-  const suit = SUITS[Math.floor(rnd() * 4)];
-  const other = SUITS[Math.floor(rnd() * 4)];
+  const suit = Math.floor(rnd() * 4);
+  const other = Math.floor(rnd() * 4);
+  const suits = [1, 1, 1, 1];
   let honour = 1;
-  let long: Suit[] = [];
-  let boost = 1;
   if (pick < 0.4) { /* uniform */ }
   else if (pick < 0.55) honour = 2.5;
   else if (pick < 0.65) honour = 6;
-  else if (pick < 0.8) { long = [suit]; boost = 4; }
-  else if (pick < 0.9) { long = [suit, other]; boost = 3; }
-  else { long = [suit]; boost = 3; honour = 2.5; }
-  return weightedHand(rnd, (c) =>
-    (HONOURS.has(c.rank) ? honour : 1) * (long.includes(c.suit) ? boost : 1));
+  else if (pick < 0.8) suits[suit] = 4;
+  else if (pick < 0.9) suits[suit] = suits[other] = 3;
+  else { suits[suit] = 3; honour = 2.5; }
+  return weightedHand(rnd, honour, suits);
 }
 
 /** Every call the robots would make here, other than Pass, with its alert.
