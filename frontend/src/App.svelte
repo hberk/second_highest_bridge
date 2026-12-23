@@ -55,11 +55,12 @@
   // the moment a board ends (dd/early.svelte.ts), and boards left half done
   // carry on.
   early.resume(game.history);
-  game.onBoardDone = (record, graded) => {
-    early.add(record);
-    if (SHARING && settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
-  };
+  game.onBoardDone = (record) => early.add(record);
   if (SHARING) {
+    game.onBoardDone = (record, graded) => {
+      early.add(record);
+      if (settings.shareResults && !record.imported) shareBoard(shareStorage, playedShare(record, graded));
+    };
     for (const t of [trainer, beltTrainer]) {
       t.onRecap = (recap, board) => {
         if (settings.shareResults) {
