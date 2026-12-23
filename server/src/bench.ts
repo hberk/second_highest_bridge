@@ -3,21 +3,22 @@
 // each board ends (as the server does), and the heap after a forced GC.
 //   npm run bench                  # 200 boards, the WebAssembly solver (as deployed)
 //   node --expose-gc dist/bench.js 50
-//   node --expose-gc dist/bench.js 200 --belt  # Buy it or belt it's robots
-//   node --expose-gc dist/bench.js 200 --bit   # the engine's own bit search instead
+//   node --expose-gc dist/bench.js 200 --belt    # Buy it or belt it's robots
+//   node --expose-gc dist/bench.js 200 --belted  # Second highest, belted's
+//   node --expose-gc dist/bench.js 200 --bit     # the engine's own bit search instead
 //   node dist/bench.js 200 --record=decisions.txt  # each sampled decision, for
 //     research/solver-rs's sampled_bench (positions searched, no clock noise)
 // The sampled search runs on the WebAssembly solver, as on the Cloudflare
 // tables and in the page; the Node server (main.ts) keeps the bit search,
 // which plays the same cards, slower. At phone speed: bench-phone.mjs.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { BELT } from '../../frontend/src/lib/engine/rulesets';
+import { BELT, BELTED, GAME_CHIPS } from '../../frontend/src/lib/engine/rulesets';
 import { report, runBench, useWasm } from './bench-core';
 
 const args = process.argv.slice(2);
 const boards = Number(args.find((a) => /^\d+$/.test(a)) ?? 200);
 const wasm = !args.includes('--bit');
-const belt = args.includes('--belt');
+const game = args.includes('--belted') ? BELTED : args.includes('--belt') ? BELT : null;
 const recordTo = args.find((a) => a.startsWith('--record='))?.slice('--record='.length);
 const recorded: string[] = [];
 if (wasm) {
@@ -26,13 +27,13 @@ if (wasm) {
 }
 const gc = (globalThis as { gc?: () => void }).gc;
 const heap: [number, number][] = [];
-const result = runBench(boards, belt ? BELT : null, (n) => {
+const result = runBench(boards, game, (n) => {
   if (gc && [1, 10, 25, 50, 100, 150, 200].includes(n)) {
     gc();
     heap.push([n, Math.round(process.memoryUsage().heapUsed / 1e5) / 10]);
   }
 });
-console.log(`${boards} ${belt ? 'Belt ' : ''}robot boards, node ${process.version}, ${wasm ? 'WebAssembly' : 'bit search'} sampled solver`);
+console.log(`${boards} ${game ? `${GAME_CHIPS[game]} ` : ''}robot boards, node ${process.version}, ${wasm ? 'WebAssembly' : 'bit search'} sampled solver`);
 for (const line of report(result)) console.log(line);
 if (heap.length) console.log('retained heap MB by boards:', heap.map(([n, mb]) => `${n}: ${mb}`).join(', '));
 else console.log('(run with node --expose-gc for the heap)');
