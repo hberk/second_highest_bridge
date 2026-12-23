@@ -6,6 +6,11 @@ failure of its own and the run carries on to the next one.
 
 The tests run in parallel, one per process, on every core: the robots search
 from five cards a hand, which made the suite several times slower one at a time.
+
+CI splits the suite over several jobs by file:
+    python tests/run_all.py test_challenge           only these files
+    python tests/run_all.py --skip test_challenge    every file but these
+A new file runs in whichever job takes "every file but", so none is left out.
 """
 from __future__ import annotations
 import importlib
@@ -49,9 +54,24 @@ def run_test(stem: str, name: str | None) -> tuple[str, int, list[str], list]:
         return f"FAIL {stem}.{name}", 0, [], [(f"{stem}.{name}", traceback.format_exc())]
 
 
-def main() -> int:
+def _files(args: list[str]) -> list[Path]:
+    """The test files to run: all of them, the ones named, or all but the
+    ones named after --skip. A name that matches no file is an error, so a
+    renamed file can't silently drop out of a CI job."""
+    every = sorted(Path(__file__).parent.glob('test_*.py'))
+    skip = bool(args) and args[0] == '--skip'
+    names = {a.removesuffix('.py') for a in (args[1:] if skip else args)}
+    unknown = names - {p.stem for p in every}
+    if unknown:
+        raise SystemExit(f"no such test file: {', '.join(sorted(unknown))}")
+    if not names:
+        return every
+    return [p for p in every if (p.stem in names) != skip]
+
+
+def main(args: list[str]) -> int:
     tests = []
-    for path in sorted(Path(__file__).parent.glob('test_*.py')):
+    for path in _files(args):
         try:
             module = importlib.import_module(f'tests.{path.stem}')
         except Exception:
@@ -75,4 +95,4 @@ def main() -> int:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
