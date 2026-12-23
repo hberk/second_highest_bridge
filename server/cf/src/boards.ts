@@ -24,7 +24,7 @@ import type { HistoryRecord } from '../../../frontend/src/lib/saves';
 import {
   MAX_SHARE_BATCH, MAX_SHARE_BYTES, SHARE_MODES, type SharedBoard,
 } from '../../../frontend/src/lib/shareRecord';
-import { BELT, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
+import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 import { SUIT_ADD_COLUMNS, SUIT_COLUMNS, SUIT_INSERT, SUIT_SCHEMA, suitRowFor, type SuitRow } from './suitPlays';
 import {
   challengeGrade, isChallengeHands, isTrainingDeal, possibleRobotGrade, possibleTrainingRobot, trainingScores,
@@ -91,7 +91,8 @@ export interface BoardRow {
    *  null with no play (training, passed out). A claim in the LIN is taken
    *  as sent, never checked here. */
   claimed: number | null;
-  /** The game: 'second_highest' or 'belt' (Buy it or belt it). */
+  /** The game: 'second_highest', 'belt' (Buy it or belt it) or
+   *  'second_highest_belt' (Second highest, belted). */
   ruleset: Ruleset;
 }
 
@@ -125,9 +126,11 @@ export function rowFor(b: unknown, day: string): BoardRow | SuitRow | string {
   if (!SHARE_MODES.includes(mode as SharedBoard['mode'])) return 'mode';
   if (typeof b.app !== 'string' || !/^[0-9a-z.-]{1,20}$/.test(b.app)) return 'app';
   // The game: left out is second highest (and every board before Belt);
-  // Belt says so. Its deals, rules and par are its own.
-  if (b.ruleset !== undefined && b.ruleset !== BELT) return 'ruleset';
-  const ruleset: Ruleset = b.ruleset === BELT ? BELT : SECOND_HIGHEST;
+  // Belt and Second highest, belted say so. Their deals, rules and par are
+  // their own. Suit play is second highest's in both second highest games.
+  if (b.ruleset !== undefined && b.ruleset !== BELT && b.ruleset !== BELTED) return 'ruleset';
+  if (b.ruleset === BELTED && mode === 'suit') return 'ruleset';
+  const ruleset: Ruleset = b.ruleset === BELT ? BELT : b.ruleset === BELTED ? BELTED : SECOND_HIGHEST;
   const empty = {
     day, mode, app: b.app, deal_id: null, contract: null, declarer: null, tricks: null, ns_score: null,
     you: null, robot: null, margin: null, your_bidding_loss: null, your_play_loss: null,

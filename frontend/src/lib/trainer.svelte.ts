@@ -8,7 +8,7 @@
 import { STRAINS, parseHand, type Card, type Seat, type Side, type Strain, type Suit, type Vulnerability } from './engine/card';
 import { AuctionState, DEALER_ROTATION, PLAYERS, VUL_ROTATION, cleanAlert, type CallRecord, type Contract } from './engine/auction';
 import { FORCED_ALERT, forcedDoubles, robotBidExplained } from './engine/belt';
-import { BELT, DEFAULT_RULESET, type Ruleset } from './engine/rulesets';
+import { BELT, BELTED, DEFAULT_RULESET, forcedDouble, type Ruleset } from './engine/rulesets';
 import { Hand } from './engine/gib';
 import { type Par } from './engine/challenge';
 import {
@@ -24,6 +24,7 @@ const HUMAN: Seat = 'South';
 export const TRAINING_KEY = 'shb-training-v1';
 /** Buy it or belt it's training: its own deals, log and board in progress. */
 export const BELT_TRAINING_KEY = 'shb-training-belt-v1';
+export const BELTED_TRAINING_KEY = 'shb-training-belted-v1';
 /** One of your calls, looked at after the auction. */
 export interface CallCheck {
   index: number;
@@ -239,7 +240,7 @@ export class Trainer {
   constructor(private storage: Storage | null = browserStorage(),
               private random: () => number = Math.random,
               readonly ruleset: Ruleset = DEFAULT_RULESET) {
-    this.key = ruleset === BELT ? BELT_TRAINING_KEY : TRAINING_KEY;
+    this.key = ruleset === BELT ? BELT_TRAINING_KEY : ruleset === BELTED ? BELTED_TRAINING_KEY : TRAINING_KEY;
     const saved = this.load();
     if (saved) {
       this.boardNum = saved.boardNum;
@@ -365,8 +366,8 @@ export class Trainer {
     const read = robotReadings(b.dealer, b.vulnerability, b.calls.slice(0, upTo), b.alerts,
       (i) => b.calls[i]?.[0] === HUMAN, this.readings, this.ruleset);
     // Your forced double shows nothing, as the robots' own does.
-    if (this.ruleset === BELT) {
-      const auction = new AuctionState(b.dealer, b.vulnerability, BELT);
+    if (forcedDouble(this.ruleset)) {
+      const auction = new AuctionState(b.dealer, b.vulnerability, this.ruleset);
       for (const [p, c] of b.calls.slice(0, upTo)) auction.applyCall(p, c);
       for (const i of forcedDoubles(auction)) read[i] = FORCED_ALERT;
     }

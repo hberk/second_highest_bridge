@@ -76,9 +76,11 @@ const GAMES = [
     challengeIds: 'data/solved_deals.json', trainingIds: 'data/training_deals.json' },
   { key: 'belt', name: 'Buy it or belt it', where: hasGame ? "ruleset = 'belt'" : '1 = 0',
     challengeIds: 'data/belt_challenge_deals.json', trainingIds: 'data/belt_training_deals.json' },
+  { key: 'second_highest_belt', name: 'Second highest, belted', where: hasGame ? "ruleset = 'second_highest_belt'" : '1 = 0',
+    challengeIds: 'data/belted_challenge_deals.json', trainingIds: 'data/belted_training_deals.json' },
 ];
 const byDay = new Map();
-const zero = () => ({ solo: 0, challenge: 0, training: 0, belt: 0 });
+const zero = () => ({ solo: 0, challenge: 0, training: 0, belt: 0, belted: 0 });
 for (const r of perDay) {
   const d = byDay.get(r.day) ?? byDay.set(r.day, zero()).get(r.day);
   if (r.mode in d) d[r.mode] = r.n;
@@ -87,6 +89,9 @@ if (hasGame) {
   for (const r of await sql(`SELECT day, COUNT(*) AS n FROM boards WHERE ruleset = 'belt' AND ${since} GROUP BY day`)) {
     (byDay.get(r.day) ?? byDay.set(r.day, zero()).get(r.day)).belt = r.n;
   }
+  for (const r of await sql(`SELECT day, COUNT(*) AS n FROM boards WHERE ruleset = 'second_highest_belt' AND ${since} GROUP BY day`)) {
+    (byDay.get(r.day) ?? byDay.set(r.day, zero()).get(r.day)).belted = r.n;
+  }
 }
 const lines = [`## Shared boards, ${span} (UTC)`, '',
   'Every finished board played at https://bridge.second-highest.workers.dev with sharing on, anonymously:',
@@ -94,9 +99,9 @@ const lines = [`## Shared boards, ${span} (UTC)`, '',
 const tot = zero();
 for (const d of byDay.values()) for (const k of Object.keys(tot)) tot[k] += d[k];
 lines.push(`${tot.solo + tot.challenge + tot.training} boards: ${tot.solo} solo, ${tot.challenge} challenge, ${tot.training} bidding training`
-  + ` (${tot.belt} of them Buy it or belt it).`, '');
-lines.push(...table(['day', 'solo', 'challenge', 'training', 'of them Belt'],
-  [...byDay].slice(0, 31).map(([day, d]) => [day, d.solo, d.challenge, d.training, d.belt])), '');
+  + ` (${tot.belt} of them Buy it or belt it, ${tot.belted} Second highest, belted).`, '');
+lines.push(...table(['day', 'solo', 'challenge', 'training', 'of them Belt', 'belted'],
+  [...byDay].slice(0, 31).map(([day, d]) => [day, d.solo, d.challenge, d.training, d.belt, d.belted])), '');
 
 for (const game of GAMES) {
   const w = `${game.where} AND ${since}`;

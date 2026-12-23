@@ -15,6 +15,7 @@ import type { HistoryRecord } from './saves';
 import type { ScoreLine } from './table/protocol';
 import { otherSideOf, partnerOf, seatAt, sideOf } from './seats';
 import { settings } from './settings.svelte';
+import { GAME_CHIPS } from './engine/rulesets';
 import { CLAIM_MAX_LEFT, type ClaimPosition } from './claim';
 import { highestWins, type Ruleset } from './engine/rulesets';
 
@@ -266,9 +267,14 @@ export class TableModel {
     return `${a.highestBid[0]}${a.highestBid[1]}`;
   });
 
-  /** The game is Buy it or belt it. */
+  /** The game is Buy it or belt it (the highest card wins). */
   get belt(): boolean {
     return this.game.ruleset === 'belt';
+  }
+
+  /** The chip by the board's title, for a game other than second highest. */
+  get chip(): string | null {
+    return GAME_CHIPS[this.game.ruleset ?? 'second_highest'] ?? null;
   }
 
   // ── Last trick ─────────────────────────────────────────────────────────────

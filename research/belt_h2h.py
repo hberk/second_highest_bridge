@@ -91,9 +91,20 @@ def bid_board(job: tuple[int, int]) -> dict:
     return row
 
 
+def same_contract(row: dict) -> bool:
+    """Both tables reached the same contract by the same declarer: the board
+    nets 0 whatever the tricks, so it is never solved (second highest's
+    full-deal solves are slow)."""
+    a, b = row['N/S']['contract'], row['E/W']['contract']
+    keys = ('level', 'strain', 'declarer', 'doubled')
+    return a is not None and b is not None and all(a[k] == b[k] for k in keys)
+
+
 def solve_needed(rows: list[dict], cache: dict, workers: int) -> None:
     need: dict = {}
     for r in rows:
+        if same_contract(r):
+            continue
         for side in ('N/S', 'E/W'):
             c = r[side]['contract']
             if c and (r['board'], c['strain'], c['declarer']) not in cache:
@@ -121,8 +132,8 @@ def solve_needed(rows: list[dict], cache: dict, workers: int) -> None:
 def points(row: dict, side: str, cache: dict) -> int:
     """The new system's score at the table where it sat `side`."""
     c = row[side]['contract']
-    if c is None:
-        return 0
+    if c is None or same_contract(row):
+        return 0                    # the same contract at both tables nets 0
     ns = cache[(row['board'], c['strain'], c['declarer'])]
     return challenge.score_for(side, c, ns if c['side'] == 'N/S' else 13 - ns)
 
@@ -140,6 +151,8 @@ def summary(rows: list[dict], cache: dict) -> None:
             if not c:
                 continue
             who = 'new' if c['side'] == side else 'old'
+            if (r['board'], c['strain'], c['declarer']) not in cache:
+                continue                    # never solved: the same contract at both tables
             ns = cache[(r['board'], c['strain'], c['declarer'])]
             taken = ns if c['side'] == 'N/S' else 13 - ns
             s = stats[who]
@@ -210,7 +223,9 @@ def main() -> int:
                     b['tricks'] = {f"{b[s]['contract']['strain']}:{b[s]['contract']['declarer']}":
                                    cache[(b['board'], b[s]['contract']['strain'],
                                           b[s]['contract']['declarer'])]
-                                   for s in ('N/S', 'E/W') if b[s]['contract']}
+                                   for s in ('N/S', 'E/W') if b[s]['contract']
+                                   and (b['board'], b[s]['contract']['strain'],
+                                        b[s]['contract']['declarer']) in cache}
                     rows[b['board']] = b
                     f.write(json.dumps(b) + '\n')
                 f.flush()
@@ -229,7 +244,8 @@ def main() -> int:
                 c = r[side]['contract']
                 print(f"   new {side}: {' '.join(r[side]['calls'])}"
                       + (f"  -> {c['level']}{c['strain']}{c['doubled']} {c['declarer'][0]} "
-                         f"{r['tricks'][c['strain'] + ':' + c['declarer']]} N/S tricks" if c else ''))
+                         f"{r['tricks'].get(c['strain'] + ':' + c['declarer'], '?')} N/S tricks"
+                         if c else ''))
     return 0
 
 

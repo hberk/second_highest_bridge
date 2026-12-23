@@ -16,7 +16,7 @@ import {
 import { clearPositionMemo } from '../../frontend/src/lib/engine/ai';
 import type { Readings } from '../../frontend/src/lib/alerts';
 import type { Store } from './store';
-import { RULESETS, SECOND_HIGHEST, type Ruleset } from '../../frontend/src/lib/engine/rulesets';
+import { TABLE_GAMES, SECOND_HIGHEST, type Ruleset } from '../../frontend/src/lib/engine/rulesets';
 
 export interface Conn {
   send(text: string): void;
@@ -52,10 +52,11 @@ const b64url = (n: number) => randomBytes(n).toString('base64url');
 export const newTableId = () => b64url(16);
 
 /** The game asked for when a table is opened (POST /tables?game=belt): none
- *  is second highest, as every table was before Belt; an unknown one is null. */
+ *  is second highest, as every table was before Belt; an unknown one, or one
+ *  tables don't play (rulesets.TABLE_GAMES), is null. */
 export function gameOf(game: string | null): Ruleset | null {
   if (game === null || game === '') return SECOND_HIGHEST;
-  return (RULESETS as readonly string[]).includes(game) ? game as Ruleset : null;
+  return (TABLE_GAMES as readonly string[]).includes(game) ? game as Ruleset : null;
 }
 const sha256 = (t: string) => createHash('sha256').update(t).digest('hex');
 

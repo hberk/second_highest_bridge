@@ -2,6 +2,7 @@
      felt holds what is happening now; your hand sits at the bottom, within
      reach of your thumb; everything else is a tap away. -->
 <script lang="ts">
+  import { GAME_NAMES } from '../engine/rulesets';
   import { STRAIN_SYMBOLS, type Seat } from '../engine/card';
   import { settings } from '../settings.svelte';
   import { TableModel, useFastPlay, type TableSource } from '../tableModel.svelte';
@@ -126,7 +127,7 @@
     <!-- ── Auction ─────────────────────────────────────────────────────────── -->
     <TopBar onback={onhome}>
       {#snippet center()}
-        <div class="topbar-title">Board {game.boardNum}{game.challengeId !== null ? ' · challenge' : ''}{#if m.belt} <span class="belt-chip">Belt</span>{/if}</div>
+        <div class="topbar-title">Board {game.boardNum}{game.challengeId !== null ? ' · challenge' : ''}{#if m.chip} <span class="belt-chip">{m.chip}</span>{/if}</div>
         <div class="topbar-sub">{m.dealsText} · <span class:vul={usVul}>{m.vul}</span></div>
       {/snippet}
       {#snippet right()}{@render gear()}{/snippet}
@@ -150,7 +151,8 @@
         </section>
       {:else}
         <AuctionFelt vulnerability={game.vulnerability} calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
-          turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid} />
+          turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid}
+          gameName={GAME_NAMES[game.ruleset ?? 'second_highest']} />
       {/if}
 
       <section class="hand-zone">

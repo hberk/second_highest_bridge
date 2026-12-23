@@ -10,7 +10,7 @@
   import type { Contract } from '../engine/auction';
   import { GAME, GAME_MAJOR, SLAM } from '../engine/gib';
   import { scoreFor } from '../engine/challenge';
-  import { BELT } from '../engine/rulesets';
+  import { BELT, forcedDouble } from '../engine/rulesets';
   import type { Strain as StrainId, Vulnerability } from '../engine/card';
   import { Hand } from '../engine/gib';
   import type { Trainer } from '../trainer.svelte';
@@ -42,13 +42,16 @@
    *  values are the second-highest game's, so the recap leaves them out and
    *  shows what each contract scores instead. */
   const belt = $derived(trainer.ruleset === BELT);
+  /** Every contract ends doubled (Belt, and Second highest, belted): the
+   *  recap shows what each contract scores instead of "Was there a game?". */
+  const doubled = $derived(forcedDouble(trainer.ruleset));
   const shownVul = $derived<Vulnerability>(past?.vulnerability ?? trainer.vulnerability);
   const BELT_STRAINS: StrainId[] = ['NT', 'S', 'H', 'D', 'C'];
   /** Per strain, N/S's best doubled contract by its better declarer: the level
    *  that scores most doubled (the lowest of equals), or 1 down at the one
    *  level when nothing makes; and what it scores redoubled when it makes. */
   const beltRows = $derived.by(() => {
-    if (!belt || !recap) return [];
+    if (!doubled || !recap) return [];
     return BELT_STRAINS.map((strain) => {
       const declarer: Seat = recap.dd[strain].South > recap.dd[strain].North ? 'South' : 'North';
       const tricks = recap.dd[strain][declarer];
@@ -198,7 +201,7 @@
           {:else}<span class="hand-strength"><b class="accent">{mine.judge} JP</b> · {mine.hcp} HCP · {shape(mine)}</span>{/if}
         </div>
         <Fan cards={trainer.hands.South} size="md" label="Your hand" jp={!belt} />
-        {#if belt}<p class="bt-strip">Every contract ends doubled.</p>
+        {#if doubled}<p class="bt-strip">Every contract ends doubled.</p>
         {:else}<p class="bt-strip">Judgement points: <b>K, Q = 3 · A, J, 10, 9 = 1</b>. Bids show HCP; game is judged on JP.</p>{/if}
       </section>
     {/snippet}
@@ -316,7 +319,7 @@
         <button class="link-btn" onclick={() => (showEW = !showEW)}>{showEW ? 'Hide' : 'Show'} East–West</button>
       </div>
 
-      {#if belt}
+      {#if doubled}
       <section class="bt-card" aria-label="What each contract scores">
         <div class="eyebrow">What North–South could score</div>
         <div class="bt-belt">

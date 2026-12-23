@@ -5,7 +5,7 @@
   import { PLAYERS } from '../engine/auction';
   import { sameGame, type Game, type HistoryRecord } from '../game.svelte';
   import { settings } from '../settings.svelte';
-  import { BELT } from '../engine/rulesets';
+  import { GAME_NAMES, SECOND_HIGHEST } from '../engine/rulesets';
   import HistoryView from './HistoryView.svelte';
   import MatchTotal from '../components/MatchTotal.svelte';
   import Scorecard from '../components/Scorecard.svelte';
@@ -16,7 +16,7 @@
   const ids = $derived(dealIds(settings.game));
   const log = $derived(game.challengeLog.filter((e) => sameGame(e, settings.game)));
   const remaining = $derived(ids.length - new Set(log.map((r) => r.deal_id)).size);
-  const belt = $derived(settings.game === BELT);
+  const named = $derived(settings.game === SECOND_HIGHEST ? '' : ` · ${GAME_NAMES[settings.game]}`);
   const last = $derived(game.challenge);
   const records = $derived.by((): HistoryRecord[] => {
     if (!last) return [];
@@ -49,7 +49,7 @@
     <p class="caption hv-center">{remaining} of {ids.length} unplayed</p>
   {:else}
     <section class="res-card">
-      <div class="eyebrow accent">Challenge the robots{belt ? ' · Buy it or belt it' : ''}</div>
+      <div class="eyebrow accent">Challenge the robots{named}</div>
       <p class="res-detail">Play a solved deal, then compare with four robots on the same cards.</p>
       {#if game.challengeId !== null && !game.boardOver}
         <p class="res-detail hv-note">A challenge board is in play at the table.</p>

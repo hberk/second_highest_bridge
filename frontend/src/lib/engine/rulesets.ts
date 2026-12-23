@@ -14,6 +14,18 @@ export type Ruleset = typeof SECOND_HIGHEST | typeof BELT | typeof BELTED;
 export const RULESETS: readonly Ruleset[] = [SECOND_HIGHEST, BELT, BELTED];
 export const DEFAULT_RULESET: Ruleset = SECOND_HIGHEST;
 
+/** The games a table with friends plays (Second highest, belted: not yet). */
+export const TABLE_GAMES: readonly Ruleset[] = [SECOND_HIGHEST, BELT];
+
+/** Each game's name, as Home shows it. */
+export const GAME_NAMES: Record<Ruleset, string> = {
+  [SECOND_HIGHEST]: 'Second highest', [BELT]: 'Buy it or belt it', [BELTED]: 'Second highest, belted',
+};
+/** The chip by a board's title: none for second highest. */
+export const GAME_CHIPS: Record<Ruleset, string | null> = {
+  [SECOND_HIGHEST]: null, [BELT]: 'Belt', [BELTED]: 'Belted',
+};
+
 export function checkRuleset(ruleset: string | null | undefined): Ruleset {
   if (ruleset === null || ruleset === undefined) return DEFAULT_RULESET;
   if (!(RULESETS as readonly string[]).includes(ruleset)) throw new Error(`unknown ruleset '${ruleset}'`);

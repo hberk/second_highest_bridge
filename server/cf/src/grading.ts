@@ -14,11 +14,12 @@ import {
 import { LEVELS, STRAINS, cardKey, type Card, type Seat, type Strain, type Vulnerability } from '../../../frontend/src/lib/engine/card';
 import { PLAYERS, type Contract, type Doubled } from '../../../frontend/src/lib/engine/auction';
 import { contractScore, trainingDeals, trainingPar } from '../../../frontend/src/lib/trainingDeals';
-import { BELT, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
+import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from '../../../frontend/src/lib/engine/rulesets';
 
 const CHALLENGE_IDS: Record<Ruleset, Set<number>> = {
   [SECOND_HIGHEST]: new Set(dealIds(SECOND_HIGHEST)),
   [BELT]: new Set(dealIds(BELT)),
+  [BELTED]: new Set(dealIds(BELTED)),
 };
 const DOUBLED: readonly Doubled[] = ['None', 'X', 'XX'];
 const sideOf = (s: Seat) => (s === 'North' || s === 'South' ? 'N/S' as const : 'E/W' as const);

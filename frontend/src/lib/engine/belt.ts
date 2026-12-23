@@ -46,6 +46,10 @@ export function setOwnSystem(on: boolean): void { OWN_SYSTEM = on; }
  *  `BELTED_OWN_SYSTEM` in belt.py. Off until its head to head is seen. */
 export let BELTED_OWN_SYSTEM = false;
 export function setBeltedOwnSystem(on: boolean): void { BELTED_OWN_SYSTEM = on; }
+/** The robots bid beltBidding.ts's tables under this ruleset. */
+export function ownSystemFor(ruleset: string | null | undefined): boolean {
+  return ruleset === BELTED ? BELTED_OWN_SYSTEM : ruleset === BELT && OWN_SYSTEM;
+}
 
 const RANKS_HIGH = ['A', 'K', 'Q', 'J', '10'];
 const FULL_DECK: Card[] = SUITS.flatMap((s) => RANKS.map((r) => card(s, r)));

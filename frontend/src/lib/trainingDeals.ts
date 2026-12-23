@@ -10,10 +10,11 @@
 // all four declarers, so any contract the auction reaches has an exact count.
 import training from '$root/data/training_deals.json';
 import beltTraining from '$root/data/belt_training_deals.json';
+import beltedTraining from '$root/data/belted_training_deals.json';
 import { parseHand, type Card, type Seat, type Side, type Strain, type Vulnerability } from './engine/card';
 import { AuctionState, DEALER_ROTATION, PLAYERS, VUL_ROTATION, type Contract } from './engine/auction';
 import { robotBidExplained } from './engine/belt';
-import { BELT, checkRuleset } from './engine/rulesets';
+import { BELT, BELTED, checkRuleset } from './engine/rulesets';
 import { parFromTricks, scoreFor, type Par } from './engine/challenge';
 
 export interface TrainingDeal {
@@ -32,8 +33,14 @@ export const TRAINING_DEALS = new Map<number, TrainingDeal>(
 export const BELT_TRAINING_DEALS = new Map<number, TrainingDeal>(
   (beltTraining.deals as TrainingDeal[]).map((d) => [d.id, d]),
 );
-export const trainingDeals = (ruleset: string | null = null) =>
-  (checkRuleset(ruleset) === BELT ? BELT_TRAINING_DEALS : TRAINING_DEALS);
+/** Second highest, belted's own, solved under second highest's rule. */
+export const BELTED_TRAINING_DEALS = new Map<number, TrainingDeal>(
+  (beltedTraining.deals as TrainingDeal[]).map((d) => [d.id, d]),
+);
+export const trainingDeals = (ruleset: string | null = null) => {
+  const r = checkRuleset(ruleset);
+  return r === BELT ? BELT_TRAINING_DEALS : r === BELTED ? BELTED_TRAINING_DEALS : TRAINING_DEALS;
+};
 
 /** A safety stop for the robots' loop. Not challenge.ts's 60: a person can
  *  drive a legal auction far past that (it can run to 319 calls), and a

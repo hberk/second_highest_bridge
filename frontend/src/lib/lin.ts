@@ -20,7 +20,7 @@ import {
   type Card, type Seat, type Side, type Suit, type Vulnerability,
 } from './engine/card';
 import { scoreContract } from './engine/scoring';
-import { BELT, RULESETS, checkRuleset, type Ruleset } from './engine/rulesets';
+import { BELT, RULESETS, SECOND_HIGHEST, checkRuleset, type Ruleset } from './engine/rulesets';
 import type { TrickLog } from './engine/challenge';
 import type { HistoryRecord } from './saves';
 
@@ -101,7 +101,7 @@ export function toLin(record: HistoryRecord, names?: Partial<Record<Seat, string
   add('ah', `Board ${record.board_num}`);
   // Ours, not BBO's (its viewer skips keys it doesn't know): the game, when it
   // isn't second highest, so the file can be read back under the right rules.
-  if (record.ruleset === BELT) add('gm', BELT);
+  if (record.ruleset && record.ruleset !== SECOND_HIGHEST) add('gm', record.ruleset);
   add('sv', LIN_VUL[record.vulnerability]);
   record.auction_calls.forEach(([, call], i) => {
     const alert = record.bid_alerts[i] ? alertToLin(record.bid_alerts[i]) : '';
@@ -246,7 +246,7 @@ function buildRecord(toks: [string, string][], fallbackNum: number, ruleset: Rul
   const auctionCalls: CallRecord[] = auction.calls.map(([p, c]) => [p, c]);
   const base = {
     board_num: boardNum,
-    ...(ruleset === BELT ? { ruleset: BELT as typeof BELT } : {}),
+    ...(ruleset !== SECOND_HIGHEST ? { ruleset } : {}),
     dealer,
     vulnerability,
     initial_hands: Object.fromEntries(PLAYERS.map((p) => [p, sortHand(hands![p])])) as Record<Seat, Card[]>,

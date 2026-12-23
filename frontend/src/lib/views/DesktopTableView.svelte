@@ -3,6 +3,7 @@
      and East beside it, your hand); the auction, your call, the last trick and
      the session down the right. Same game, same pieces as the phone table. -->
 <script lang="ts">
+  import { GAME_NAMES } from '../engine/rulesets';
   import { rankText } from '../components/format';
   import { SUIT_SYMBOLS, STRAIN_SYMBOLS, type Seat } from '../engine/card';
   import type { Snippet } from 'svelte';
@@ -118,7 +119,7 @@
 <div class="dk-table">
   <!-- ── Board facts ─────────────────────────────────────────────────────── -->
   <div class="dk-strip">
-    {#snippet board()}#{game.boardNum}{#if game.challengeId !== null}<span class="dk-soft"> · challenge</span>{/if}{#if m.belt} <span class="belt-chip">Belt</span>{/if}{/snippet}
+    {#snippet board()}#{game.boardNum}{#if game.challengeId !== null}<span class="dk-soft"> · challenge</span>{/if}{#if m.chip} <span class="belt-chip">{m.chip}</span>{/if}{/snippet}
     {@render cell('Board', board)}
     {#if m.bidding || !c}
       {#snippet dealer()}{m.name(game.dealer)}{/snippet}
@@ -178,7 +179,8 @@
         {#snippet auctionFelt()}
           <div class="dk-felt">
             <AuctionFelt vulnerability={game.vulnerability} calls={game.calls} alerts={game.liveAlerts} dealer={game.dealer}
-              turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid} />
+              turn={auction.isComplete ? null : auction.currentPlayer()} {me} {names} mustBelt={m.beltBid}
+              gameName={GAME_NAMES[game.ruleset ?? 'second_highest']} />
           </div>
         {/snippet}
         {@render seats(auctionFelt)}

@@ -1,6 +1,7 @@
 <!-- How to play each game. Second highest: how a trick is won, then four worked
      tricks drawn on the same felt as the real table. Buy it or belt it: its one
-     auction rule and the highest-card trick. Opens on the game picked on Home;
+     auction rule and the highest-card trick. Second highest, belted: the two
+     rules together, in a few lines. Opens on the game picked on Home;
      the chips switch. Static; nothing here touches the game. -->
 <script lang="ts">
   import FeltTable from '../components/FeltTable.svelte';
@@ -9,9 +10,9 @@
   import type { Play } from '../engine/auction';
   import { STATS_URL } from '../shareRecord';
   import { settings } from '../settings.svelte';
-  import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
+  import { BELT, BELTED, SECOND_HIGHEST } from '../engine/rulesets';
 
-  let shown = $state(settings.game === BELT ? BELT : SECOND_HIGHEST);
+  let shown = $state(settings.game);
   let beltPart = $state<'rules' | 'bidding'>('rules');
 
   type Example = {
@@ -84,9 +85,23 @@
 <div class="bh-chips howto-games" role="group" aria-label="Game">
   <button class:on={shown === SECOND_HIGHEST} aria-pressed={shown === SECOND_HIGHEST} onclick={() => (shown = SECOND_HIGHEST)}>Second highest</button>
   <button class:on={shown === BELT} aria-pressed={shown === BELT} onclick={() => (shown = BELT)}>Buy it or belt it</button>
+  <button class:on={shown === BELTED} aria-pressed={shown === BELTED} onclick={() => (shown = BELTED)}>Second highest, belted</button>
 </div>
 
-{#if shown === BELT}
+{#if shown === BELTED}
+<p>
+  The two games together: <strong>the second-highest card wins the trick</strong>, and
+  <strong>every contract ends doubled</strong>.
+</p>
+<div class="notice info">
+  <ol class="rule-list">
+    <li>Tricks are won as in Second highest.</li>
+    <li>The auction is Buy it or belt it's: the last seat may not pass an undoubled bid. It doubles or bids on.</li>
+    <li>Scoring is duplicate. 2♥, 2♠ or 2NT doubled, and 3♣ or 3♦ doubled, are games.</li>
+  </ol>
+  The robots bid Buy it or belt it's system, counting judgement points: K and Q 3, A, J, 10 and 9 1.
+</div>
+{:else if shown === BELT}
 <div class="bh-chips howto-games" role="group" aria-label="Part">
   <button class:on={beltPart === 'rules'} aria-pressed={beltPart === 'rules'} onclick={() => (beltPart = 'rules')}>Rules</button>
   <button class:on={beltPart === 'bidding'} aria-pressed={beltPart === 'bidding'} onclick={() => (beltPart = 'bidding')}>Robots' bidding</button>

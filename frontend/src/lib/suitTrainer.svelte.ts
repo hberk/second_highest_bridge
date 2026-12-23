@@ -6,13 +6,16 @@ import puzzles from '../../../data/suit_puzzles.json';
 import beltPuzzles from '../../../data/belt_suit_puzzles.json';
 import { SuitPlay, drawLayout, type SuitPuzzle } from './suitPlay';
 import type { DSeat } from './engine/suitCombos';
-import { BELT, SECOND_HIGHEST, type Ruleset } from './engine/rulesets';
+import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from './engine/rulesets';
 
 export type Level = SuitPuzzle['level'];
 export const LEVELS: Level[] = ['easy', 'medium', 'hard'];
 export const ALL_PUZZLES = puzzles as SuitPuzzle[];
 export const BELT_PUZZLES = beltPuzzles as SuitPuzzle[];
-const KEYS: Record<Ruleset, string> = { [SECOND_HIGHEST]: 'shb-suit-v1', [BELT]: 'shb-suit-belt-v1' };
+// Second highest, belted plays second highest's puzzles, from its trainer: the
+// key is only there to keep the map whole.
+const KEYS: Record<Ruleset, string> = { [SECOND_HIGHEST]: 'shb-suit-v1', [BELT]: 'shb-suit-belt-v1',
+  [BELTED]: 'shb-suit-v1' };
 
 interface Saved {
   level: Level;
