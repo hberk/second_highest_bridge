@@ -1,12 +1,12 @@
-//! Verifies this port against the SAME frozen fixture the Python solver is
+//! Verifies this engine against the SAME frozen fixture the Python solver is
 //! checked against — `tests/fixtures/endings.json`, produced by exhaustive
 //! enumeration (`bridge/solver/brute.py`) and never hand-edited. A disagreement
-//! here means a bug in this port, exactly like a disagreement in
+//! here means a bug in this engine, exactly like a disagreement in
 //! tests/test_solver_search.py means a bug in search.py: never a speedup.
 //!
-//! This is the load-bearing test in this crate. Everything else is a detail;
-//! this is the guarantee that the Rust port computes the same answers as the
-//! rest of the project's double dummy work.
+//! This is the load-bearing test in this crate, with `src/tests.rs`: the
+//! guarantee that the Rust engine computes the same answers as the rest of the
+//! project's double dummy work.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -211,13 +211,7 @@ fn top_three_cards_of_a_suit_take_no_tricks() {
 /// off-by-one in the query loop).
 #[test]
 fn cli_binary_matches_the_fixture() {
-    let exe = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("target")
-        .join(if cfg!(debug_assertions) { "debug" } else { "release" })
-        .join("solver-rs.exe");
-    if !exe.exists() {
-        panic!("solver-rs.exe not built at {exe:?} — run `cargo build` first");
-    }
+    let exe = env!("CARGO_BIN_EXE_solver-rs"); // cargo builds it for this test
 
     let mut checked = 0;
     for entry in load_fixture() {
@@ -232,22 +226,22 @@ fn cli_binary_matches_the_fixture() {
 
         use std::io::Write;
         use std::process::{Command, Stdio};
-        let mut child = Command::new(&exe)
+        let mut child = Command::new(exe)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("failed to launch solver-rs.exe");
+            .expect("failed to launch solver-rs");
         child
             .stdin
             .as_mut()
             .unwrap()
             .write_all(input.to_string().as_bytes())
             .unwrap();
-        let output = child.wait_with_output().expect("solver-rs.exe did not run");
+        let output = child.wait_with_output().expect("solver-rs did not run");
         assert!(
             output.status.success(),
-            "{}: solver-rs.exe failed: {}",
+            "{}: solver-rs failed: {}",
             entry.id,
             String::from_utf8_lossy(&output.stderr)
         );
@@ -299,7 +293,7 @@ fn card_values_agree_with_the_fixture_whatever_the_guess() {
     eprintln!("card_values matched {checked} fixture positions");
 }
 
-/// BELT plays ordinary bridge, the highest card wins: the port must match
+/// BELT plays ordinary bridge, the highest card wins: the search must match
 /// `tests/fixtures/endings_belt.json`, the same positions solved exhaustively
 /// under that rule (`tests/fixtures/generate_endings_belt.py`).
 #[test]

@@ -18,8 +18,8 @@
 //!   cargo run --release --example bench_cards -- [deals=10] [tricks=3] [modes=fresh,persistent,guided]
 //!
 //! Memory is an estimate: the transposition table's slots (a power of two,
-//! at least 2^16, doubled before they're 3/4 full) times 24 bytes. Process
-//! overhead is extra.
+//! at least 2^16, doubled once half full) times 32 bytes. Process overhead is
+//! extra.
 
 use serde_json::Value;
 use solver_rs::bitstate::{cards_in, Position, SecondHighest, NS_SEATS};
@@ -34,10 +34,10 @@ fn table_bytes(entries: usize) -> usize {
         return 0;
     }
     let mut slots = 1usize << 16;
-    while entries * 4 > slots * 3 {
+    while entries * 2 > slots {
         slots *= 2;
     }
-    slots * 24
+    slots * 32
 }
 
 /// Every legal card for the seat to act, mapped to N/S tricks for the hand.

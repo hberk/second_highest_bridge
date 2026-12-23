@@ -33,4 +33,39 @@ describe('sampled search solver (WebAssembly)', () => {
         .toEqual(Object.fromEntries(bitSolver(hands, [[leader, first]], leader, strain, legal2)));
     }
   });
+
+  it('finds the best cards over several layouts, without their totals', async () => {
+    const solver = wasmSampledSolver(await DdSolver.fromBytes(bytes));
+    const next: Record<Seat, Seat> = { North: 'East', East: 'South', South: 'West', West: 'North' };
+    let decided = 0;
+    for (const fx of dd) {
+      // Trick 9, five cards a hand, on lead and after one card.
+      const gone = new Set(fx.plays.slice(0, 32).map(([, t]) => t));
+      const held = Object.fromEntries(Object.entries(fx.hands).map(([s, t]) =>
+        [s, parseHand(t).filter((c) => !gone.has(cardKey(c)))])) as Record<Seat, Card[]>;
+      const leader = fx.plays[32][0] as Seat;
+      const first = parseCard(fx.plays[32][1]);
+      const strain = fx.strain === 'NT' ? null : fx.strain;
+      for (const trick of [[], [[leader, first]]] as [string, Card][][]) {
+        const seat = trick.length ? next[leader] : leader;
+        const [a, b] = (Object.keys(held) as Seat[]).filter((s) => s !== seat && !(trick.length && s === leader));
+        const layouts = [0, 1, 2, 3, 4, 5].map((i) => {
+          const pool = [...held[a], ...held[b]];
+          const turned = [...pool.slice(i), ...pool.slice(0, i)];
+          return { ...held, [a]: turned.slice(0, held[a].length), [b]: turned.slice(held[a].length) };
+        });
+        const legal = legalPlays(held[seat], trick.length ? first.suit : null);
+        const sign = seat === 'North' || seat === 'South' ? 1 : -1;
+        const totals = new Map(legal.map((c) => [cardKey(c), 0]));
+        for (const hands of layouts) {
+          for (const [k, tricks] of bitSolver(hands, trick, leader, strain, legal)) totals.set(k, totals.get(k)! + sign * tricks);
+        }
+        const most = Math.max(...totals.values());
+        const best = [...totals].filter(([, n]) => n === most).map(([k]) => k);
+        if (best.length < legal.length) decided++;
+        expect([...solver.best!(layouts, trick, leader, strain)].sort()).toEqual(best.sort());
+      }
+    }
+    expect(decided).toBeGreaterThan(5);
+  });
 });

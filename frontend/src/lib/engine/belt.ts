@@ -9,7 +9,7 @@ import {
 import { RANKS, SUITS, card, cardKey, maxBy, minBy, parseBid, sameCard, value, type Card, type Seat,
   type Suit, type Vulnerability } from './card';
 import { beltSystemBid } from './beltBidding';
-import { aiBidExplained, aiPlay, beltBitSolver, sampledTotals, type SampledSolver, type Shown } from './ai';
+import { aiBidExplained, aiPlay, beltBitSolver, sampledBest, type SampledSolver, type Shown } from './ai';
 
 type AnyPlay = Play<string>;
 type Decision = [string, string];
@@ -145,12 +145,9 @@ export function beltPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: st
   const hist = history ?? [];
   if (BELT_REPLAY && shown?.auction) shown = { ...shown, auction: { ...shown.auction, key: undefined, ruleset: BELT } };
   if (hand.length <= SAMPLED_CARDS && Object.keys(visible).length) {
-    const totals = sampledTotals(player, hand, trick, trump, played, visible, hist, legal,
+    const tied = sampledBest(player, hand, trick, trump, played, visible, hist, legal,
       shown, null, beltSolver ?? beltBitSolver);
-    if (totals) {
-      const best = Math.max(...legal.map((c) => totals.get(cardKey(c))!));
-      return minBy(legal.filter((c) => totals.get(cardKey(c)) === best), (c) => [value(c)]);
-    }
+    if (tied) return minBy(tied, (c) => [value(c)]);
   }
   const k = new Known(player, hand, trick, trump, played, visible, hist);
   if (!trick.length) return lead(k, legal, shown);

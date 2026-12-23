@@ -2497,10 +2497,8 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
             && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT))
           || (SAMPLED_DEFENCE_PLAY && trick.length > 0 && !inPlayReplay))
           && hand.length <= SAMPLED_DEFENCE_CARDS)) {
-    const totals = sampledTotals(player, hand, trick, trump, played, visible, history, legal, shown, count);
-    if (totals) {
-      const best = Math.max(...totals.values());
-      const tied = legal.filter((c) => totals.get(cardKey(c)) === best);
+    const tied = sampledBest(player, hand, trick, trump, played, visible, history, legal, shown, count);
+    if (tied) {
       if (!tied.some((c) => cardKey(c) === cardKey(choice))) choice = minBy(tied, (c) => [value(c)]);
     }
   }
@@ -3726,8 +3724,13 @@ export const SAMPLED_TRIES = 40;
  *  this trick for each legal card (by cardKey), hands being each seat's cards
  *  before this trick. Every exact solver gives the same values, so the choice
  *  of solver changes speed, never a card. */
-export type SampledSolver = (hands: Record<Seat, Card[]>, trick: AnyPlay[], leader: Seat,
-  trump: string | null, legal: Card[]) => Map<string, number>;
+export interface SampledSolver {
+  (hands: Record<Seat, Card[]>, trick: AnyPlay[], leader: Seat,
+    trump: string | null, legal: Card[]): Map<string, number>;
+  /** The cards (by cardKey) that tie for the most tricks over all `layouts`,
+   *  without the totals: a solver that can skip the cards that fall behind. */
+  best?: (layouts: Record<Seat, Card[]>[], trick: AnyPlay[], leader: Seat, trump: string | null) => Set<string>;
+}
 let sampledSolver: SampledSolver | null = null;
 /** Plug in a faster solver (the WebAssembly one); null: `bitSolver`. */
 export function setSampledSolver(solver: SampledSolver | null): void {
@@ -3808,10 +3811,12 @@ function placeKnown(order: number[], unseen: Card[], first: Seat, second: Seat, 
   return toFirst.size === room ? [...toFirst] : null;
 }
 
-export function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
+/** The legal cards that tie for the most tricks over the sampled layouts, or
+ *  null: ai.py's `_sampled_totals` and the maximum its caller takes. */
+export function sampledBest(player: Seat, hand: Card[], trick: AnyPlay[], trump: string | null,
   played: Card[], visible: Partial<Record<Seat, Card[]>>, history: AnyPlay[][],
   legal: Card[], shown: Shown | null = null, count: TableCount | null = null,
-  solverFor: SampledSolver | null = null): Map<string, number> | null {
+  solverFor: SampledSolver | null = null): Card[] | null {
   const tc = count ?? new TableCount(player, hand, trick, trump, played, visible, history, shown);
   const known: Record<string, Card[]> = { [player]: [...hand] };
   for (const [seat, cards] of Object.entries(visible) as [Seat, Card[]][]) {
@@ -3866,21 +3871,29 @@ export function sampledTotals(player: Seat, hand: Card[], trick: AnyPlay[], trum
   const leader = (trick.length ? trick[0][0] : player) as Seat;
   const side = PARTNERSHIP[player];
   const left = hand.length;
-  const totals = new Map<string, number>(legal.map((c) => [cardKey(c), 0]));
-  const solver = solverFor ?? sampledSolver ?? bitSolver;
-  for (const [a, b] of fitting) {
+  const layouts = fitting.map(([a, b]) => {
     const held: Record<string, Card[]> = {};
     for (const [seat, cards] of Object.entries(known)) held[seat] = [...cards];
     held[first] = a;
     held[second] = b;
     for (const [p, c] of trick) held[p] = [...held[p], c];
-    const values = solver(held as Record<Seat, Card[]>, [...trick], leader, trump, [...legal]);
+    return held as Record<Seat, Card[]>;
+  });
+  const solver: SampledSolver = solverFor ?? sampledSolver ?? bitSolver;
+  if (solver.best) {
+    const best = solver.best(layouts, [...trick], leader, trump);
+    return legal.filter((c) => best.has(cardKey(c)));
+  }
+  const totals = new Map<string, number>(legal.map((c) => [cardKey(c), 0]));
+  for (const held of layouts) {
+    const values = solver(held, [...trick], leader, trump, [...legal]);
     for (const c of legal) {
       const ns = values.get(cardKey(c))!;
       totals.set(cardKey(c), totals.get(cardKey(c))! + (side === 'N/S' ? ns : left - ns));
     }
   }
-  return totals;
+  const most = Math.max(...totals.values());
+  return legal.filter((c) => totals.get(cardKey(c)) === most);
 }
 
 // ── Declarer draws trumps (see ai.py) ────────────────────────────────────────

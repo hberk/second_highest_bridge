@@ -4,16 +4,23 @@
 //   npm run bench                  # 200 boards, the WebAssembly solver (as deployed)
 //   node --expose-gc dist/bench.js 50
 //   node --expose-gc dist/bench.js 200 --bit   # the engine's own bit search instead
+//   node dist/bench.js 200 --record=decisions.txt  # each sampled decision, for
+//     research/solver-rs's sampled_bench (positions searched, no clock noise)
 // The sampled search runs on the WebAssembly solver, as on the Cloudflare
 // tables and in the page; the Node server (main.ts) keeps the bit search,
 // which plays the same cards, slower. At phone speed: bench-phone.mjs.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { report, runBench, useWasm } from './bench-core';
 
 const args = process.argv.slice(2);
 const boards = Number(args.find((a) => /^\d+$/.test(a)) ?? 200);
 const wasm = !args.includes('--bit');
-if (wasm) await useWasm(readFileSync(new URL('../../frontend/src/lib/dd/solver.wasm', import.meta.url)));
+const recordTo = args.find((a) => a.startsWith('--record='))?.slice('--record='.length);
+const recorded: string[] = [];
+if (wasm) {
+  await useWasm(readFileSync(new URL('../../frontend/src/lib/dd/solver.wasm', import.meta.url)),
+    recordTo ? (line) => { recorded.push(line); } : undefined);
+}
 const gc = (globalThis as { gc?: () => void }).gc;
 const heap: [number, number][] = [];
 const result = runBench(boards, (n) => {
@@ -26,3 +33,4 @@ console.log(`${boards} robot boards, node ${process.version}, ${wasm ? 'WebAssem
 for (const line of report(result)) console.log(line);
 if (heap.length) console.log('retained heap MB by boards:', heap.map(([n, mb]) => `${n}: ${mb}`).join(', '));
 else console.log('(run with node --expose-gc for the heap)');
+if (recordTo) writeFileSync(recordTo, recorded.join('\n') + '\n');

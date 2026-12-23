@@ -7,8 +7,7 @@
 //! the endgame is cheap and fills the table the earlier tricks reuse.
 //!
 //! Input words: [leader seat, trump (0-3 = C D H S, 4 = notrump; plus
-//! HIGHEST_FLAG for BELT, where the highest card wins, and KEEP_FLAG to keep
-//! the last board's table), table slots,
+//! HIGHEST_FLAG for BELT, where the highest card wins), table slots,
 //! play count, then each seat's hand as two words (low 32 bits, high 20),
 //! North East South West, then the plays as card numbers (13 * suit + rank,
 //! rank 0 = the 2), in play order]. Seats are 0-3 = North East South West.
@@ -29,26 +28,29 @@ use std::cell::RefCell;
 
 /// Set in the trump word to solve under BELT's rule (the highest card wins).
 const HIGHEST_FLAG: u32 = 0x100;
-/// Set in the trump word to keep the last board's table when this one has
-/// the same trump, rule and table size: the robots' sampled search loads a
-/// layout of the unseen cards at a time, and the layouts share most of their
-/// positions. A table entry bounds the tricks from a position (its ranks
-/// compressed to their order among the live cards), whatever deal it came
-/// from, so keeping it changes no value, only the time.
-const KEEP_FLAG: u32 = 0x200;
 
 struct Board {
-    engine: Search<'static>,
+    engine: Search,
     /// The position before each play.
     positions: Vec<Position>,
     /// The deal before any play, for `value`.
     hands: [u64; 4],
+    trump: Option<u32>,
+}
+
+/// The sampled search's own solver, kept from one decision to the next. A
+/// table entry bounds the tricks from a position, whatever deal it came from,
+/// so keeping it changes no answer, only the time. Another trump suit empties
+/// the table and keeps the learned card order.
+struct Sampler {
+    engine: Search,
     trump: Option<u32>,
     highest: bool,
     limit: usize,
 }
 
 thread_local! {
+    static SAMPLER: RefCell<Option<Sampler>> = const { RefCell::new(None) };
     static SH: &'static SecondHighest = Box::leak(Box::new(SecondHighest::build()));
     /// BELT's rule, the highest card wins: asked for by HIGHEST_FLAG.
     static HIGH: &'static SecondHighest = Box::leak(Box::new(SecondHighest::build_highest()));
@@ -80,14 +82,13 @@ pub extern "C" fn output() -> *const u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn load() -> i32 {
     let words = INPUT.with(|b| b.borrow().clone());
-    let last = BOARD.with(|b| b.borrow_mut().take());
+    BOARD.with(|b| *b.borrow_mut() = None);
     if words.len() < 12 {
         return -1;
     }
     let (leader, rule_word, limit, count) = (words[0], words[1], words[2], words[3] as usize);
     let highest = rule_word & HIGHEST_FLAG != 0;
-    let keep = rule_word & KEEP_FLAG != 0;
-    let trump_word = rule_word & !(HIGHEST_FLAG | KEEP_FLAG);
+    let trump_word = rule_word & !HIGHEST_FLAG;
     if leader > 3 || trump_word > 4 || words.len() != 12 + count || count > 52 {
         return -1;
     }
@@ -120,14 +121,14 @@ pub extern "C" fn load() -> i32 {
     if position.moves() != 0 {
         positions.push(position);
     }
-    let limit = limit.max(1) as usize;
-    let engine = match last {
-        Some(board) if keep && board.trump == trump && board.highest == highest && board.limit == limit => {
-            board.engine
-        }
-        _ => Search::preallocated(trump, sh, limit),
-    };
-    BOARD.with(|b| *b.borrow_mut() = Some(Board { engine, positions, hands, trump, highest, limit }));
+    BOARD.with(|b| {
+        *b.borrow_mut() = Some(Board {
+            engine: Search::preallocated(trump, sh, limit.max(1) as usize),
+            positions,
+            hands,
+            trump,
+        })
+    });
     0
 }
 
@@ -178,4 +179,76 @@ pub extern "C" fn table_entries() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn unload() {
     BOARD.with(|b| *b.borrow_mut() = None);
+}
+
+/// The robots' sampled search: the cards that tie for the most tricks for the
+/// side to act, summed over several layouts of the unseen cards.
+///
+/// Input words: [leader seat, trump word as in `load`, table slots, cards in
+/// the trick so far, layout count, then those cards in play order, then each
+/// layout's hands as in `load`, before the trick]. Output: the best cards.
+/// Returns how many, -1 for malformed input, -2 for hands that overlap or
+/// differ in size, -(100 + i) when trick card i isn't legal.
+#[unsafe(no_mangle)]
+pub extern "C" fn best_cards() -> i32 {
+    let words = INPUT.with(|b| b.borrow().clone());
+    if words.len() < 5 {
+        return -1;
+    }
+    let (leader, rule_word, limit) = (words[0], words[1], words[2].max(1) as usize);
+    let (down, count) = (words[3] as usize, words[4] as usize);
+    let highest = rule_word & HIGHEST_FLAG != 0;
+    let trump_word = rule_word & !HIGHEST_FLAG;
+    if leader > 3 || trump_word > 4 || down > 3 || !(1..=1024).contains(&count) || words.len() != 5 + down + 8 * count {
+        return -1;
+    }
+    let trump = if trump_word == 4 { None } else { Some(trump_word) };
+    let sh = if highest { HIGH.with(|s| *s) } else { SH.with(|s| *s) };
+    let mut layouts = Vec::with_capacity(count);
+    for layout in words[5 + down..].chunks_exact(8) {
+        let mut hands = [0u64; 4];
+        let mut seen = 0u64;
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            *hand = layout[2 * seat] as u64 | (layout[2 * seat + 1] as u64) << 32;
+            if *hand >> 52 != 0 || *hand & seen != 0 {
+                return -2;
+            }
+            seen |= *hand;
+        }
+        let size = hands[0].count_ones();
+        if size == 0 || hands.iter().any(|h| h.count_ones() != size) {
+            return -2;
+        }
+        let mut position = Position::new(hands, leader, trump);
+        for (i, &card) in words[5..5 + down].iter().enumerate() {
+            if card >= 52 || position.moves() & (1u64 << card) == 0 {
+                return -(100 + i as i32);
+            }
+            position = position.play(card, sh).0;
+        }
+        layouts.push(position);
+    }
+    let best = SAMPLER.with(|b| {
+        let mut b = b.borrow_mut();
+        if !matches!(&*b, Some(s) if s.highest == highest && s.limit == limit) {
+            *b = None; // Its memory first.
+        }
+        let s = b.get_or_insert_with(|| Sampler {
+            engine: Search::preallocated(trump, sh, limit),
+            trump,
+            highest,
+            limit,
+        });
+        if s.trump != trump {
+            s.engine.set_trump(trump);
+            s.trump = trump;
+        }
+        s.engine.best_cards(&layouts)
+    });
+    OUTPUT.with(|o| {
+        let mut o = o.borrow_mut();
+        o.clear();
+        o.extend((0..52u32).filter(|c| best >> c & 1 != 0));
+        o.len() as i32
+    })
 }

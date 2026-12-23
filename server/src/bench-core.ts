@@ -7,6 +7,8 @@ import {
 } from '../../frontend/src/lib/table/core';
 // (Seats are fixed mid-board, so the bench hands South to a robot directly.)
 import { clearPositionMemo, setSampledSolver } from '../../frontend/src/lib/engine/ai';
+import { PLAYERS } from '../../frontend/src/lib/engine/auction';
+import { SUITS, value, type Card, type Suit } from '../../frontend/src/lib/engine/card';
 import { setBeltSolver } from '../../frontend/src/lib/engine/belt';
 import { BELT } from '../../frontend/src/lib/engine/rulesets';
 import { wasmSampledSolver } from '../../frontend/src/lib/dd/sampled';
@@ -28,10 +30,25 @@ export interface BenchResult {
 }
 
 /** The sampled search on the WebAssembly solver, as on the Cloudflare tables
- *  (server/cf/src/table-object.ts) and in the page (dd/sampled.ts). */
-export async function useWasm(bytes: BufferSource): Promise<void> {
+ *  (server/cf/src/table-object.ts) and in the page (dd/sampled.ts). `record`
+ *  gets a line per sampled decision, for research/solver-rs's sampled_bench:
+ *  leader, trump (4: notrump), cards down, those cards, layouts, then each
+ *  layout's four hands as 52-bit masks, North East South West. */
+export async function useWasm(bytes: BufferSource, record?: (line: string) => void): Promise<void> {
   const dd = await DdSolver.fromBytes(bytes);
-  setSampledSolver(wasmSampledSolver(dd));
+  const solver = wasmSampledSolver(dd);
+  const best = solver.best!;
+  const bit = (c: Card) => 13 * SUITS.indexOf(c.suit) + value(c);
+  const mask = (cards: Card[]) => cards.reduce((n, c) => n + 2 ** bit(c), 0);
+  if (record) {
+    solver.best = (layouts, trick, leader, trump) => {
+      record([PLAYERS.indexOf(leader), trump && trump !== 'NT' ? SUITS.indexOf(trump as Suit) : 4,
+        trick.length, ...trick.map(([, c]) => bit(c)), layouts.length,
+        ...layouts.flatMap((hands) => PLAYERS.map((p) => mask(hands[p])))].join(' '));
+      return best(layouts, trick, leader, trump);
+    };
+  }
+  setSampledSolver(solver);
   setBeltSolver(wasmSampledSolver(dd, BELT));
 }
 
