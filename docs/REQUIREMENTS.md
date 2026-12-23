@@ -45,7 +45,10 @@ fixed and measured head to head, then shipped in one combined PR per batch
 
 1. **K7** Card play gives away tricks on both sides: 1.59 a board for the
    declaring side, 0.41 on the opening lead and 1.54 for the defence after it
-   (v0.1.17-alpha, 199 library deals). The middle of the hand is where it goes.
+   (v0.1.17-alpha, 199 library deals); 1.52 / 0.41 / 1.46 with the defence's
+   sampled follows and discards (`SAMPLED_DEFENCE_PLAY`, 2026-12-23). What is
+   left is mostly before trick 6: declarer's trump draw (0.28 a board, no rule
+   fix found: it needs look-ahead, K5) and the defence's fallback lead (0.46).
 2. **B2** GIB's handoff gaps: the survey lists only real gaps since
    2026-12-07 and nine rules shipped from the surveys, each changing few auctions;
    next is ranking the gaps by points lost rather than by count. 1.4 (the
@@ -128,7 +131,7 @@ training), and the training history.
 | K3 | Robots search the endgame single dummy from 5 cards | P1 | Met (PR #23, +22.8 a board) | `DEEP_ENDGAME_CARDS`, ROBOT_PROGRESS |
 | K4 | No robot move takes long enough to notice on a phone (target: under 0.5 s a board's search) | P1 | Met at 5 cards (0.18 s a board) | the TS bit-pattern search |
 | K5 | Search from 6 cards (+26.8 a board measured) | P2 | Open: 4.6 s a board, worst move 17.5 s on a desktop (the TS search, every layout of the unseen cards, ~900 at six cards). A worker alone stops the stutter, not the wait. The app's WASM solver (Rust) today serves only the History replayer and solves one known deal; the robots would need a many-layout entry in it, robot calls that wait for it in the game loop and at tables, and a measure of how much faster it is, or a faster search. The same plumbing would carry `SAMPLED_LOOKAHEAD` (ROBOT_PROGRESS 11-12) | ROBOT_PROGRESS, CHALLENGE.md |
-| K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board); a follow-up from the retired roadmap, not rechecked since October: `_gap` may count dummy's cards as an opponent's (measure with `research/card_play_h2h.py`) | ROBOT_PROGRESS, `card_play_seated.py` |
+| K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board); `_gap` no longer counts declarer's dummy as a defender's hand (`GAP_PARTNER_CARDS`, 2026-12-23: 16 first changed cards better, none worse) | ROBOT_PROGRESS, `card_play_seated.py` |
 | K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 1.64, opening lead 0.40, defence 1.62 (v0.1.14-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 90% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
 | K8 | Every card-play rule reads one count of what its seat has seen (the table count), and that count is true of the deal | P1 | Met (v0.1.4-alpha) | `test_table_count.py` |
 
