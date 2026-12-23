@@ -3341,12 +3341,7 @@ def _ai_play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
 
     if (not searched and SAMPLED_SEARCH
             and history is not None and visible and len(legal) > 1
-            and (len(hand) <= SAMPLED_SEARCH_CARDS if PARTNERS[player] in visible
-                 else (((SAMPLED_DEFENCE_LEAD and not trick
-                         and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT))
-                        or (SAMPLED_DEFENCE_PLAY and bool(trick)
-                            and not _IN_PLAY_REPLAY))
-                       and len(hand) <= SAMPLED_DEFENCE_CARDS))):
+            and len(hand) <= _sampled_from(player, trick, trump, visible)):
         totals = _sampled_totals(player, hand, trick, trump, played, visible,
                                  history, legal, shown, count=count)
         if totals:
@@ -4924,10 +4919,15 @@ SAMPLED_DEFENCE_LEAD_NT = True
 #: partner's robot would run its own search for every layout, 939 solves on
 #: one card at the table server; the replay asks partner's rules instead.
 SAMPLED_DEFENCE_PLAY = True
-#: ...from this many cards in hand.
-SAMPLED_DEFENCE_CARDS = 8
+#: ...from this many cards in hand (9: trick 5).
+SAMPLED_DEFENCE_CARDS = 9
 #: The most cards a hand at which the sampled search starts.
-SAMPLED_SEARCH_CARDS = 8
+SAMPLED_SEARCH_CARDS = 9
+#: ...but a lead in notrump, either side's, only from this many: with nine
+#: cards to choose from and no trump to end a line early it was the slowest
+#: card by far, and won next to nothing (2026-12-23, 4,000 fresh deals: the
+#: changed leads were better 74 times and worse 50).
+SAMPLED_NT_LEAD_CARDS = 8
 #: Layouts dealt for each decision.
 SAMPLED_LAYOUTS = 16
 #: How many candidate deals the generator tries for each layout it keeps.
@@ -4937,6 +4937,20 @@ SAMPLED_TRIES = 40
 #: trick. None: the endgame search's own `_bit_search` (exact, slower than
 #: the Rust solver research/ plugs in, same values).
 SAMPLED_SOLVER = None
+
+
+def _sampled_from(player: str, trick: list[tuple[str, Card]], trump: str | None,
+                  visible: dict[str, list[Card]]) -> int:
+    """The most cards in hand at which the sampled search picks this card, 0
+    where it never does."""
+    if PARTNERS[player] in visible:
+        cards = SAMPLED_SEARCH_CARDS
+    elif trick:
+        cards = SAMPLED_DEFENCE_CARDS if SAMPLED_DEFENCE_PLAY and not _IN_PLAY_REPLAY else 0
+    else:
+        cards = (SAMPLED_DEFENCE_CARDS
+                 if SAMPLED_DEFENCE_LEAD and (trump in SUITS or SAMPLED_DEFENCE_LEAD_NT) else 0)
+    return cards if trick or trump in SUITS else min(cards, SAMPLED_NT_LEAD_CARDS)
 
 
 def _bit_solver(hands: dict, trick: list, leader: str, trump: str | None,

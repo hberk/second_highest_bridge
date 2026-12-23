@@ -1,14 +1,18 @@
 // Bundles the server, the frontend's engine and table core included, into
 // one dist/server.js with no npm dependencies left to install: it only
-// needs Node 24. `node build.mjs bench` builds the robot
-// benchmark instead.
+// needs Node 24. `node build.mjs bench` builds the robot benchmark instead,
+// `node build.mjs card-play` the card play head to head; in those two the
+// robots' switches can be set (switches.mjs).
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
+import { settableSwitches } from './switches.mjs';
 
-const bench = process.argv[2] === 'bench';
+const target = ['bench', 'card-play'].includes(process.argv[2]) ? process.argv[2] : 'server';
+const measuring = target !== 'server';
 await build({
-  entryPoints: [bench ? 'src/bench.ts' : 'src/main.ts'],
-  outfile: bench ? 'dist/bench.js' : 'dist/server.js',
+  entryPoints: [measuring ? `src/${target}.ts` : 'src/main.ts'],
+  outfile: `dist/${target}.js`,
+  plugins: measuring ? [settableSwitches] : [],
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -26,11 +30,11 @@ await build({
 
 // The server must never carry the challenge library (engine/challenge.ts
 // imports it through a Vite alias): the core imports only types from there.
-if (!bench) {
+if (!measuring) {
   const out = readFileSync('dist/server.js', 'utf8');
   if (out.includes('solved_deals') || out.includes('$root')) {
     console.error('dist/server.js pulls in the challenge deal library; the server must not import challenge.ts');
     process.exit(1);
   }
 }
-console.log(`built ${bench ? 'dist/bench.js' : 'dist/server.js'}`);
+console.log(`built dist/${target}.js`);

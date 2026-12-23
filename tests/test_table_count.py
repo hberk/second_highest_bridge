@@ -62,8 +62,9 @@ def test_every_card_play_rule_takes_the_count():
               and sub.func.id.startswith('_')}
     takes = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)
              and any(a.arg == 'count' for a in n.args.args + n.args.kwonlyargs)}
+    # `_sampled_from` picks no card, only the hand size the search starts from.
     rules = called - _BLIND - {'_shed', '_middle_play', '_third_sees_last',
-                               '_partner_suit_lead', '_singleton_lead'}
+                               '_partner_suit_lead', '_singleton_lead', '_sampled_from'}
     assert rules <= takes, sorted(rules - takes)
 
 

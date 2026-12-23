@@ -2537,12 +2537,7 @@ function aiPlayRules(player: Seat, hand: Card[], trick: AnyPlay[], trump: string
   }
 
   if (!searched && SAMPLED_SEARCH && history !== null && Object.keys(visible).length > 0
-      && legal.length > 1
-      && (PARTNERS[player] in visible ? hand.length <= SAMPLED_SEARCH_CARDS
-        : ((SAMPLED_DEFENCE_LEAD && !trick.length
-            && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT))
-          || (SAMPLED_DEFENCE_PLAY && trick.length > 0 && !inPlayReplay))
-          && hand.length <= SAMPLED_DEFENCE_CARDS)) {
+      && legal.length > 1 && hand.length <= sampledFrom(player, trick, trump, visible)) {
     const tied = sampledBest(player, hand, trick, trump, played, visible, history, legal, shown, count);
     if (tied) {
       if (!tied.some((c) => cardKey(c) === cardKey(choice))) choice = minBy(tied, (c) => [value(c)]);
@@ -3705,8 +3700,8 @@ function endgameBest(player: Seat, hand: Card[], trick: AnyPlay[], trump: string
 /** The declaring side picks its card from sampled layouts solved double dummy
  *  before the endgame search (measurement switch). */
 export const SAMPLED_SEARCH = true;
-/** The most cards a hand at which the sampled search starts. */
-export const SAMPLED_SEARCH_CARDS = 8;
+/** The most cards a hand at which the sampled search starts (9: trick 5). */
+export const SAMPLED_SEARCH_CARDS = 9;
 /** A defender's lead in a suit contract after the opening lead is chosen the
  *  same way (ai.py SAMPLED_DEFENCE_LEAD), from SAMPLED_DEFENCE_CARDS in hand. */
 export const SAMPLED_DEFENCE_LEAD = true;
@@ -3716,11 +3711,26 @@ export const SAMPLED_DEFENCE_LEAD_NT = true;
 /** ...and a defender's follow, ruff or discard too (ai.py SAMPLED_DEFENCE_PLAY),
  *  except inside the replay of partner's discards. */
 export const SAMPLED_DEFENCE_PLAY = true;
-export const SAMPLED_DEFENCE_CARDS = 8;
+export const SAMPLED_DEFENCE_CARDS = 9;
+/** ...but a lead in notrump, either side's, only from this many cards: with
+ *  nine it was the slowest card by far and won next to nothing (see ai.py). */
+export const SAMPLED_NT_LEAD_CARDS = 8;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;
 /** How many candidate deals the generator tries for each layout it keeps. */
 export const SAMPLED_TRIES = 40;
+
+/** The most cards in hand at which the sampled search picks this card, 0 where
+ *  it never does (ai.py's `_sampled_from`). */
+function sampledFrom(player: Seat, trick: AnyPlay[], trump: string | null,
+  visible: Partial<Record<Seat, Card[]>>): number {
+  const suit = trump !== null && (SUITS as readonly string[]).includes(trump);
+  let cards: number;
+  if (PARTNERS[player] in visible) cards = SAMPLED_SEARCH_CARDS;
+  else if (trick.length) cards = SAMPLED_DEFENCE_PLAY && !inPlayReplay ? SAMPLED_DEFENCE_CARDS : 0;
+  else cards = SAMPLED_DEFENCE_LEAD && (suit || SAMPLED_DEFENCE_LEAD_NT) ? SAMPLED_DEFENCE_CARDS : 0;
+  return trick.length || suit ? cards : Math.min(cards, SAMPLED_NT_LEAD_CARDS);
+}
 
 /** solver(hands, trick, leader, trump, legal) -> N/S tricks from the start of
  *  this trick for each legal card (by cardKey), hands being each seat's cards
