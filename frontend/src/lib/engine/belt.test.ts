@@ -65,13 +65,14 @@ describe('the BELT rules', () => {
   it('leads blind without cashing a lone ace, as belt.py (OPENING_LEAD_NO_CASH)', () => {
     const hand = parseHand('KS QS JS 10S KH JH 3H AD 8D QC 9C 7C 5C');
     try {
+      setOpeningLeadNoCash(false);
       expect(cardKey(beltPlay('West', hand, [], 'H', []))).toBe(cardKey(C('AD')));
       setOpeningLeadNoCash(true);
       expect(cardKey(beltPlay('West', hand, [], 'H', []))).toBe(cardKey(C('KS')));
       const ak = parseHand('AS KS 5S 3S KH JH 3H 9D 8D QC 9C 7C 5C');
       expect(cardKey(beltPlay('West', ak, [], 'H', []))).toBe(cardKey(C('AS')));
     } finally {
-      setOpeningLeadNoCash(false);
+      setOpeningLeadNoCash(true);
     }
   });
 

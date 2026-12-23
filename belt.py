@@ -61,8 +61,10 @@ OWN_SYSTEM = True
 #: The opening lead skips "cash a sure winner": blind, a sure winner is an
 #: ace, and leading it led away from the defence's tricks (the ace of AD 8D
 #: with KQJ10 of spades, AH from AJ74 against 1NT). AK still goes out as a
-#: sequence. False: the opening lead cashes an ace like any later lead.
-OPENING_LEAD_NO_CASH = False
+#: sequence. False: the opening lead cashes an ace like any later lead. On
+#: since the owner saw the head to head (Dec 23, +0.81 IMPs a board,
+#: research/belt_play_h2h.py).
+OPENING_LEAD_NO_CASH = True
 
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 

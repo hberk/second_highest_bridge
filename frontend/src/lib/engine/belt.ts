@@ -28,8 +28,8 @@ export let SAMPLED_LEAD_CARDS = 0;
 export function setSampledLeadCards(n: number): void {
   SAMPLED_LEAD_CARDS = n;
 }
-/** The opening lead skips "cash a sure winner" (see belt.py). */
-export let OPENING_LEAD_NO_CASH = false;
+/** The opening lead skips "cash a sure winner" (see belt.py). On since Dec 23. */
+export let OPENING_LEAD_NO_CASH = true;
 export function setOpeningLeadNoCash(on: boolean): void {
   OPENING_LEAD_NO_CASH = on;
 }
