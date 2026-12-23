@@ -14,7 +14,7 @@ function report(probe: { status: number; error?: string }) {
       const json = (status, body) => new Response(JSON.stringify(body), { status });
       if (!init?.body) return json(200, { success: true, result: [{ name: 'bridge_boards', uuid: 'u' }] });
       const { sql } = JSON.parse(init.body);
-      if (sql === 'SELECT ruleset FROM boards LIMIT 1' && ${probe.status} !== 200) {
+      if (/^SELECT ruleset FROM (boards|suit_plays) LIMIT 1$/.test(sql) && ${probe.status} !== 200) {
         return json(${probe.status}, { success: false, errors: [{ message: ${JSON.stringify(probe.error ?? '')} }] });
       }
       if (/ruleset/.test(sql)) console.error('ASKED', 'by game');
@@ -29,6 +29,9 @@ describe('the shared boards report', () => {
     const r = report({ status: 200 });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).toContain('ASKED by game');
+    expect(r.stdout).toContain('## Suit play (second highest)');
+    expect(r.stdout).toContain('## Suit play (Buy it or belt it)');
+    expect(r.stdout).toContain('data/belt_suit_puzzles.json ids');
   });
 
   it('reads a table from before Belt as all second highest', () => {

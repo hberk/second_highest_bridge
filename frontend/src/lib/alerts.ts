@@ -47,13 +47,16 @@ export type Readings = Map<string, string | null>;
  *  a robot partner takes your 3♠ as the robots' 3♠, and an auction bids the
  *  same at your table as at the robots' (items 10 and 18, 2026-11-01). */
 export function robotReadings(dealer: Seat, vulnerability: Vulnerability, calls: CallRecord[],
-  alerts: Record<number, string>, isHuman: IsHuman, readings: Readings): Record<number, string> {
+  alerts: Record<number, string>, isHuman: IsHuman, readings: Readings,
+  ruleset: string | null = null): Record<number, string> {
   const read = robotAlerts(calls, alerts, isHuman);
   calls.forEach(([, call], i) => {
     if (!isHuman(i)) return;
-    const key = `${dealer}|${vulnerability}|${calls.slice(0, i + 1).map(([, c]) => c).join(' ')}`;
+    // The game is in the key: a table can switch games, and a Belt call means
+    // what Belt's own system means by it, never the second highest robots'.
+    const key = `${ruleset ?? ''}|${dealer}|${vulnerability}|${calls.slice(0, i + 1).map(([, c]) => c).join(' ')}`;
     if (!readings.has(key)) {
-      const prefix = new AuctionState(dealer, vulnerability);
+      const prefix = new AuctionState(dealer, vulnerability, ruleset);
       for (const [p, c] of calls.slice(0, i)) prefix.applyCall(p, c);
       readings.set(key, callMeaning(prefix, call));
     }
@@ -65,7 +68,8 @@ export function robotReadings(dealer: Seat, vulnerability: Vulnerability, calls:
 
 /** The lengths the bidding showed, for the robots' play (`robotReadings`). */
 export function robotShown(dealer: Seat, vulnerability: Vulnerability, calls: CallRecord[],
-  alerts: Record<number, string>, isHuman: IsHuman, readings: Readings): Shown {
-  const read = robotReadings(dealer, vulnerability, calls, alerts, isHuman, readings);
+  alerts: Record<number, string>, isHuman: IsHuman, readings: Readings,
+  ruleset: string | null = null): Shown {
+  const read = robotReadings(dealer, vulnerability, calls, alerts, isHuman, readings, ruleset);
   return shownLengths(calls.map(([p, c]) => [p, c] as [Seat, string]), read, vulnerability);
 }

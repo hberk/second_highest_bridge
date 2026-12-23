@@ -14,7 +14,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { MAX_MESSAGE_BYTES, TABLE_ID_RE } from '../../frontend/src/lib/table/protocol';
 import { nodeSql } from './sql';
 import { Store } from './store';
-import { Tables, realClock, type Clock } from './tables';
+import { Tables, gameOf, realClock, type Clock } from './tables';
 import { limitKey } from './limits';
 
 export { limitKey };
@@ -151,7 +151,9 @@ export async function startServer(o: Options): Promise<{ port: number; close(): 
       if (recent.length >= createsPerHour) return json(res, 429, { error: 'Too many new tables; try again later.' });
       recent.push(now);
       creates.set(ip, recent);
-      return json(res, 201, { id: tables.create() });
+      const ruleset = gameOf(new URL(req.url ?? '/', 'http://x').searchParams.get('game'));
+      if (!ruleset) return json(res, 400, { error: 'No such game.' });
+      return json(res, 201, { id: tables.create(undefined, ruleset) });
     }
     if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, path);
     json(res, 404, { error: 'not found' });

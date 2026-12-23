@@ -59,10 +59,17 @@ remains the reference.
   from `data/belt_challenge_deals.json` with its own log entries
   (`ruleset: 'belt'`) and match total, Belt Bidding training is a second
   `Trainer` (`ruleset` BELT, key `shb-training-belt-v1`) on
-  `data/belt_training_deals.json`, and Suit play stays second highest (the
-  switch hides under Belt). Shared Belt boards carry `ruleset: 'belt'`
+  `data/belt_training_deals.json` (its recap shows no judgement points:
+  "What North–South could score" lists each strain's best doubled contract
+  by double dummy tricks, doubled and redoubled), and Belt Suit play is a second
+  `SuitTrainer` (`ruleset` BELT, key `shb-suit-belt-v1`) on its own puzzles,
+  `data/belt_suit_puzzles.json`, solved with the highest card winning
+  (2026-12-22, BT11). Shared Belt boards carry `ruleset: 'belt'`
   (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
-  tables are second highest only. Tests: `beltGame.test.ts`.
+  tables play the game picked on Home (BT10): `RemoteView` shows it on a Game
+  card at the join screen and the lobby, where the host can switch it before
+  board 1; after that "Rematch or change game" (`RematchSheet`) starts a new
+  match of either game. Tests: `beltGame.test.ts`, `table/remote.test.ts`.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
   table, Challenge, History and How to play. Play, Challenge and History are
@@ -214,7 +221,12 @@ remains the reference.
   are kept in `shb-suit-v1` (`suitTrainer.svelte.ts`), and each finished
   puzzle is shared like a finished board (mode `suit`,
   [SHARED_BOARDS.md](SHARED_BOARDS.md)), so the levels can be checked against
-  how people actually do.
+  how people actually do. Buy it or belt it has its own 150 puzzles
+  (`data/belt_suit_puzzles.json`, `make_suit_puzzles.py --ruleset belt`, its
+  own seed), solved with the highest card winning (`ruleset` through
+  `Search`, `Solution`, `solve` and `perfect`, Python and TS alike), its own
+  save (`shb-suit-belt-v1`) and the one changed line on screen, the rule
+  strip: "the highest card wins, as in bridge."
 - **Two-tap bidding with meanings** (`BidPad.svelte`, `meanings.ts`). Every
   call is a button. The first tap opens a box saying what the call would mean
   here; tapping the same button again makes it; the box also takes a
@@ -233,6 +245,17 @@ remains the reference.
   real alert at every bid of real auctions. Nothing here touches the engine,
   so the fixtures don't cover it, and `ai.py` stays free of any RNG: the
   sampler's is its own.
+  **The sample runs in a worker** (`meaningsWorker.ts`, one per page, kept;
+  `meaningsAsync.ts` asks it). On the page it was one long task as the pad
+  opened, measured 2026-12-22 in Chrome on the cloud container (already
+  slower than the laptop's ~100 ms): 175 ms typical and 0.9 s worst
+  unthrottled, 0.9 s typical and 4.3 s worst at 4x CPU throttling, long and
+  contested auctions twice early ones; at 4x the first pad froze the page for
+  0.87 s. In the worker the page has no long task at all. A tap that comes
+  before the sample opens its box when the sample arrives (0.2-0.35 s at 4x).
+  The worker's sample goes into the page's memo (`rememberSample`), so
+  `callMeaning` and the training recap still find it. With no worker, or one
+  that fails to load, the page samples as before, 60 ms after the pad appears.
 - Styles: `felt.css` holds the Felt design and its colour tokens, loaded
   last, so the older sheets (`table.css`, ported from the Streamlit app's
   stylesheet, and `app-shell.css`) take on its colours where

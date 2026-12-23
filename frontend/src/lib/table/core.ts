@@ -13,7 +13,9 @@ import {
   AuctionState, DEALER_ROTATION, PARTNERSHIP, PLAYERS, VUL_ROTATION, cleanAlert, clockwiseFrom, legalPlays,
   resolveTrick, type CallRecord, type Contract, type Play,
 } from '../engine/auction';
-import { aiBidExplained, aiPlay, visibleHands } from '../engine/ai';
+import { shownLengths, visibleHands } from '../engine/ai';
+import { FORCED_ALERT, forcedDoubles, robotBidExplained, robotPlay } from '../engine/belt';
+import { BELT, checkRuleset, highestWins, type Ruleset } from '../engine/rulesets';
 import { scoreContract, type ScoreResult } from '../engine/scoring';
 import { CLAIM_MAX_LEFT, checkClaim } from '../claim';
 import type { TrickLog } from '../engine/challenge';
@@ -64,11 +66,18 @@ export interface Board {
   vulnerability: Vulnerability;
   hands: Record<Seat, Card[]>;
   actions: Action[];
+  /** The board's game (engine/rulesets.ts): written only for Belt, so a board
+   *  dealt before Belt, or at a second highest table, reads as second highest. */
+  ruleset?: Ruleset;
 }
 
 export interface TableState {
   id: string;
   createdAt: number;
+  /** The table's game, picked by whoever opened it and kept for good: every
+   *  board it deals is of this game. Written only for Belt; a table opened
+   *  before Belt has none, and plays second highest. */
+  ruleset?: Ruleset;
   hostId: string | null;
   locked: boolean;
   players: Player[];
@@ -100,12 +109,16 @@ export type Outcome = { ok: true } | { ok: false; code: ErrorCode; message: stri
 const ok: Outcome = { ok: true };
 const refuse = (code: ErrorCode, message: string): Outcome => ({ ok: false, code, message });
 
-export function newTable(id: string, now: number): TableState {
+export function newTable(id: string, now: number, ruleset: string | null = null): TableState {
+  const rules = checkRuleset(ruleset);
   return {
-    id, createdAt: now, hostId: null, locked: false, players: [], robotSeats: [], boardNum: 0,
-    board: null, ready: [], scores: [], matchStart: 0, version: 0,
+    id, createdAt: now, ...(rules === BELT ? { ruleset: BELT } : {}), hostId: null, locked: false, players: [],
+    robotSeats: [], boardNum: 0, board: null, ready: [], scores: [], matchStart: 0, version: 0,
   };
 }
+
+/** The game a board is played under: second highest unless it says Belt. */
+export const rulesetOf = (x: { ruleset?: Ruleset } | null | undefined): Ruleset => checkRuleset(x?.ruleset);
 
 // ── Deriving a board ─────────────────────────────────────────────────────────
 
@@ -134,7 +147,8 @@ const copyHands = (h: Record<Seat, Card[]>) =>
   Object.fromEntries(PLAYERS.map((p) => [p, [...h[p]]])) as Record<Seat, Card[]>;
 
 export function derive(board: Board): Derived {
-  const auction = new AuctionState(board.dealer, board.vulnerability);
+  const ruleset = rulesetOf(board);
+  const auction = new AuctionState(board.dealer, board.vulnerability, ruleset);
   const calls: CallRecord[] = [];
   const alerts: Record<number, string> = {};
   const humanCall: boolean[] = [];
@@ -163,7 +177,7 @@ export function derive(board: Board): Derived {
       removeCard(hands[a.seat], a.card);
       trick.push([a.seat, a.card]);
       if (trick.length === 4) {
-        const winner = resolveTrick(trick, contract!.trump);
+        const winner = resolveTrick(trick, contract!.trump, ruleset);
         tricksTaken[PARTNERSHIP[winner]] += 1;
         tricksLog.push({
           trick_num: tricksLog.length + 1, leader: trick[0][0], plays: trick, winner,
@@ -248,7 +262,7 @@ function dealBoard(s: TableState, random: () => number): void {
   s.boardNum = n;
   s.board = {
     num: n, match, dealer: DEALER_ROTATION[(match - 1) % 4], vulnerability: VUL_ROTATION[(match - 1) % 16],
-    hands: deal(random), actions: [],
+    hands: deal(random), actions: [], ...(rulesetOf(s) === BELT ? { ruleset: BELT } : {}),
   };
   s.ready = [];
 }
@@ -278,6 +292,12 @@ export function matchScores(s: TableState): ScoreLine[] {
   if (rows.length && rows[rows.length - 1].num === matchNum(b)) return rows;
   const d = derive(b);
   return d.phase === 'done' ? [...rows, scoreLine(b, d)] : rows;
+}
+
+/** The table's game from now on: written only for Belt, as `newTable` does. */
+function setGame(s: TableState, game: Ruleset): void {
+  if (checkRuleset(game) === BELT) s.ruleset = BELT;
+  else delete s.ruleset;
 }
 
 const seated = (s: TableState) => s.players.filter((p) => p.seat !== null);
@@ -333,9 +353,18 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
       // 1's dealer and vulnerability. Seats stay as they are.
       if (!isHost) return refuse('not_host', 'Only the host can start a rematch.');
       if (!s.board || live(s)) return refuse('not_now', 'A rematch starts between boards.');
+      if (m.game !== undefined) setGame(s, m.game);
       s.scores = [];
       s.matchStart = s.boardNum;
       dealBoard(s, ctx.random);
+      return ok;
+    }
+    case 'game': {
+      // Before the first board only: later, a new game is a new match (`rematch`),
+      // so one score sheet never mixes the two games.
+      if (!isHost) return refuse('not_host', 'Only the host picks the game.');
+      if (s.board) return refuse('not_now', 'The game changes with a rematch.');
+      setGame(s, m.game);
       return ok;
     }
     case 'call': {
@@ -383,7 +412,7 @@ function intent(s: TableState, me: Player, m: ClientMessage, ctx: Context): Outc
       // declarer can see, so the answer is the same.
       const verdict = checkClaim({
         hands: { [c.declarer]: d.hands[c.declarer], [c.dummy]: d.hands[c.dummy] }, side: c.side, trump: c.strain,
-        plays: d.tricksLog.flatMap((t) => t.plays), leader: d.toAct,
+        plays: d.tricksLog.flatMap((t) => t.plays), leader: d.toAct, highest: highestWins(rulesetOf(b)),
       }, m.tricks);
       if (verdict !== 'holds') return refuse('illegal', verdict === 'fails' ? 'Not a sure claim.' : 'Too early to check that claim.');
       b.actions.push({ seat: me.seat, human: true, claim: m.tricks });
@@ -439,17 +468,26 @@ export function robotAction(s: TableState, readings: Readings): Action | null {
   const d = derive(b);
   if (!d.toAct || ownerOf(s, actorOf(d, d.toAct))) return null;
   const isHuman = (i: number) => d.humanCall[i];
+  const ruleset = rulesetOf(b);
+  // What the robots read of each call, as at a solo table (game.svelte.ts,
+  // robotAlerts): under Belt a forced double shows nothing, a person's too.
+  const read = () => {
+    const r = robotReadings(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings, ruleset);
+    if (ruleset === BELT) for (const i of forcedDoubles(d.auction)) r[i] = FORCED_ALERT;
+    return r;
+  };
   if (d.phase === 'bidding') {
     const who = d.toAct;
-    const [call, why] = aiBidExplained(who, d.hands[who], d.auction,
-      robotReadings(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings));
+    const [call, why] = robotBidExplained(who, d.hands[who], d.auction, read());
     return { seat: who, human: false, call, alert: why };
   }
   const seat = d.toAct;
   const contract = d.contract!;
-  const card = aiPlay(seat, d.hands[seat], d.trick, contract.trump, d.played,
-    visibleHands(seat, contract, d.hands), d.tricksLog.map((e) => e.plays),
-    robotShown(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings));
+  const shown = ruleset === BELT
+    ? shownLengths(d.calls.map(([p, c]) => [p, c] as [Seat, string]), read(), b.vulnerability)
+    : robotShown(b.dealer, b.vulnerability, d.calls, d.alerts, isHuman, readings, ruleset);
+  const card = robotPlay(ruleset, seat, d.hands[seat], d.trick, contract.trump, d.played,
+    visibleHands(seat, contract, d.hands), d.tricksLog.map((e) => e.plays), shown);
   return { seat, human: false, card };
 }
 
@@ -467,6 +505,7 @@ export function finishedRecord(s: TableState, d: Derived, mySeat: Seat | null): 
     board_num: matchNum(b),
     label: 'Table',
     table_id: s.id,
+    ...(rulesetOf(b) === BELT ? { ruleset: BELT } : {}),
     ...(mySeat ? { my_seat: mySeat } : {}),
     dealer: b.dealer,
     vulnerability: b.vulnerability,
@@ -510,6 +549,7 @@ function boardView(s: TableState, seat: Seat | null): BoardView {
   return {
     num: matchNum(b),
     serial: b.num,
+    ...(rulesetOf(b) === BELT ? { ruleset: BELT } : {}),
     dealer: b.dealer,
     vulnerability: b.vulnerability,
     phase: d.phase,
@@ -549,6 +589,7 @@ export function viewFor(s: TableState, playerId: string | null, ctx: Context): T
   })) as Record<Seat, SeatView>;
   return {
     tableId: s.id,
+    ...(rulesetOf(s) === BELT ? { ruleset: BELT } : {}),
     version: s.version,
     you: { playerId: me?.id ?? null, seat, isHost: !!me && s.hostId === me.id },
     seats,

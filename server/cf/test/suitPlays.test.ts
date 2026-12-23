@@ -12,6 +12,8 @@ import { suitShare, type SharedBoard } from '../../../frontend/src/lib/shareReco
 import { SuitPlay, type SuitPuzzle } from '../../../frontend/src/lib/suitPlay';
 import { parseHolding } from '../../../frontend/src/lib/engine/suitCombos';
 import puzzles from '../../../data/suit_puzzles.json';
+import beltPuzzles from '../../../data/belt_suit_puzzles.json';
+import { BELT } from '../../../frontend/src/lib/engine/rulesets';
 
 const DAY = '2026-12-06';
 const PUZZLE = (puzzles as SuitPuzzle[])[0];
@@ -53,6 +55,27 @@ describe('a shared puzzle becomes one anonymous row', () => {
     const n = parseHolding('A2'), s = parseHolding('K'), w = parseHolding('Q');
     expect(replaySuit(n, s, w, 'NA E3 SK WQ / N2 E4 S- W-')).toBe(2);   // then N 2, E 4: the 2 wins
     expect(replaySuit(n, s, w, 'NA E3 SK WQ')).toBeNull();          // North still holds the 2
+  });
+
+  it("replays Belt's puzzles with the highest card winning, from Belt's own list", () => {
+    const n = parseHolding('A2'), s = parseHolding('K'), w = parseHolding('Q');
+    expect(replaySuit(n, s, w, 'NA E3 SK WQ / N2 E4 S- W-', BELT)).toBe(1);   // the ace wins, then the 4
+    const puzzle = (beltPuzzles as SuitPuzzle[])[0];
+    const play = new SuitPlay(puzzle, 3, BELT);
+    while (play.turn) {
+      const [seat, card] = play.assess()!.bestCards[0];
+      play.play(seat, card);
+    }
+    const board = suitShare(puzzle.id, play.west, play.tricks, play.kept, BELT);
+    expect(board.ruleset).toBe(BELT);
+    const row = rowFor(board, DAY) as SuitRow;
+    expect(row).toMatchObject({ puzzle_id: puzzle.id, level: puzzle.level, target: puzzle.target, tricks: play.won,
+      made: play.made ? 1 : 0, best: puzzle.chance, ruleset: BELT });
+    // the same cards sent as a second-highest puzzle are checked against that list and rule
+    const plain = rowFor({ ...board, ruleset: undefined }, DAY) as SuitRow | string;
+    if (typeof plain !== 'string') expect(plain.ruleset).toBe('second_highest');
+    expect(played().board.ruleset).toBeUndefined();
+    expect((rowFor(played().board, DAY) as SuitRow).ruleset).toBe('second_highest');
   });
 });
 

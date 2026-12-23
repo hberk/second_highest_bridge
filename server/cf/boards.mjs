@@ -129,32 +129,47 @@ for (const game of GAMES) {
   lines.push('### Robot declarers: contracts that go down most (3 or more boards)', '',
     ...table(['contract', 'played', 'down', 'share'], downs.map((r) => [r.contract, r.played, r.down, `${n(100 * r.down / r.played)}%`])), '');
 }
-// Suit play: its own table, made when the first puzzle arrives.
-let suitLevels = [], suitPuzzles = [];
+// Suit play: its own table, made when the first puzzle arrives. Its
+// `ruleset` column (2026-12-22) arrives with the first puzzle shared after
+// it, as boards' did; until then every row is second highest's.
+let suitTable = true, suitGame = true;
 try {
-  [suitLevels, suitPuzzles] = await Promise.all([
-    sql(`SELECT level, COUNT(*) AS n, AVG(made) AS made, AVG(kept >= 0.9999) AS best, AVG(kept) AS kept, AVG(difficulty) AS difficulty
-         FROM suit_plays WHERE ${since} GROUP BY level ORDER BY AVG(difficulty)`),
-    sql(`SELECT puzzle_id, level, difficulty, best, COUNT(*) AS n, AVG(made) AS made, AVG(kept >= 0.9999) AS found, AVG(kept) AS kept
-         FROM suit_plays WHERE ${since} GROUP BY puzzle_id HAVING n >= 3 ORDER BY AVG(kept >= 0.9999), difficulty DESC LIMIT 15`),
-  ]);
+  await sql('SELECT ruleset FROM suit_plays LIMIT 1');
 } catch (e) {
-  if (!/no such table/.test(String(e))) throw e;
+  if (/no such table/i.test(String(e))) suitTable = false;
+  else if (/no such column/i.test(String(e))) suitGame = false;
+  else throw e;
 }
-lines.push('## Suit play (second highest)', '',
-  'Per level: how often players made the target, found the best line (every card kept its chance), and the share of the best chance their cards kept.', '',
-  ...table(['level', 'puzzles played', 'made', 'best line', 'chance kept', 'avg difficulty'],
-    suitLevels.map((r) => [r.level, r.n, `${n(100 * r.made)}%`, `${n(100 * r.best)}%`, `${n(100 * r.kept)}%`, n(r.difficulty, 2)])), '',
-  'Puzzles players find hardest (3 or more plays; data/suit_puzzles.json ids):', '',
-  ...table(['puzzle', 'level', 'difficulty', 'plays', 'best line found', 'made', 'best line makes'],
-    suitPuzzles.map((r) => [r.puzzle_id, r.level, n(r.difficulty, 2), r.n, `${n(100 * r.found)}%`, `${n(100 * r.made)}%`, `${n(100 * r.best)}%`])), '');
+const SUIT_GAMES = [
+  { name: 'Suit play (second highest)', ids: 'data/suit_puzzles.json',
+    where: suitGame ? "COALESCE(ruleset, 'second_highest') = 'second_highest'" : '1 = 1' },
+  { name: 'Suit play (Buy it or belt it)', ids: 'data/belt_suit_puzzles.json', where: suitGame ? "ruleset = 'belt'" : '1 = 0' },
+];
+let suitPlayed = 0;
+for (const g of SUIT_GAMES) {
+  const w = `${g.where} AND ${since}`;
+  const [suitLevels, suitPuzzles] = suitTable ? await Promise.all([
+    sql(`SELECT level, COUNT(*) AS n, AVG(made) AS made, AVG(kept >= 0.9999) AS best, AVG(kept) AS kept, AVG(difficulty) AS difficulty
+         FROM suit_plays WHERE ${w} GROUP BY level ORDER BY AVG(difficulty)`),
+    sql(`SELECT puzzle_id, level, difficulty, best, COUNT(*) AS n, AVG(made) AS made, AVG(kept >= 0.9999) AS found, AVG(kept) AS kept
+         FROM suit_plays WHERE ${w} GROUP BY puzzle_id HAVING n >= 3 ORDER BY AVG(kept >= 0.9999), difficulty DESC LIMIT 15`),
+  ]) : [[], []];
+  suitPlayed += suitLevels.length;
+  lines.push(`## ${g.name}`, '',
+    'Per level: how often players made the target, found the best line (every card kept its chance), and the share of the best chance their cards kept.', '',
+    ...table(['level', 'puzzles played', 'made', 'best line', 'chance kept', 'avg difficulty'],
+      suitLevels.map((r) => [r.level, r.n, `${n(100 * r.made)}%`, `${n(100 * r.best)}%`, `${n(100 * r.kept)}%`, n(r.difficulty, 2)])), '',
+    `Puzzles players find hardest (3 or more plays; ${g.ids} ids):`, '',
+    ...table(['puzzle', 'level', 'difficulty', 'plays', 'best line found', 'made', 'best line makes'],
+      suitPuzzles.map((r) => [r.puzzle_id, r.level, n(r.difficulty, 2), r.n, `${n(100 * r.found)}%`, `${n(100 * r.made)}%`, `${n(100 * r.best)}%`])), '');
+}
 console.log(lines.join('\n'));
 
 if (out) {
   const rows = await sql(`SELECT * FROM boards WHERE ${since} ORDER BY id`);
   writeFileSync(out, rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
   console.error(`${rows.length} rows written to ${out}`);
-  const suit = suitLevels.length ? await sql(`SELECT * FROM suit_plays WHERE ${since} ORDER BY id`) : [];
+  const suit = suitPlayed ? await sql(`SELECT * FROM suit_plays WHERE ${since} ORDER BY id`) : [];
   const suitOut = out.replace(/(\.jsonl)?$/, '-suit.jsonl');
   writeFileSync(suitOut, suit.map((r) => JSON.stringify(r)).join('\n') + (suit.length ? '\n' : ''));
   console.error(`${suit.length} Suit play rows written to ${suitOut}`);

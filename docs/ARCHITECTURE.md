@@ -60,9 +60,10 @@ Every research script, for finding the right one (each file's docstring has the 
 | `presolve_robot_lines.py` | solves every robot decision on the challenge deals (`robot_lines.jsonl`, cached in `robot_line_values.jsonl`) |
 | `rule_play_check.py` | one card play rule off and on: tricks given away per side, the first changed card valued double dummy |
 | `robot_line_report.py` | the gross card-play mistakes report on a presolved file |
+| `belt_play_check.py` | Belt's card play: 200 fixed Belt boards played by `belt.py`, tricks given away per side, paired with `research/data/belt_lines.jsonl` (scoring in `belt_play_report.py`, boards from `belt_sim.py`) |
 | `play_rule_trace.py` | which play rule in `ai.py` chose each costly card |
 | `sampled_solver.py` | plugs the Rust solver into `ai.SAMPLED_SEARCH` for tests and fixtures, when the binary is built |
-| `make_suit_puzzles.py` | the Suit play training puzzles, ranked easy to hard (`data/suit_puzzles.json`) |
+| `make_suit_puzzles.py` | the Suit play training puzzles, ranked easy to hard (`data/suit_puzzles.json`; `--ruleset belt`: `data/belt_suit_puzzles.json`) |
 | `usbc_import.py` | imports the USBC vugraph deals (`research/data/usbc_deals.jsonl.gz`) |
 | `usbc_robots.py` | today's robots against the USBC experts, call by call |
 | `usbc_report.py` | ranks where the robots lose to the experts, from `usbc_robots.py` |

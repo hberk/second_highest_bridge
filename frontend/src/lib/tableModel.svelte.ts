@@ -36,9 +36,9 @@ export interface TableSource {
   /** A multiplayer table's running score (MP12); absent in solo play. */
   readonly tableScore?: TableScore | null;
   /** The host starts a new match (multiplayer only). */
-  rematch?(): void;
+  rematch?(game?: Ruleset): void;
   readonly boardNum: number;
-  /** The game's rules; absent at a multiplayer table (second highest only). */
+  /** The game's rules; absent means second highest. */
   readonly ruleset?: Ruleset;
   readonly dealer: Seat;
   readonly vulnerability: Vulnerability;

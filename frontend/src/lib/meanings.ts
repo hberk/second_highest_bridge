@@ -14,7 +14,9 @@
 import { RANKS, STRAIN_SYMBOLS, SUITS, card, parseBid, sortHand, type Card, type Suit } from './engine/card';
 import { AuctionState } from './engine/auction';
 import { aiBidExplained } from './engine/ai';
-import { FORCED_ALERT } from './engine/belt';
+import { FORCED_ALERT, OWN_SYSTEM } from './engine/belt';
+import { beltCallMeanings } from './engine/beltBidding';
+import { BELT } from './engine/rulesets';
 import { understoodAlert } from './engine/gib';
 
 /** Hands asked per auction: about 100 ms on a laptop. */
@@ -73,6 +75,9 @@ export function sampleHand(rnd: () => number): Card[] {
  *  A call no sampled hand made is missing: the system has no meaning for it
  *  here that the sample found. */
 export function callMeanings(auction: AuctionState, hands = SAMPLE_HANDS): Map<string, string> {
+  // Belt's own system reads its calls from its tables: no sampling, and the
+  // pad shows what the robots mean (the forced double included).
+  if (OWN_SYSTEM && auction.ruleset === BELT) return beltCallMeanings(auction);
   const meanings = sampled(auction, hands).meanings;
   // Buy it or belt it: a double that can't be a pass shows nothing.
   return auction.mustBelt() ? new Map([...meanings, ['X', FORCED_ALERT]]) : meanings;
@@ -88,6 +93,7 @@ export const ENOUGH = 12;
  *  when the bidding box has already sampled this auction it costs nothing. */
 export function callMeaning(auction: AuctionState, call: string): string | null {
   if (call === 'Pass') return null;
+  if (OWN_SYSTEM && auction.ruleset === BELT) return beltCallMeanings(auction).get(call) ?? null;
   const done = MEMO.get(keyOf(auction, SAMPLE_HANDS));
   if (done) return commonest(done.first.get(call) ?? []) ?? understoodAlert(auction, call);
   const here = copyOf(auction);
@@ -171,6 +177,33 @@ function sampled(auction: AuctionState, hands: number): Sample {
   MEMO.set(key, out);
   if (MEMO.size > MEMO_MAX) MEMO.delete(MEMO.keys().next().value!);
   return out;
+}
+
+/** A sample as plain data, for a worker to send to the page. */
+export interface SampleData {
+  meanings: [string, string][];
+  first: [string, string[]][];
+}
+
+/** The bidding box's sample of `auction`, as `callMeanings` would take it,
+ *  as plain data: what `meaningsWorker.ts` works out off the page. */
+export function sampleData(auction: AuctionState): SampleData {
+  const s = sampled(auction, SAMPLE_HANDS);
+  return { meanings: [...s.meanings], first: [...s.first] };
+}
+
+/** Keep a sample a worker took, so `callMeanings` and `callMeaning` find it
+ *  in the memo as if the page had taken it. */
+export function rememberSample(auction: AuctionState, data: SampleData): void {
+  const key = keyOf(auction, SAMPLE_HANDS);
+  if (MEMO.has(key)) return;
+  MEMO.set(key, { meanings: new Map(data.meanings), first: new Map(data.first) });
+  if (MEMO.size > MEMO_MAX) MEMO.delete(MEMO.keys().next().value!);
+}
+
+/** True when the bidding box's sample of `auction` is already in the memo. */
+export function sampledAlready(auction: AuctionState): boolean {
+  return MEMO.has(keyOf(auction, SAMPLE_HANDS));
 }
 
 // ── Saying it to a new player ────────────────────────────────────────────────
@@ -324,6 +357,7 @@ const PLAIN: Record<string, string> = {
   Invitation: 'Asks partner to bid game with a little extra, or to stop.',
   Artificial: "Artificial: it doesn't promise the suit it names.",
   Natural: 'A natural bid: it shows the suit or notrump you bid, with the strength above.',
+  'Forced double': 'The last seat may not pass an undoubled bid, so this double shows nothing about your hand.',
   Double: 'A double: it shows what is above.',
   Redouble: 'A redouble: it shows what is above.',
 };
@@ -337,15 +371,16 @@ const NOTES: [RegExp, string, string][] = [
 /** Phrases that name the convention rather than state a fact: not tags. */
 const NOT_TAGS = /^(Natural|Artificial|Forcing|Game forcing|Invitational|Pre-emptive|Pre-emptive raise|Weak two|Positive|Waiting|Relay|Reverse|Overcall|Limit raise|Super-accept|Free advance|Help-suit game try|Short-suit game try|Fourth suit forcing|Strong|Sign-off|To play|Weak jump overcall|Weak jump shift|Strong jump shift|Inverted)$/i;
 
-function natural(call: string): string {
+function natural(call: string, ruleset: string | null): string {
   const bid = parseBid(call);
-  if (!bid) return call === 'X' ? 'a penalty double' : 'a redouble';
+  // Belt reads every free double as takeout (belt_bidding.py).
+  if (!bid) return call === 'X' ? (ruleset === BELT ? 'a takeout double' : 'a penalty double') : 'a redouble';
   return bid[1] === 'NT' ? 'a natural notrump bid' : `natural, showing ${STRAIN_SYMBOLS[bid[1]]}`;
 }
 
 /** What a call shows, for the box a first tap opens. `alert` is the robots'
  *  own wording from `callMeanings`, or undefined when they never make it. */
-export function describeCall(call: string, alert: string | undefined): Meaning {
+export function describeCall(call: string, alert: string | undefined, ruleset: string | null = null): Meaning {
   if (call === 'Pass') {
     return {
       title: 'Pass', tags: [], shows: null, known: true,
@@ -355,7 +390,7 @@ export function describeCall(call: string, alert: string | undefined): Meaning {
   if (alert === undefined) {
     return {
       title: 'No agreed meaning', tags: [], shows: null, known: false,
-      plain: `The robots never make this call here, so their system gives it no meaning. Partner will most likely read it as ${natural(call)}.`,
+      plain: `The robots never make this call here, so their system gives it no meaning. Partner will most likely read it as ${natural(call, ruleset)}.`,
     };
   }
   const label = /^([A-Z][A-Za-z -]*?):\s*/.exec(alert);

@@ -12,7 +12,8 @@
   import { LEVELS, STRAINS, STRAIN_NAMES, STRAIN_SYMBOLS, parseBid } from '../engine/card';
   import type { AuctionState } from '../engine/auction';
   import { ALERT_MAX } from '../game.svelte';
-  import { callMeanings, describeCall } from '../meanings';
+  import { describeCall } from '../meanings';
+  import { meaningsFor } from '../meaningsAsync';
   import Strain from './Strain.svelte';
   import { tick } from 'svelte';
 
@@ -33,9 +34,9 @@
   });
   const ACTIONS = [['Pass', 'Pass'], ['X', 'Double'], ['XX', 'Redouble']] as const;
 
-  /** The robots' reading of every call they would make here. Worked out just
-   *  after the pad appears, so the first tap rarely waits; a tap that beats it
-   *  works it out on the spot. */
+  /** The robots' reading of every call they would make here, worked out off
+   *  the page as the pad appears (meaningsAsync.ts). A tap that beats it opens
+   *  the box when it arrives. */
   let meanings = $state.raw<Map<string, string> | null>(null);
   let selected = $state<string | null>(null);
   let arrowX = $state(0);
@@ -48,7 +49,6 @@
 
   /** Bidding training's hint: open the box on the robot's call, as a tap would. */
   export function showHint(h: { call: string; why: string }): void {
-    meanings ??= callMeanings(auction);
     const btn = pad?.querySelector<HTMLElement>(`[data-call="${h.call}"]`);
     if (btn) {
       arrowX = btn.offsetLeft + btn.offsetWidth / 2;
@@ -66,11 +66,12 @@
     meanings = null;
     selected = null;
     hinted = null;
-    const timer = setTimeout(() => { meanings = callMeanings(here); }, 60);
-    return () => clearTimeout(timer);
+    let live = true;
+    void meaningsFor(here).then((m) => { if (live) meanings = m; });
+    return () => { live = false; };
   });
 
-  const meaning = $derived(selected && meanings ? describeCall(selected, meanings.get(selected)) : null);
+  const meaning = $derived(selected && meanings ? describeCall(selected, meanings.get(selected), auction.ruleset) : null);
   const isHint = $derived(hinted !== null && hinted.call === selected);
 
   let passBtn = $state<HTMLButtonElement | null>(null);
@@ -88,7 +89,6 @@
       if (e.detail === 0) void tick().then(() => passBtn?.isConnected && passBtn.focus({ preventScroll: true }));
       return;
     }
-    meanings ??= callMeanings(auction);
     const btn = e.currentTarget as HTMLElement;
     arrowX = btn.offsetLeft + btn.offsetWidth / 2;
     arrowY = btn.offsetTop + btn.offsetHeight / 2;

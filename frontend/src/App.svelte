@@ -42,6 +42,8 @@
   /** Buy it or belt it's bidding training: its own deals and log. */
   const beltTrainer = new Trainer(undefined, undefined, BELT);
   const suit = new SuitTrainer();
+  /** Buy it or belt it's Suit play: its own puzzles (the highest card wins) and save. */
+  const beltSuit = new SuitTrainer(undefined, undefined, BELT);
 
   /** Finished boards, shared anonymously once each is over (share.ts,
    *  docs/SHARED_BOARDS.md): only on the live site (`npm run site` sets
@@ -60,9 +62,11 @@
         }
       };
     }
-    suit.onFinish = (play) => {
-      if (settings.shareResults) shareBoard(shareStorage, suitShare(play.puzzle.id, play.west, play.tricks, play.kept));
-    };
+    for (const s of [suit, beltSuit]) {
+      s.onFinish = (play) => {
+        if (settings.shareResults) shareBoard(shareStorage, suitShare(play.puzzle.id, play.west, play.tricks, play.kept, s.ruleset));
+      };
+    }
   }
 
   // The screen follows the address (#table, #history, ...), so the browser's
@@ -110,7 +114,8 @@
     creating = true;
     createError = null;
     try {
-      const res = await fetch('tables', { method: 'POST' });
+      // The table plays the game picked on Home, for good (BT10).
+      const res = await fetch(settings.game === BELT ? 'tables?game=belt' : 'tables', { method: 'POST' });
       // Cloudflare answers a spent Worker allowance with its own page, not JSON.
       const body = await res.json().catch(() => ({})) as { id?: string; error?: string };
       const resting = body.error === 'resting' || (!body.error && res.status === 429);
@@ -173,7 +178,7 @@
 
 {#snippet section()}
   {#if screen === 'training'}
-    <TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} {suit} belt={settings.game === BELT} />
+    <TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} suit={settings.game === BELT ? beltSuit : suit} />
   {:else if screen === 'challenge'}
     <ChallengeView {game} ondealt={() => go('table')} />
   {:else if screen === 'howto'}
@@ -210,7 +215,7 @@
 {:else if screen === 'training'}
   <div class="tabbed-table">
     <TabStrip {screen} {game} onnav={go} />
-    <div class="tabbed"><TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} {suit} belt={settings.game === BELT} /></div>
+    <div class="tabbed"><TrainingView trainer={settings.game === BELT ? beltTrainer : trainer} suit={settings.game === BELT ? beltSuit : suit} /></div>
   </div>
 {:else if screen !== 'howto'}
   <div class="screen">

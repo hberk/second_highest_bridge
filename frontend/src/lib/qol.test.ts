@@ -7,6 +7,7 @@ import { prng } from './meanings';
 import { legalPlays } from './engine/auction';
 import TableView from './views/TableView.svelte';
 import SessionScore from './components/SessionScore.svelte';
+import { boardsLimit } from '../test-limits';
 
 /** South opens or raises now and then, and plays its first legal card. */
 function playBoard(game: Game, onPlaying?: (game: Game) => void): void {
@@ -50,7 +51,7 @@ describe('auto-play forced cards', () => {
     }
     expect(finished).toBeGreaterThan(5);
     expect(waits).toBeGreaterThan(0);
-  });
+  }, boardsLimit(25));
 
   it('is off by default: the human plays the last trick themselves', () => {
     const game = new Game(null, prng(2));
@@ -60,7 +61,7 @@ describe('auto-play forced cards', () => {
       game.newBoard();
     }
     expect(lastTrickWaits).toBeGreaterThan(0);
-  });
+  }, boardsLimit(15));
 });
 
 describe('last trick', () => {
@@ -79,7 +80,7 @@ describe('last trick', () => {
       game.newBoard();
     }
     expect(offered).toBeGreaterThan(0);
-  });
+  }, boardsLimit(10));
 });
 
 describe('session scoreboard', () => {
@@ -121,7 +122,7 @@ describe('session scoreboard', () => {
     const withImport = render(SessionScore, { props: { ...props, history: [...game.history, imported] } }).body;
     expect(withImport).not.toContain('#999');
     expect(withImport).toContain(`${boards} board${boards === 1 ? '' : 's'}`);
-  });
+  }, boardsLimit(12));
 
   it('shows the margin against the robots on challenge boards', () => {
     const game = new Game(null, prng(6));
@@ -136,7 +137,7 @@ describe('session scoreboard', () => {
     }).body;
     expect(html).toContain('vs robots');
     expect(html).toContain(margin >= 0 ? `+${margin}` : `${margin}`);
-  });
+  }, boardsLimit(8, 8));
 });
 
 describe('a board in play', () => {
@@ -155,7 +156,7 @@ describe('a board in play', () => {
       expect(game.inProgress, 'over: nothing to lose').toBe(false);
     }
     expect(checked).toBeGreaterThan(0);
-  });
+  }, boardsLimit(10));
 });
 
 

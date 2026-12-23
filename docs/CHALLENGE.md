@@ -85,7 +85,18 @@ the Belt bidder, not GIB, which hidden hands bid as they did
   soon as they're played (`<out>.plan.jsonl`, not committed), so a stopped run
   replays only the deals it hadn't reached, and a rerun of the same robots
   replays nothing. `--set ai.NAME=VALUE` runs with a switch changed, without
-  editing the file. `research/data/robot_lines.jsonl` holds the last combined
+  editing the file.
+  Across machines: `--shard K/N --plan-only` on each helper plays every Nth
+  deal, and the main run takes them with `--plans-from FILE...` (copy a plan
+  file to /mnt/project-files only once it is closed: that folder is an
+  rclone mount that uploads on close). Each played deal records the code it
+  ran, line by line (`research/play_fingerprint.py`, Python 3.12+): a later
+  robot version, or the "on" run of a rule check, keeps a deal none of whose
+  executed functions or read names changed. Most of a deal's time is the
+  robots' own double dummy search (`ai._bit_search`); until 2026-12-22 its
+  position memory was wiped whenever it filled, which made a few deals take
+  10 to 60 minutes (130, 143, 151, 100). Now: 20 sample deals 2,847 s of play
+  before, 874 s after, every line identical. `research/data/robot_lines.jsonl` holds the last combined
   PR's lines (the first 200 deals): the "before" for the next change.
   `tests/test_presolve_cache.py` reads a frozen line from
   `tests/fixtures/presolve_line.json` instead, so the file can move on.

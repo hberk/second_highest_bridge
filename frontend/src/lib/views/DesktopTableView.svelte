@@ -20,8 +20,8 @@
   import Scorecard from '../components/Scorecard.svelte';
   import SessionScore from '../components/SessionScore.svelte';
   import TableScore from '../components/TableScore.svelte';
-  import Sheet from '../components/Sheet.svelte';
   import ClaimSheet from '../components/ClaimSheet.svelte';
+  import RematchSheet from '../components/RematchSheet.svelte';
 
   let { game, onreview }: { game: TableSource; onreview?: () => void } = $props();
 
@@ -102,7 +102,7 @@
 {#snippet tableScore()}
   {#if game.tableScore}
     <TableScore rows={game.tableScore.rows} names={game.tableScore.names} {mySide} />
-    {#if game.tableScore.isHost}<button class="link-btn" onclick={() => (rematchOpen = true)}>Rematch</button>{/if}
+    {#if game.tableScore.isHost}<button class="link-btn" onclick={() => (rematchOpen = true)}>Rematch or change game</button>{/if}
   {/if}
 {/snippet}
 
@@ -308,8 +308,5 @@
   </div>
 </div>
 
-<Sheet open={rematchOpen} title="Rematch" onclose={() => (rematchOpen = false)}>
-  <p class="caption">Start again from board 1, with the score back to 0. Seats stay as they are.</p>
-  <button class="btn primary full" onclick={() => { rematchOpen = false; game.rematch?.(); }}>Start the rematch</button>
-</Sheet>
+<RematchSheet open={rematchOpen} {game} onclose={() => (rematchOpen = false)} />
 <ClaimSheet open={claimOpen} model={m} onclose={() => (claimOpen = false)} />

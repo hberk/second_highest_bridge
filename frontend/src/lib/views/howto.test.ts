@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import HowToPlayView from './HowToPlayView.svelte';
+import BeltSystemNotes from '../components/BeltSystemNotes.svelte';
 import { settings } from '../settings.svelte';
 import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
 
@@ -23,5 +24,15 @@ describe('How to play', () => {
     } finally {
       settings.game = saved;
     }
+  });
+
+  it("lists the Belt robots' own meanings, read from their system", () => {
+    const notes = render(BeltSystemNotes, {}).body;
+    expect(notes).toContain('A <b>5</b>');
+    expect(notes).toContain('Artificial: 23+ Belt points, forcing');
+    expect(notes).toContain('3+ ♥, 8-16 support points: game');
+    expect(notes).toContain('Forced double: no suit to buy here.');
+    expect(notes).toContain('Redouble: expects to make it');
+    expect(notes).not.toMatch(/JP|HCP|second.highest/i);
   });
 });

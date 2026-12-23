@@ -41,8 +41,8 @@ async function serve(over: Partial<Options> = {}, dir = tempDir()) {
   return { ...s, dir, url: `http://127.0.0.1:${s.port}` };
 }
 
-async function createTable(url: string, headers: Record<string, string> = { origin: ORIGIN }) {
-  const res = await fetch(`${url}/tables`, { method: 'POST', headers });
+async function createTable(url: string, headers: Record<string, string> = { origin: ORIGIN }, game?: string) {
+  const res = await fetch(`${url}/tables${game === undefined ? '' : `?game=${game}`}`, { method: 'POST', headers });
   return { status: res.status, body: await res.json() as { id?: string; error?: string } };
 }
 
@@ -201,6 +201,29 @@ describe('a table, end to end', () => {
     expect(b.view!.board!.at).toBe(at);
     const board = await playOut(b);
     expect(board.phase).toBe('done');
+  });
+
+  it('keeps a Belt table\'s game through a restart; refuses an unknown game', async () => {
+    const dir = tempDir();
+    const first = await serve({ robotDelayMs: 1 }, dir);
+    expect((await createTable(first.url, { origin: ORIGIN }, 'poker')).status).toBe(400);
+    const { status, body } = await createTable(first.url, { origin: ORIGIN }, 'belt');
+    expect(status).toBe(201);
+    const a = await Client.open(first.port, body.id!);
+    await a.join('Alex', 'South');
+    expect(a.view!.ruleset).toBe('belt');
+    a.send({ type: 'deal' });
+    await a.until(() => a.view?.board?.ruleset === 'belt', 'a Belt board');
+    const token = a.token;
+    await first.close();
+    servers.splice(servers.indexOf(first), 1);
+
+    const second = await serve({ robotDelayMs: 1 }, dir);
+    const b = await Client.open(second.port, body.id!);
+    b.send({ type: 'hello', v: 1, token });
+    await b.until(() => b.view?.you.seat === 'South', 'my seat after the restart');
+    expect(b.view!.ruleset).toBe('belt');
+    expect(b.view!.board!.ruleset).toBe('belt');
   });
 
   it('answers a resent intent once', async () => {

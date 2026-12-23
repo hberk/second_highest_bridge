@@ -14,6 +14,7 @@ if str(root_dir) not in sys.path:
 
 from card import Card, RANKS
 from bridge.trick import resolve_trick
+from bridge.rulesets import BELT
 from bridge.suit_combos import (ORDER, Search, _winner, layouts, parse, perfect, ranks, show, solve)
 
 
@@ -32,6 +33,7 @@ def test_winner_matches_rules_oracle():
             trick = [(seats[k], Card('S', RANKS[r]) if r is not None else Card('H', '2'))
                      for k, (_, r) in enumerate(plays)]
             assert resolve_trick(trick, None)[0] == _winner(plays)
+            assert resolve_trick(trick, None, BELT)[0] == _winner(plays, highest=True)
 
 
 def test_layout_chances_add_up():
@@ -40,26 +42,27 @@ def test_layout_chances_add_up():
 
 
 @lru_cache(maxsize=None)
-def _minimax(n, s, e, w, won=0):
-    """Declarer's tricks seeing every card, the defenders playing their best."""
+def _minimax(n, s, e, w, won=0, hi=False):
+    """Declarer's tricks seeing every card, the defenders playing their best;
+    `hi`: the highest card wins (Belt)."""
     if not n and not s:
         return won
     best = -1
     for seat in 'NS':
         hand = n if seat == 'N' else s
         for r in ranks(hand):
-            best = max(best, _trick(ORDER[seat], 1, ((seat, r),), n, s, e, w, won))
+            best = max(best, _trick(ORDER[seat], 1, ((seat, r),), n, s, e, w, won, hi))
     return best
 
 
 @lru_cache(maxsize=None)
-def _trick(order, pos, plays, n, s, e, w, won):
+def _trick(order, pos, plays, n, s, e, w, won, hi=False):
     if pos == 1:
         seat, r = plays[0]
         n, s = (n & ~(1 << r), s) if seat == 'N' else (n, s & ~(1 << r))
     if pos == 4:
-        winner = _winner(plays)
-        return _minimax(n, s, e, w, won + (winner in 'NS'))
+        winner = _winner(plays, hi)
+        return _minimax(n, s, e, w, won + (winner in 'NS'), hi)
     seat = order[pos]
     hand = {'N': n, 'S': s, 'E': e, 'W': w}[seat]
     cards = ranks(hand) or [None]
@@ -68,7 +71,7 @@ def _trick(order, pos, plays, n, s, e, w, won):
         bit = 0 if r is None else 1 << r
         n2, s2, e2, w2 = (n & ~bit if seat == 'N' else n, s & ~bit if seat == 'S' else s,
                           e & ~bit if seat == 'E' else e, w & ~bit if seat == 'W' else w)
-        vals.append(_trick(order, pos + 1, plays + ((seat, r),), n2, s2, e2, w2, won))
+        vals.append(_trick(order, pos + 1, plays + ((seat, r),), n2, s2, e2, w2, won, hi))
     return max(vals) if seat in 'NS' else min(vals)
 
 
@@ -94,7 +97,7 @@ def _against_every_defence(sol, i):
 
     def play(order, pos, plays, n, s, pe, pw, won, live, vec):
         if pos == 4:
-            return lead(n, s, pe, pw, won + (_winner(plays) in 'NS'), live, vec)
+            return lead(n, s, pe, pw, won + (_winner(plays, srch.highest) in 'NS'), live, vec)
         who = order[pos]
         prov = srch.play(order, pos, plays, n, s, pe, pw, won, live)[vec]
         if who in 'NS':
@@ -180,3 +183,30 @@ def test_difficulty_ranks_traps():
     hard = solve('QJ32', 'A54', 2).difficulty()
     assert round(easy, 3) == 0.023 and round(hard, 3) == 0.929
     assert solve('A9432', 'K5', 1).difficulty() == 0
+
+
+# Buy it or belt it: ordinary bridge, the highest card wins.
+
+def test_belt_perfect_matches_plain_minimax():
+    for n, s in [('A32', 'QJT'), ('K2', '543'), ('AQ2', '54'), ('J32', 'A5'), ('AJ10', '432')]:
+        nm, sm = parse(n), parse(s)
+        assert perfect(n, s, BELT) == [_minimax(nm, sm, e, w, 0, True) for e, w, _ in layouts(nm, sm)], (n, s)
+
+
+def test_belt_lines_hold_against_every_defence():
+    for n, s, t in [('AQ2', '54', 2), ('KJ32', 'A54', 3), ('AJ10', '432', 2), ('AK1098', '32', 4)]:
+        sol = solve(n, s, t, BELT)
+        for i in range(len(sol.splits)):
+            assert (_against_every_defence(sol, i) >= t) == sol.per_layout[i], (n, s, t, i)
+
+
+def test_belt_textbook_lines():
+    # the classic bridge answers: a finesse is 50%, a 3-2 break 67.8%, the double finesse 76%
+    for n, s, t, pct, first in [('AQ', '32', 2, 50.0, ('S', '2')), ('AK543', '762', 4, 67.8, None),
+                                ('AJ10', '432', 2, 76.0, ('S', '2'))]:
+        sol = solve(n, s, t, BELT)
+        assert round(100 * sol.value, 1) == pct and sol.exact, (n, s, t, sol.value)
+        if first:
+            assert sol.first == (first[0], '23456789TJQKA'.index(first[1])), (n, s, t, sol.first)
+    # the same cards under second-highest rules are another puzzle
+    assert round(100 * solve('AQ', '32', 2).value, 1) != 50.0

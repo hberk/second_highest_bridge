@@ -1,13 +1,18 @@
 // Suit play's state: which puzzle you are on at each level, the play in
-// progress, and your results, kept in the browser (shb-suit-v1).
+// progress, and your results, kept in the browser (shb-suit-v1). Buy it or
+// belt it has its own puzzles (the highest card wins) and its own save
+// (shb-suit-belt-v1), so the two games' progress never mixes.
 import puzzles from '../../../data/suit_puzzles.json';
+import beltPuzzles from '../../../data/belt_suit_puzzles.json';
 import { SuitPlay, drawLayout, type SuitPuzzle } from './suitPlay';
 import type { DSeat } from './engine/suitCombos';
+import { BELT, SECOND_HIGHEST, type Ruleset } from './engine/rulesets';
 
 export type Level = SuitPuzzle['level'];
 export const LEVELS: Level[] = ['easy', 'medium', 'hard'];
 export const ALL_PUZZLES = puzzles as SuitPuzzle[];
-const KEY = 'shb-suit-v1';
+export const BELT_PUZZLES = beltPuzzles as SuitPuzzle[];
+const KEYS: Record<Ruleset, string> = { [SECOND_HIGHEST]: 'shb-suit-v1', [BELT]: 'shb-suit-belt-v1' };
 
 interface Saved {
   level: Level;
@@ -54,10 +59,16 @@ export class SuitTrainer {
   /** Called once a puzzle is played out (App.svelte shares it on the live site). */
   onFinish: ((play: SuitPlay) => void) | null = null;
 
+  /** This game's puzzles. */
+  readonly puzzles: SuitPuzzle[];
+  private readonly key: string;
+
   constructor(private storage: Storage | null = typeof localStorage === 'undefined' ? null : localStorage,
-    private random: () => number = Math.random) {
+    private random: () => number = Math.random, readonly ruleset: Ruleset = SECOND_HIGHEST) {
+    this.puzzles = ruleset === BELT ? BELT_PUZZLES : ALL_PUZZLES;
+    this.key = KEYS[ruleset];
     try {
-      const raw = this.storage?.getItem(KEY);
+      const raw = this.storage?.getItem(this.key);
       if (raw) {
         const s = JSON.parse(raw) as Saved;
         if (LEVELS.includes(s.level)) this.level = s.level;
@@ -69,7 +80,7 @@ export class SuitTrainer {
   }
 
   puzzlesAt(level: Level): SuitPuzzle[] {
-    return ALL_PUZZLES.filter((p) => p.level === level);
+    return this.puzzles.filter((p) => p.level === level);
   }
 
   get puzzle(): SuitPuzzle {
@@ -84,7 +95,7 @@ export class SuitTrainer {
 
   private save() {
     try {
-      this.storage?.setItem(KEY, JSON.stringify({ level: this.level, at: this.at, results: this.results, tries: this.tries }));
+      this.storage?.setItem(this.key, JSON.stringify({ level: this.level, at: this.at, results: this.results, tries: this.tries }));
     } catch { /* storage full or off: play on */ }
   }
 
@@ -95,7 +106,7 @@ export class SuitTrainer {
     this.play = null;
     this.plays = [];
     const go = () => {
-      this.play = new SuitPlay(this.puzzle, (sol) => drawLayout(sol, this.random));
+      this.play = new SuitPlay(this.puzzle, (sol) => drawLayout(sol, this.random), this.ruleset);
       this.loading = false;
       this.version++;
     };
@@ -130,7 +141,7 @@ export class SuitTrainer {
 
   /** The puzzle a try was on, and its number within its level (from 1). */
   puzzleOf(t: SuitTry): { puzzle: SuitPuzzle; number: number } | null {
-    const puzzle = ALL_PUZZLES.find((p) => p.id === t.id);
+    const puzzle = this.puzzles.find((p) => p.id === t.id);
     return puzzle ? { puzzle, number: this.puzzlesAt(puzzle.level).indexOf(puzzle) + 1 } : null;
   }
 
@@ -140,7 +151,7 @@ export class SuitTrainer {
     const found = t && this.puzzleOf(t);
     if (!t || !found) { this.viewing = null; return false; }
     try {
-      const p = new SuitPlay(found.puzzle, t.layout);
+      const p = new SuitPlay(found.puzzle, t.layout, this.ruleset);
       for (const [seat, card] of t.plays) p.play(seat, card);
       this.viewing = p.done ? p : null;
     } catch {

@@ -154,3 +154,12 @@ def test_only_a_keycard_ask_makes_six_the_slam():
         assert ai._our_keycard_ask('South', after('1S 4H 4NT 5H', 'South'))
     finally:
         ai.SIX_OVER_FIVE_ASK = True
+
+
+def test_first_suit_over_partners_cuebid_is_not_again():
+    # The 2026-12-22 survey: (1NT) P (2♦) 2♥ (P) 2♠ on six spades was alerted
+    # "♠ again over the cuebid", by a hand that had bid nothing.
+    call, why = bid('KS 10S 8S 7S 6S 3S 9H 10D 6D 4D 2D 10C 4C',
+                    'Pass 1NT Pass 2D 2H Pass', 'South')
+    assert (call, why) == ('2S', ai.CUEBID_NO_SUIT_ALERT)
+    assert 'again' not in why

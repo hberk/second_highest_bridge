@@ -111,3 +111,8 @@ test('the doubler runs from their redouble; opener names a lower fourth suit', (
   expect(bid('KS 6S 3S QH JH 10H 9H 7H KD 3D QC 5C 2C', xx)[0]).toBe('Pass');
   expect(bid('8S 6S 5S KH 7H AD KD 10D 3D KC 10C 7C 6C', ['1D', 'Pass', '1H', '1S'])).toEqual(['2C', '4+ \u2663, natural.']);
 });
+
+// tests/test_opp_aware.py: test_first_suit_over_partners_cuebid_is_not_again.
+test('a first suit over partner\'s cuebid is not alerted as bid again', () => {
+  expect(bid('KS 10S 8S 7S 6S 3S 9H 10D 6D 4D 2D 10C 4C', ['Pass', '1NT', 'Pass', '2D', '2H', 'Pass'])).toEqual(['2S', "My longest suit, over partner's cuebid."]);
+});
