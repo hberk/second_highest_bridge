@@ -9,7 +9,7 @@
 # solver-rs binary isn't built here. Its WebAssembly build is: the History
 # replayer runs it, and dd.test.ts checks it against the Python solver.
 #
-# The fixture export (~25 minutes) and the Python suite (~20-30) read only the
+# The fixture export (~25 minutes) and the Python suite (three jobs, up to ~20) read only the
 # Python side of the repository, so both are skipped when it hasn't changed:
 # the `engine` hash below covers every tracked file outside frontend/, server/,
 # docs/, .github/ and the *.md prose, plus the exact Python version.
@@ -56,8 +56,10 @@ jobs:
   # The Python suite, split by file over three runners: in one job it took
   # 29 to 50 minutes of a 60-minute limit (Dec 2026). Core-seconds on 4 cores,
   # measured 2026-12-23: test_challenge 1,480 (four tests of 4-5 minutes),
-  # test_gib 800 + test_presolve_cache 200, everything else 1,020. The last
-  # shard takes every file the others don't name, so a new file always runs.
+  # test_gib 800 (one test, a human at the table, is 685 alone) +
+  # test_presolve_cache 200, everything else 1,020. On CI (2026-12-23):
+  # challenge 19 minutes, gib 18, rest 7. The last shard takes every file
+  # the others don't name, so a new file always runs.
   python-tests:
     if: github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
