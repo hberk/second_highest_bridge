@@ -64,7 +64,10 @@ carry nothing, so older saves read as before. The TS port's parity is
 double shows nothing, in the bidding and in the play: when a person runs from
 it GIB reads it as a pass (`belt.FORCED_AS_PASS`), and the sampled play asks
 the Belt bidder, not GIB, which hidden hands bid as they did
-(`belt.BELT_REPLAY`, through `ai._calls_alike`).
+(`belt.BELT_REPLAY`, through `ai._calls_alike`). The opening lead, blind,
+never cashes a lone ace: its only "sure winner" (`belt.OPENING_LEAD_NO_CASH`,
++0.81 IMPs a board, `research/belt_play_h2h.py`); AK still goes out as a
+sequence.
 
 ## Measuring card play
 

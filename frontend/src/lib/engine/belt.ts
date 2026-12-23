@@ -22,6 +22,17 @@ export let SAMPLED_CARDS = 10;
 export function setSampledCards(n: number): void {
   SAMPLED_CARDS = n;
 }
+/** Leads after the opening lead are searched from this many cards in hand
+ *  (12: from trick 2); 0, from SAMPLED_CARDS. `SAMPLED_LEAD_CARDS` in belt.py. */
+export let SAMPLED_LEAD_CARDS = 0;
+export function setSampledLeadCards(n: number): void {
+  SAMPLED_LEAD_CARDS = n;
+}
+/** The opening lead skips "cash a sure winner" (see belt.py). On since Dec 23. */
+export let OPENING_LEAD_NO_CASH = true;
+export function setOpeningLeadNoCash(on: boolean): void {
+  OPENING_LEAD_NO_CASH = on;
+}
 
 /** BELT's solver for the sampled play: the WebAssembly one with BELT's rule
  *  once the app plugs it in, `beltBitSolver` until then (null puts it back).
@@ -144,7 +155,8 @@ export function beltPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: st
   if (!trick.length && !played.length) visible = {};
   const hist = history ?? [];
   if (BELT_REPLAY && shown?.auction) shown = { ...shown, auction: { ...shown.auction, key: undefined, ruleset: BELT } };
-  if (hand.length <= SAMPLED_CARDS && Object.keys(visible).length) {
+  const searchFrom = !trick.length ? Math.max(SAMPLED_CARDS, SAMPLED_LEAD_CARDS) : SAMPLED_CARDS;
+  if (hand.length <= searchFrom && Object.keys(visible).length) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, hist, legal,
       shown, null, beltSolver ?? beltBitSolver);
     if (totals) {
@@ -233,7 +245,8 @@ function lead(k: Known, legal: Card[], shown: Shown | null): Card {
     const top = suits[k.trump][0];
     return k.isTop(top) ? top : suits[k.trump][suits[k.trump].length - 1];
   }
-  for (const s of SUITS) {
+  const opening = OPENING_LEAD_NO_CASH && !Object.keys(k.visible).length && k.hand.length === 13;
+  for (const s of opening ? [] : SUITS) {
     if (suits[s].length && k.isTop(suits[s][0]) && !k.ruffDanger(s) && s !== k.trump) return suits[s][0];
   }
   if (shown && !declaring) {

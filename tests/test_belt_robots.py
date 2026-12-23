@@ -172,3 +172,44 @@ def test_whole_boards_play_legally():
             _play_board(deal(), 4)
     finally:
         belt.SAMPLED_CARDS = saved
+
+
+def test_the_opening_lead_need_not_cash_an_ace():
+    """OPENING_LEAD_NO_CASH: blind, the ace of AD 8D is no sure trick for the
+    defence; KQJ10 of spades is the lead (a deal from the trace, 1SXX)."""
+    hand = H('KS QS JS 10S KH JH 3H AD 8D QC 9C 7C 5C')
+    saved = belt.OPENING_LEAD_NO_CASH
+    try:
+        belt.OPENING_LEAD_NO_CASH = False
+        assert belt.play('West', hand, [], 'H', []) == C('AD')
+        belt.OPENING_LEAD_NO_CASH = True
+        assert belt.play('West', hand, [], 'H', []) == C('KS')
+        # AK still goes out, as the top of a sequence
+        assert belt.play('West', H('AS KS 5S 3S KH JH 3H 9D 8D QC 9C 7C 5C'), [], 'H', []) == C('AS')
+    finally:
+        belt.OPENING_LEAD_NO_CASH = saved
+
+
+def test_leads_from_trick_two_can_be_searched():
+    """SAMPLED_LEAD_CARDS 12: a lead with 12 cards and dummy down goes to the
+    sampled search, which never cashes a winner it can keep."""
+    calls = []
+    saved = belt.SAMPLED_LEAD_CARDS, belt.SAMPLED_SOLVER
+
+    def solver(hands, trick, leader, trump, legal):
+        calls.append(len(legal))
+        return {c: 0 for c in legal}
+    hand = H('AS 5S 3S KH JH 3H 9D 8D QC 9C 7C 5C')
+    dummy = H('KS QS JS 4H 2H 7D 6D 2D AC KC 6C 4C')
+    history = [[('North', C('10S')), ('East', C('2S')), ('South', C('4S')), ('West', C('6S'))]]
+    played = [c for _, c in history[0]]
+    try:
+        belt.SAMPLED_SOLVER = solver
+        belt.SAMPLED_LEAD_CARDS = 0
+        belt.play('South', hand, [], 'NT', played, {'North': dummy}, history)
+        assert calls == []
+        belt.SAMPLED_LEAD_CARDS = 12
+        belt.play('South', hand, [], 'NT', played, {'North': dummy}, history)
+        assert calls
+    finally:
+        belt.SAMPLED_LEAD_CARDS, belt.SAMPLED_SOLVER = saved

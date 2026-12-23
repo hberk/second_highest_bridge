@@ -33,6 +33,11 @@ FORCED_ALERT = "Forced double: no suit to buy here."   # belt_bidding.FORCED_ALE
 #: Sampled double dummy play from this many cards in hand (trick 4 on).
 SAMPLED_CARDS = 10
 
+#: Leads (after the opening lead, once dummy is down) are searched from this
+#: many cards in hand, so from trick 2 at 12, where the habit "cash a sure
+#: winner" chose them before. 0: from SAMPLED_CARDS, as every other card.
+SAMPLED_LEAD_CARDS = 0
+
 #: solver(hands, trick, leader, trump, legal) -> {card: N/S tricks from the
 #: start of this trick}, as ai.SAMPLED_SOLVER, under BELT's rule. None: the
 #: Python solver (exact, slow). research/sampled_solver.py plugs in Rust.
@@ -52,6 +57,14 @@ BELT_REPLAY = True
 #: forced double. On since the owner saw the head to head (Dec 22, +2.4 IMPs a board
 #: (research/belt_h2h.py).
 OWN_SYSTEM = True
+
+#: The opening lead skips "cash a sure winner": blind, a sure winner is an
+#: ace, and leading it led away from the defence's tricks (the ace of AD 8D
+#: with KQJ10 of spades, AH from AJ74 against 1NT). AK still goes out as a
+#: sequence. False: the opening lead cashes an ace like any later lead. On
+#: since the owner saw the head to head (Dec 23, +0.81 IMPs a board,
+#: research/belt_play_h2h.py).
+OPENING_LEAD_NO_CASH = True
 
 RANKS_HIGH = ['A', 'K', 'Q', 'J', '10']
 
@@ -170,7 +183,8 @@ def play(player: str, hand: list[Card], trick: list[tuple[str, Card]],
     history = history or []
     if BELT_REPLAY and shown and shown.get('auction'):
         shown = {**shown, 'auction': {**shown['auction'], 'ruleset': BELT}}
-    if len(hand) <= SAMPLED_CARDS and visible:
+    search_from = max(SAMPLED_CARDS, SAMPLED_LEAD_CARDS) if not trick else SAMPLED_CARDS
+    if len(hand) <= search_from and visible:
         totals = ai._sampled_totals(player, hand, trick, trump, played, visible, history,
                                     legal, shown, solver=SAMPLED_SOLVER or _python_solver)
         if totals:
@@ -260,7 +274,8 @@ def _lead(k: _Known, legal: list[Card], shown: dict | None) -> Card:
         top = suits[k.trump][0]
         return top if k.is_top(top) else suits[k.trump][-1]
     # Cash a sure winner that can't be ruffed.
-    for s in SUITS:
+    opening = OPENING_LEAD_NO_CASH and not k.visible and len(k.hand) == 13
+    for s in ([] if opening else SUITS):
         if suits[s] and k.is_top(suits[s][0]) and not k.ruff_danger(s) and s != k.trump:
             if k.trump is None or declaring or k.their_trumps() == 0 or len(k.trick) == 0:
                 return suits[s][0]
