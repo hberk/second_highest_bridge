@@ -5117,6 +5117,17 @@ NO_FUTILE_DRAW = True
 #: the draw anyway and they stop a suit (measurement switch).
 LAST_TRUMP_CONTROL = True
 
+# A draw that costs trump tricks has a price, and the plan never weighs it
+# against anything. A look-ahead over the sampled layouts (both the draw
+# and the card the hand leads without it, solved double dummy;
+# research/draw_teacher.py) judged 3,778 draws on fresh boards: where the
+# best trump was expected to lose two or more trump tricks, leading the
+# other card was better on the real deal more often than not.
+
+#: Declaring side doesn't lead trumps when the best draw is expected to lose
+#: this many trump tricks or more; 99.0: off (measurement setting).
+DRAW_LOSS_MAX = 99.0
+
 #: `_draw_plan`'s answer when drawing would gain nothing.
 _FUTILE_DRAW = object()
 
@@ -5343,6 +5354,8 @@ def _draw_plan(player: str, hand: list[Card], trump: str | None,
         near = [t for t in scored if t[0] <= best[0] + DRAW_WIN_MARGIN]
         best = min(near, key=lambda t: (t[2],) + t[:2] + (t[3],))
     if NO_FUTILE_DRAW and len(outstanding) >= 2 and best[0] >= len(outstanding):
+        return _FUTILE_DRAW
+    if best[0] >= DRAW_LOSS_MAX:
         return _FUTILE_DRAW
     if (LAST_TRUMP_CONTROL and len(outstanding) == 1 and best[0] >= 1
             and len(mine) <= 1 and len(theirs_partner) <= 1

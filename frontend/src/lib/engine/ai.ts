@@ -4551,6 +4551,9 @@ const FUTILE_DRAW = Symbol('futile draw');
 /** The declaring side keeps its last trumps when the defence's lone trump wins
  *  the draw anyway and they stop a suit (see ai.py). */
 export const LAST_TRUMP_CONTROL = true;
+/** No trump lead when the best draw is expected to lose this many trump
+ *  tricks or more; 99: off (see ai.py). */
+export const DRAW_LOSS_MAX: number = 99;
 /** The fallback lead, a trump drawTrump didn't choose, gives way to a suit
  *  visible partner can ruff (see ai.py's RUFF_NOT_DRAW). */
 export const RUFF_NOT_DRAW = true;
@@ -4601,6 +4604,7 @@ function drawPlan(player: Seat, hand: Card[], trump: string | null, played: Card
     best = minBy(near, (t) => [t[2], t[0], t[1], t[3]]);
   }
   if (NO_FUTILE_DRAW && outstanding.length >= 2 && best[0] >= outstanding.length) return FUTILE_DRAW;
+  if (best[0] >= DRAW_LOSS_MAX) return FUTILE_DRAW;
   if (LAST_TRUMP_CONTROL && outstanding.length === 1 && best[0] >= 1
       && mine.length <= 1 && theirsPartner.length <= 1
       && SUITS.some((s) => s !== trump && !hand.some((c) => c.suit === s)
