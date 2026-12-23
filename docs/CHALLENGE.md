@@ -234,6 +234,15 @@ discards) and `FOURTH_HAND_PLAN` (the defence's fourth hand), each below.
     K-10-8-5 and had no heart left to put South in. Seated +0.005 tricks
     (t 0.57); defence after the lead 1.62 → 1.60 a board; table-server
     timing unchanged (slowest card 5.3 s, 5.7 s without it).
+  - `SAMPLED_DEFENCE_PLAY` (2026-12-23): a defender's follow, ruff or discard
+    too, from `SAMPLED_DEFENCE_CARDS`. `_middle_play` and `_play_last` judge
+    only this trick: on deal 186 (3NT by South, trick 8) West ducked the 6♦
+    with the 3♦ from K-5-3, counting East's unseen A♦ as a card that takes
+    the king back, when the ace over the king makes the king win. Not while
+    the endgame replays partner's discards (`_plays_alike`): partner's robot
+    would run its own search on every layout (939 solves for one card, 15.6 s
+    at the table). Defence 1.54 → 1.46, declaring side 1.59 → 1.52 (199
+    deals); first changed card better on 379 boards, worse on 97.
   - The solver is injected (`ai.SAMPLED_SOLVER`, TS `setSampledSolver`); every
     exact solver gives the same values, so it changes the speed, never the
     card. The page (`main.ts`) and the Cloudflare tables (`table-object.ts`)
@@ -290,6 +299,11 @@ user's boards behind most of them; the deal numbers are challenge deals.
   tricks leading it now, V if they open it, and the suit with the most
   U + (U − V) is led. Declarer never picks trumps this way, and the defence in a
   suit contract keeps `_lead` (every version measured worse there).
+  `GAP_PARTNER_CARDS` (K6, 2026-12-23): `_lead`'s `_gap` leaves out partner's
+  cards in view, so declarer's dummy no longer counts as a defender's hand
+  (deal 92: declarer's 8♦ between dummy's 10♦ and 7♦ sent dummy to lead the
+  5♠, four tricks worse than the 7♠). A defender's view is dummy, an
+  opponent, so the defence's count is unchanged.
   `LIVE_LEAD` (skip a suit whose lead card is dead) is **off**: a dead lead
   spends a loser and keeps the live cards.
 

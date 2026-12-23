@@ -2298,11 +2298,17 @@ function unplayedValues(suit: Suit, played: Card[]): number[] {
   return ALL_VALUES.filter((v) => !gone.has(v));
 }
 
-function gap(suit: Suit, hand: Card[], played: Card[]): number {
+/** `gap` leaves out partner's cards in view, declarer's dummy (K6; see ai.py: GAP_PARTNER_CARDS). */
+export const GAP_PARTNER_CARDS = true;
+
+function gap(suit: Suit, hand: Card[], played: Card[], partner: Card[] | null = null): number {
   const mine = hand.filter((c) => c.suit === suit).map(value).sort((a, b) => b - a);
   if (mine.length < 2) return 99;
   const [top, second] = mine;
   const mineSet = new Set(mine);
+  if (GAP_PARTNER_CARDS && partner) {
+    for (const c of partner) if (c.suit === suit) mineSet.add(value(c));
+  }
   return unplayedValues(suit, played)
     .filter((v) => !mineSet.has(v) && second < v && v < top).length;
 }
@@ -2407,7 +2413,8 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
       }
       // COUNT_LEAD never leads a trump for the declaring side: ask _lead too (see ai.py).
       if (RUFF_NOT_DRAW && (draw === null || draw === FUTILE_DRAW)
-        && (choice.suit === trump || lead(hand, trump, played).suit === trump)) {
+        && (choice.suit === trump
+          || lead(hand, trump, played, visible[PARTNERS[player]] ?? null).suit === trump)) {
         const ruff = ruffForIdleTrump(player, hand, trump, played, visible, count, true);
         if (ruff !== null) choice = fallbackLead(player, hand.filter((c) => c.suit === ruff), trump, played, visible, count);
       }
@@ -2486,8 +2493,9 @@ export function aiPlay(player: Seat, hand: Card[], trick: AnyPlay[], trump: stri
   if (!searched && SAMPLED_SEARCH && history !== null && Object.keys(visible).length > 0
       && legal.length > 1
       && (PARTNERS[player] in visible ? hand.length <= SAMPLED_SEARCH_CARDS
-        : SAMPLED_DEFENCE_LEAD && !trick.length
-          && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT)
+        : ((SAMPLED_DEFENCE_LEAD && !trick.length
+            && ((trump !== null && (SUITS as readonly string[]).includes(trump)) || SAMPLED_DEFENCE_LEAD_NT))
+          || (SAMPLED_DEFENCE_PLAY && trick.length > 0 && !inPlayReplay))
           && hand.length <= SAMPLED_DEFENCE_CARDS)) {
     const totals = sampledTotals(player, hand, trick, trump, played, visible, history, legal, shown, count);
     if (totals) {
@@ -2967,6 +2975,7 @@ export const DEEP_ENDGAME_CARDS = 5;
  *  board, one table per trump suit, bounded (see ai.py). */
 export const SHARED_POSITIONS = true;
 const POSITION_MEMO = new Map<number, Map<string, number>>();
+/** Smaller than ai.py's 2M: a phone holds the app's tables (see ai.py). */
 const POSITION_MEMO_MAX = 600_000;
 
 function positionMemo(trump: number, highest = false): Map<string, number> {
@@ -2974,8 +2983,20 @@ function positionMemo(trump: number, highest = false): Map<string, number> {
   const id = highest ? 100 + trump : trump;
   let table = POSITION_MEMO.get(id);
   if (!table) { table = new Map(); POSITION_MEMO.set(id, table); }
-  if (table.size > POSITION_MEMO_MAX) table.clear();
+  if (table.size > POSITION_MEMO_MAX) dropOlderHalf(table);
   return table;
+}
+
+/** When a memory is full the older half goes, not all of it: wiping it whole
+ *  made a search solve again positions it had just solved (see ai.py
+ *  `_position_memo`). A Map keeps insertion order, so the first keys are the
+ *  oldest. */
+function dropOlderHalf<K, V>(table: Map<K, V>): void {
+  let n = table.size >> 1;
+  for (const key of table.keys()) {
+    if (n-- <= 0) break;
+    table.delete(key);
+  }
 }
 
 /** Forget every searched position. A position's value doesn't depend on who
@@ -2985,6 +3006,7 @@ function positionMemo(trump: number, highest = false): Map<string, number> {
  *  (`callsAlike`) go too: they are the board's. */
 export function clearPositionMemo(): void {
   POSITION_MEMO.clear();
+  RELATIVE_SUITS.clear();
   REPLAY_MEMO.clear();
 }
 
@@ -3306,29 +3328,66 @@ function bitWinner(trick: number[], trump: number, highest = false): number {
  *  0, 1, 2, ... from the lowest, since a position's value depends only on how
  *  the cards still out rank against each other (see ai.py `_relative`). */
 function relativeKey(leader: number, hands: BitHands): string {
-  const out = new Array<number>(16).fill(0);
+  const out = new Array<number>(16);
   for (let suit = 0; suit < 4; suit++) {
     const m0 = hands[suit], m1 = hands[4 + suit], m2 = hands[8 + suit], m3 = hands[12 + suit];
-    let left = m0 | m1 | m2 | m3;
-    let bit = 1;
-    while (left) {
-      const low = left & -left;
-      left ^= low;
-      if (m0 & low) out[suit] |= bit;
-      else if (m1 & low) out[4 + suit] |= bit;
-      else if (m2 & low) out[8 + suit] |= bit;
-      else out[12 + suit] |= bit;
-      bit <<= 1;
+    // Each suit's renumbering is kept: the same four holdings of a suit come
+    // up again and again in one search (see ai.py `_relative`).
+    const k = m0 * 2 ** 39 + m1 * 2 ** 26 + m2 * 8192 + m3;
+    let r = RELATIVE_SUITS.get(k);
+    if (r === undefined) {
+      r = relativeSuit(m0, m1, m2, m3);
+      if (RELATIVE_SUITS.size >= RELATIVE_SUITS_MAX) RELATIVE_SUITS.clear();
+      RELATIVE_SUITS.set(k, r);
     }
+    out[suit] = r[0]; out[4 + suit] = r[1]; out[8 + suit] = r[2]; out[12 + suit] = r[3];
   }
   return String.fromCharCode(leader, ...out);
 }
 
+/** One suit's four holdings (13 bits each, packed exactly in a double) to
+ *  their renumbering. */
+const RELATIVE_SUITS = new Map<number, number[]>();
+const RELATIVE_SUITS_MAX = 200_000;
+
+function relativeSuit(m0: number, m1: number, m2: number, m3: number): number[] {
+  const out = [0, 0, 0, 0];
+  let left = m0 | m1 | m2 | m3;
+  let bit = 1;
+  while (left) {
+    const low = left & -left;
+    left ^= low;
+    if (m0 & low) out[0] |= bit;
+    else if (m1 & low) out[1] |= bit;
+    else if (m2 & low) out[2] |= bit;
+    else out[3] |= bit;
+    bit <<= 1;
+  }
+  return out;
+}
+
+/** The seat winning the cards played so far in a trick not yet complete:
+ *  `bitWinner`'s rule (see ai.py `_trick_so_far`). */
+function trickSoFar(trick: number[], trump: number, highest: boolean): number {
+  return bitWinner(trick, trump, highest);
+}
+
+function popcount(m: number): number {
+  m -= (m >>> 1) & 0x55555555;
+  m = (m & 0x33333333) + ((m >>> 2) & 0x33333333);
+  return (((m + (m >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24;
+}
+
 /** Tricks for N/S from here, both sides perfect (see ai.py `_bit_search`).
- *  The memo holds (lo, hi) bounds packed as lo * 16 + hi; `trump` is -1 in NT. */
+ *  The memo holds (lo, hi) bounds packed as lo * 16 + hi; `trump` is -1 in NT.
+ *  The value is exact whatever order the cards are tried in; the order only
+ *  decides how soon the search can stop. After the lead, the cards that leave
+ *  the trick with the seat's side so far are tried first (each group low to
+ *  high), and a position starts bounded by the tricks left, not 13. */
 function bitSearch(hands: BitHands, trick: number[], leader: number, trump: number,
   memo: Map<string, number>, alpha = -1, beta = 14, highest = false): number {
-  if (trick.length === 4) {
+  const n = trick.length;
+  if (n === 4) {
     const winner = bitWinner(trick, trump, highest);
     const won = NS_SEAT[winner] ? 1 : 0;
     const w = 4 * winner;
@@ -3336,9 +3395,14 @@ function bitSearch(hands: BitHands, trick: number[], leader: number, trump: numb
     return won + bitSearch(hands, [], winner, trump, memo, alpha - won, beta - won, highest);
   }
   let key: string | null = null;
-  if (!trick.length) {
+  let fresh = 0;
+  if (!n) {
+    const l4 = 4 * leader;
+    // Never more tricks than are left.
+    fresh = popcount(hands[l4]) + popcount(hands[l4 + 1]) + popcount(hands[l4 + 2])
+      + popcount(hands[l4 + 3]);
     key = relativeKey(leader, hands);
-    const hit = memo.get(key) ?? 13;
+    const hit = memo.get(key) ?? fresh;
     const lo = hit >> 4, hi = hit & 15;
     if (lo >= beta || lo === hi) return lo; // known exactly: never search an empty window
     if (hi <= alpha) return hi;
@@ -3346,20 +3410,17 @@ function bitSearch(hands: BitHands, trick: number[], leader: number, trump: numb
     if (hi < beta) beta = hi;
   }
   const a0 = alpha, b0 = beta;
-  const seat = (leader + trick.length) % 4;
+  const seat = (leader + n) % 4;
   const s4 = 4 * seat;
   let only = -1;
-  if (trick.length) {
+  if (n) {
     const led = ((trick[0] & 63) / 13) | 0;
     if (hands[s4 + led]) only = led;
   }
-  const ours = NS_SEAT[seat];
-  let best = ours ? -1 : 99;
-  outer:
+  const moves: number[] = [];
   for (let suit = 0; suit < 4; suit++) {
     if (only >= 0 && suit !== only) continue;
-    const held = hands[s4 + suit];
-    let mine = held;
+    let mine = hands[s4 + suit];
     if (!mine) continue;
     let rest = 0;
     for (let p = 0; p < 4; p++) if (p !== seat) rest |= hands[4 * p + suit];
@@ -3378,18 +3439,36 @@ function bitSearch(hands: BitHands, trick: number[], leader: number, trump: numb
         continue;
       }
       previous = r;
-      hands[s4 + suit] = held ^ low;
-      trick.push(seat * 64 + 13 * suit + r);
-      const v = bitSearch(hands, trick, leader, trump, memo, alpha, beta, highest);
-      trick.pop();
-      hands[s4 + suit] = held;
-      if (ours) { if (v > best) { best = v; if (best > alpha) alpha = best; } }
-      else if (v < best) { best = v; if (best < beta) beta = best; }
-      if (alpha >= beta) break outer;
+      moves.push(seat * 64 + 13 * suit + r);
     }
   }
+  let order = moves;
+  if (n && moves.length > 1) {
+    const side = seat & 1;
+    const keeps: number[] = [], loses: number[] = [];
+    for (const m of moves) {
+      trick.push(m);
+      if ((trickSoFar(trick, trump, highest) & 1) === side) keeps.push(m); else loses.push(m);
+      trick.pop();
+    }
+    order = keeps.concat(loses);
+  }
+  const ours = NS_SEAT[seat];
+  let best = ours ? -1 : 99;
+  for (const m of order) {
+    const b = m & 63, suit = (b / 13) | 0;
+    const held = hands[s4 + suit];
+    hands[s4 + suit] = held ^ (1 << (b - 13 * suit));
+    trick.push(m);
+    const v = bitSearch(hands, trick, leader, trump, memo, alpha, beta, highest);
+    trick.pop();
+    hands[s4 + suit] = held;
+    if (ours) {
+      if (v > best) { best = v; if (best > alpha) { alpha = best; if (alpha >= beta) break; } }
+    } else if (v < best) { best = v; if (best < beta) { beta = best; if (alpha >= beta) break; } }
+  }
   if (key !== null) {
-    const hit = memo.get(key) ?? 13;
+    const hit = memo.get(key) ?? fresh;
     let lo = hit >> 4, hi = hit & 15;
     if (best <= a0) hi = Math.min(hi, best);
     else if (best >= b0) lo = Math.max(lo, best);
@@ -3633,6 +3712,9 @@ export const SAMPLED_DEFENCE_LEAD = true;
 /** ...and in notrump too (ai.py SAMPLED_DEFENCE_LEAD_NT): the suit plan hands
  *  out entries for free, so it never sees a blocked suit; solved layouts do. */
 export const SAMPLED_DEFENCE_LEAD_NT = true;
+/** ...and a defender's follow, ruff or discard too (ai.py SAMPLED_DEFENCE_PLAY),
+ *  except inside the replay of partner's discards. */
+export const SAMPLED_DEFENCE_PLAY = true;
 export const SAMPLED_DEFENCE_CARDS = 8;
 /** Layouts dealt for each decision. */
 export const SAMPLED_LAYOUTS = 16;
@@ -4671,14 +4753,15 @@ function defenderSuitPlan(player: Seat, hand: Card[], trump: string | null, play
   return maxBy(mine.filter((c) => totals.get(cardKey(c)) === best), (c) => [value(c)]);
 }
 
-function lead(hand: Card[], trump: string | null, played: Card[]): Card {
+function lead(hand: Card[], trump: string | null, played: Card[],
+  partner: Card[] | null = null): Card {
   const groups = new Map<Suit, Card[]>();
   for (const c of hand) {
     if (!groups.has(c.suit)) groups.set(c.suit, []);
     groups.get(c.suit)!.push(c);
   }
   const best = maxBy(groups.keys(), (s) => [
-    -gap(s, hand, played),
+    -gap(s, hand, played, partner),
     -(isSuit(trump) && s === trump ? 1 : 0),
     groups.get(s)!.length,
     suitIndex(s),
@@ -4866,7 +4949,7 @@ function countDiscard(player: Seat, hand: Card[], trick: AnyPlay[], trump: strin
 /** Port of ai._fallback_lead: `lead`, its suit chosen from the count where it can be. */
 function fallbackLead(player: Seat, hand: Card[], trump: string | null, played: Card[],
   visible: Partial<Record<Seat, Card[]>>, tc: TableCount): Card {
-  let choice = lead(hand, trump, played);
+  let choice = lead(hand, trump, played, visible[PARTNERS[player]] ?? null);
   if (COUNT_LEAD) choice = countLead(player, hand, trump, visible, choice, tc) ?? choice;
   return choice;
 }
