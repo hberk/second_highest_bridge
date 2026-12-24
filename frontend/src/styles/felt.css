@@ -1113,6 +1113,12 @@ button { touch-action: manipulation; }
    marks under them wrap less. */
 .hv-compass.west-wide { grid-template-columns: minmax(0, 1.7fr) 84px minmax(0, 1fr); }
 .hv-compass.east-wide { grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.7fr); }
+/* On a phone a hand's marked cards pack closer, so a six- or seven-card suit
+   with two-character marks (−2) stays on one row in North's or South's box. */
+@media (max-width: 719px) {
+    .hv .hd-marked { gap: 2px 3px; }
+    .hv .dd-mark { padding: 2px 2px; }
+}
 .marks-wide .hd-marked { gap: 3px 4px; }
 .marks-wide .hd-card { min-width: 14px; }
 .marks-wide .dd-mark { padding: 1px 2px; min-width: 0; font-size: 9px; border-radius: 3px; }
