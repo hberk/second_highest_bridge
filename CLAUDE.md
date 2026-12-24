@@ -42,6 +42,7 @@ python tests/test_tenace_lead.py          # no lead into dummy's tenace; cover s
 python tests/test_belt_play_check.py      # Belt's card play report: switches, pairing, the committed baseline
 python tests/test_defence_sampled_play.py # SAMPLED_DEFENCE_PLAY and GAP_PARTNER_CARDS on deals 186 and 92
 python tests/test_play_fingerprint.py     # the replay's fingerprint: which recorded deals a robot change keeps
+python tests/test_determinism.py          # robots use no RNG or clock (K2); its twin is engine/determinism.test.ts
 ```
 
 The solver suites (`test_solver_*.py`, `test_dd_dataset.py`) are listed in
