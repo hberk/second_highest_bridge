@@ -17,8 +17,13 @@ npm run build      # the site in frontend/dist (server/cf's `npm run site` build
 
 The game, hosted on Cloudflare (https://bridge.second-highest.workers.dev, the
 `cloudflare` job): solo play needs no server and runs entirely in the browser,
-~105 KB gzipped including the deal library, plus 32 KB for the double dummy
-solver. It began as a port of a Streamlit app (`app.py`, `web/`), retired on
+236 KB gzipped (744 KB of script, 2026-12-24) with all three games' deal
+libraries, plus 16 KB of CSS and 32 KB for the double dummy solver. The six
+`data/*_deals.json` libraries are packed by the build (`compactDeals` in
+`vite.config.ts`, `src/lib/dealCodec.ts`): 52 seat letters and 20 hex trick
+counts a deal, rebuilt into the same objects when the script loads, and
+refused at build time if they wouldn't rebuild exactly; unpacked they were
+1.1 MB of the script and 143 KB gzipped. It began as a port of a Streamlit app (`app.py`, `web/`), retired on
 2026-10-21 once this one did everything it did; the Python engine stays and
 remains the reference.
 - `frontend/src/lib/engine/` is a **line-for-line TypeScript port** of
