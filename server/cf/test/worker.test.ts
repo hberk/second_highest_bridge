@@ -215,6 +215,22 @@ describe('the Cloudflare table server', () => {
     }
   });
 
+  it('a table opened as Second highest, belted plays it: forced doubles, second-highest tricks', async () => {
+    const s = await serve();
+    const { status, body } = await createTable(s.url, { origin: ORIGIN }, 'second_highest_belt');
+    expect(status).toBe(201);
+    const c = await Client.open(s.port, body.id!);
+    await c.join('Alex', 'South');
+    expect(c.view!.ruleset).toBe('second_highest_belt');
+    c.send({ type: 'deal' });
+    await c.until(() => c.view?.board?.num === 1, 'board 1');
+    const board = await playOut(c);
+    expect(board.ruleset).toBe('second_highest_belt');
+    expect(board.record?.ruleset).toBe('second_highest_belt');
+    if (board.contract) expect(board.contract.doubled).not.toBe('None');
+    else expect(board.passedOut).toBe(true);
+  });
+
   it('reconnecting with the token gets the same seat and hand back', async () => {
     const s = await serve();
     const { body } = await createTable(s.url);

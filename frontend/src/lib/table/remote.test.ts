@@ -18,7 +18,7 @@ import { RemoteTable, type SocketLike } from './remote.svelte';
 import TableView from '../views/TableView.svelte';
 import DesktopTableView from '../views/DesktopTableView.svelte';
 import RemoteView from '../views/RemoteView.svelte';
-import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
+import { BELT, BELTED, SECOND_HIGHEST } from '../engine/rulesets';
 import { setSampledCards } from '../engine/belt';
 
 /** Timers the test runs by hand. */
@@ -213,7 +213,7 @@ describe('RemoteTable', () => {
     }
   });
 
-  it('shows the table\'s game; the host switches it in the lobby, or with a rematch (BT10)', async () => {
+  it('shows the table\'s game; the host switches it in the lobby, or with a rematch (BT10, SB5)', async () => {
     setSampledCards(0);
     try {
       const server = new FakeServer();
@@ -223,11 +223,14 @@ describe('RemoteTable', () => {
       const lobby = () => render(RemoteView, { props: { table: t, onhome: () => {} } }).body;
       expect(t.ruleset).toBe(SECOND_HIGHEST);
       expect(lobby()).toContain('Second highest');
-      expect(lobby()).toContain('Switch to Buy it or belt it');
+      expect(lobby()).toContain('Change game');
+      t.pickGame(BELTED);
+      expect(t.view!.ruleset).toBe(BELTED);
+      expect(lobby()).toContain('Second highest, belted');
       t.pickGame(BELT);
       expect(t.view!.ruleset).toBe(BELT);
       expect(lobby()).toContain('Buy it or belt it');
-      expect(lobby()).toContain('Switch to second highest');
+      expect(lobby()).toContain('Change game');
       t.newBoard();
       expect(t.ruleset).toBe(BELT);
       for (let n = 0; n < 20 && playOut(t) !== 'done'; n++) t.newBoard();
@@ -429,9 +432,11 @@ describe('the claim message', () => {
     expect(parseClientMessage(JSON.stringify({ type: 'claim', id: 'a1', at: 40, tricks: 3, extra: 1 }))).toBeNull();
   });
 
-  it('parses the host\'s game pick and a rematch of either game, nothing else', () => {
+  it('parses the host\'s game pick and a rematch of any game, nothing else', () => {
     expect(parseClientMessage('{"type":"rematch"}')).toEqual({ type: 'rematch' });
     expect(parseClientMessage('{"type":"rematch","game":"belt"}')).toEqual({ type: 'rematch', game: 'belt' });
+    expect(parseClientMessage('{"type":"rematch","game":"second_highest_belt"}')).toEqual({ type: 'rematch', game: 'second_highest_belt' });
+    expect(parseClientMessage('{"type":"game","game":"second_highest_belt"}')).toEqual({ type: 'game', game: 'second_highest_belt' });
     expect(parseClientMessage('{"type":"game","game":"second_highest"}')).toEqual({ type: 'game', game: 'second_highest' });
     for (const raw of ['{"type":"game"}', '{"type":"game","game":"poker"}', '{"type":"rematch","game":1}',
       '{"type":"game","game":"belt","x":1}']) {

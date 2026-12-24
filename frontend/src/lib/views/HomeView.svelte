@@ -27,8 +27,6 @@
   const started = $derived(game.phase !== 'bidding' || game.calls.some(([p]) => p === game.mySeat));
   const live = $derived(started && !game.boardOver && game.ruleset === settings.game);
   const belt = $derived(settings.game === BELT);
-  /** Tables with friends play second highest and Belt only, for now. */
-  const friends = $derived(settings.game !== BELTED);
 </script>
 
 <div class="home">
@@ -78,7 +76,7 @@
     <button class="btn primary full huge" onclick={onplay}>{live ? `Resume board ${game.boardNum}` : 'Play'}</button>
     <button class="btn ghost full big" onclick={ontraining}>{belt ? 'Bidding training' : 'Training'}</button>
     <button class="btn ghost full big" onclick={onchallenge}>Challenge the robots</button>
-    {#if friends}<button class="btn ghost full big" onclick={onfriends}>Play with friends</button>{/if}
+    <button class="btn ghost full big" onclick={onfriends}>Play with friends</button>
     <div class="home-links">
       <button class="link-btn" onclick={onhowto}>How to play</button>
       <button class="link-btn" onclick={onhistory}>Hand history</button>
