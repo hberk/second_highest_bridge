@@ -446,7 +446,8 @@ remains the reference.
     par from `parFromTricks` (`dd/table.svelte.ts`). Challenge deals use the
     stored table at once; any other deal is solved on a tap in
     `dd/tableWorker.ts` (the wasm `value` export: one load per strain, its
-    four declarers sharing the table), 3.5 to 32 s a deal in Node here,
+    four declarers sharing the table), 3.5 to 32 s a deal in Node here
+    (3 to 58 s on three boards on a desktop with the 2026-12-23 solver),
     then kept in `shb-dd-tables-v1` (20 numbers a deal, newest 500) so it's
     never solved twice. Checked against a stored training table (`table.test.ts`).
 - **Saved games** (`frontend/src/lib/saves.ts`, `saves.test.ts`): finished
