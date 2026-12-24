@@ -15,7 +15,7 @@ each have a Belt version with its own robots and solved deals.
 
 **A third, Second highest, belted:** the second-highest card wins the trick,
 and the last seat may not pass an undoubled bid. It has its own Challenge and
-Bidding training deals; tables with friends don't play it yet.
+Bidding training deals, and tables with friends play it too.
 
 **Play with friends (beta):** on the same site, two to four people at one
 table, robots in the empty seats, by invite link and a name, no account.
@@ -91,9 +91,9 @@ How to play in the app has all three games' rules.
 Measured on the library deals:
 
 - **Card play still gives away tricks on both sides.** Scored card by card
-  against double dummy (v0.1.17-alpha, 199 library deals), the declaring side
-  gives away 1.59 tricks a board, the opening lead 0.41 and the defence after
-  it 1.54, down from 2.81, 0.40 and 2.48 at v0.1.1-alpha; 90% of boards still
+  against double dummy (v0.1.19-alpha, 199 library deals), the declaring side
+  gives away 1.49 tricks a board, the opening lead 0.41 and the defence after
+  it 1.41, down from 2.81, 0.40 and 2.48 at v0.1.1-alpha; 90% of boards still
   have at least one costly card. The endings are close to perfect, the middle
   of the hand is not. Because robots sit on both sides, those mistakes mostly cancel
   in the final score, which is why net figures look close to perfect.

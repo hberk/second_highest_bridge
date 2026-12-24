@@ -17,8 +17,13 @@ npm run build      # the site in frontend/dist (server/cf's `npm run site` build
 
 The game, hosted on Cloudflare (https://bridge.second-highest.workers.dev, the
 `cloudflare` job): solo play needs no server and runs entirely in the browser,
-~105 KB gzipped including the deal library, plus 32 KB for the double dummy
-solver. It began as a port of a Streamlit app (`app.py`, `web/`), retired on
+236 KB gzipped (744 KB of script, 2026-12-24) with all three games' deal
+libraries, plus 16 KB of CSS and 32 KB for the double dummy solver. The six
+`data/*_deals.json` libraries are packed by the build (`compactDeals` in
+`vite.config.ts`, `src/lib/dealCodec.ts`): 52 seat letters and 20 hex trick
+counts a deal, rebuilt into the same objects when the script loads, and
+refused at build time if they wouldn't rebuild exactly; unpacked they were
+1.1 MB of the script and 143 KB gzipped. It began as a port of a Streamlit app (`app.py`, `web/`), retired on
 2026-10-21 once this one did everything it did; the Python engine stays and
 remains the reference.
 - `frontend/src/lib/engine/` is a **line-for-line TypeScript port** of
@@ -85,8 +90,8 @@ remains the reference.
   (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
   tables play the game picked on Home (BT10): `RemoteView` shows it on a Game
   card at the join screen and the lobby, where the host can switch it before
-  board 1; after that "Rematch or change game" (`RematchSheet`) starts a new
-  match of either game. Tests: `beltGame.test.ts`, `table/remote.test.ts`.
+  board 1 (`GameSheet`); after that "Rematch or change game" (`RematchSheet`)
+  starts a new match of any of the three games (`GamePicker`). Tests: `beltGame.test.ts`, `table/remote.test.ts`.
 - **The third game, Second highest, belted (2026-12-23).** Second highest's
   tricks with Belt's auction (`rulesets.BELTED`, `second_highest_belt`): Home's
   wide third tile, a "Belted" chip (`GAME_CHIPS`), its own section in How to
@@ -94,8 +99,8 @@ remains the reference.
   (`data/belted_*_deals.json`, `Trainer` key `shb-training-belted-v1`); the
   training recap has Belt's doubled scores and keeps judgement points. Suit play
   is second highest's, puzzles and progress alike, since the trick rule is the
-  same. Friends' tables don't offer it yet (`TABLE_GAMES`), so Home hides Play
-  with friends. A board's `ruleset` is written by `rulesetField` for every game
+  same. Friends' tables play it too (SB5, 2026-12-24: `TABLE_GAMES` lists all
+  three). A board's `ruleset` is written by `rulesetField` for every game
   but second highest; code asks `highestWins` or `forcedDouble`, not the game.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the
@@ -446,7 +451,8 @@ remains the reference.
     par from `parFromTricks` (`dd/table.svelte.ts`). Challenge deals use the
     stored table at once; any other deal is solved on a tap in
     `dd/tableWorker.ts` (the wasm `value` export: one load per strain, its
-    four declarers sharing the table), 3.5 to 32 s a deal in Node here,
+    four declarers sharing the table), 3.5 to 32 s a deal in Node here
+    (3 to 58 s on three boards on a desktop with the 2026-12-23 solver),
     then kept in `shb-dd-tables-v1` (20 numbers a deal, newest 500) so it's
     never solved twice. Checked against a stored training table (`table.test.ts`).
 - **Saved games** (`frontend/src/lib/saves.ts`, `saves.test.ts`): finished

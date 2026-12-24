@@ -65,6 +65,11 @@ export interface TableSource {
   readonly history: HistoryRecord[];
   readonly challengeLog: ChallengeLogEntry[];
   readonly passedOutCount: number;
+  /** Solo only: a robot's call or card threw and the board stopped (E11). */
+  readonly robotError?: string | null;
+  /** The error came while grading a finished Challenge board. */
+  readonly robotErrorGrading?: boolean;
+  robotErrorDetails?(): Record<string, unknown>;
   whoseTurn(): Seat | null;
   cardCount(p: Seat): number;
   humanBids(call: string, alert?: string): void;

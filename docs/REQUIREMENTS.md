@@ -14,7 +14,11 @@ and on 2026-12-19 with PRs #86 and #88 (v0.1.13 and v0.1.14-alpha): the
 sampled search for declarer and the defence, passed-out boards in History,
 the board in play kept across a reload (**P11**) and the Hint in Bidding
 training (**T8**); and on 2026-12-22 from the v0.1.17-alpha branch: Buy it
-or belt it's rows (**BT1-BT12**, the open ones approved the same day), every open row checked against the code.
+or belt it's rows (**BT1-BT12**, the open ones approved the same day), every open row checked against the code;
+and on 2026-12-24 after PRs #94-#96 (v0.1.17 to v0.1.19-alpha): the third
+game, Second highest, belted (**SB1-SB4**), the robots' slowest cards
+(**K4**), tricks 1-2 solved in the background (**A3**), the app's faster
+search (**K9**) and the CI split (**E5**).
 **The priorities are a proposal until the user confirms them.**
 
 How this file relates to the others:
@@ -42,7 +46,7 @@ asked about, not planned. **Declined**: settled, don't re-propose.
 The open requirements, highest first (a proposal, 2026-11-24). Since
 2026-11-04 most robot work has come from boards the user played and flagged,
 fixed and measured head to head, then shipped in one combined PR per batch
-(v0.1.1 to v0.1.14-alpha). This list is what stays open around that loop.
+(v0.1.1 to v0.1.19-alpha). This list is what stays open around that loop.
 
 1. **K7** Card play gives away tricks on both sides: 1.59 a board for the
    declaring side, 0.41 on the opening lead and 1.54 for the defence after it
@@ -62,12 +66,12 @@ fixed and measured head to head, then shipped in one combined PR per batch
    next is ranking the gaps by points lost rather than by count. 1.5 (systems after
    our 1NT overcall) remains; 1.4 (the overcaller's second call) was checked
    2026-12-22 and needs no rule.
-3. **A3** Tricks 1-2 of the analysis solved in the background and saved with
-   the board: mockups approved and built 2026-12-23, in the next combined PR.
-4. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
-5. **E8** (P2) Robot fixes picked from shared boards: first the script that
+3. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
+4. **E8** (P2) Robot fixes picked from shared boards: first the script that
    finds and traces where the robots lost on them (paused: the user asked for
    no new big-loss hunt on 2026-12-17, and 169 boards are still few).
+
+Proposed 2026-12-24, from a systems check of this file (every row's check re-verified against the code; nothing here is approved yet): **E2** is not met any more (318 KB gzipped, not 105), and new rows for what the file didn't cover: version skew across a deploy (**E9**), a post-deploy check and rollback (**E10**), a robot error in solo (**E11**), one version everywhere (**E12**), tests for the review-only guardrails (**E13**), a size budget (**E14**), dependencies (**E15**), the Cloudflare allowance (**E16**), the test list (**E17**), the three games under every P0 row (**R7**), accessibility beyond colour (**U11**), supported browsers (**U12**), first-load time (**U13**) and an idle human at a table (**MP13**).
 
 Approved 2026-12-22: Belt's open rows (**BT8**, Belt's own bidding system,
 first; then **BT9**
@@ -94,7 +98,16 @@ Hint (**T8**) and the picks from the 2026-12-12 UI review. In v0.1.15-alpha
 (PR #89): penalty doubles of a slam out of nowhere and of their 3NT. In
 v0.1.16-alpha: Buy it or belt it, a second game on ordinary bridge rules
 where every contract ends doubled (solo, Belt Challenge and Belt Bidding
-training), and the training history.
+training), and the training history. In v0.1.17-alpha (PR #94): try
+another line in History (**A7**), the tricks counted in Suit play and the
+1NT rebid, 1♦ raise and misfit-double bidding rules. In v0.1.18-alpha (PR
+#95): Belt's own bidding system, recap, Friends tables, Suit play and play
+report (**BT8-BT12**), the bid pad off the main thread (**U8**) and the
+slow tests fixed (**E5**, partly). In v0.1.19-alpha (PR #96): Second
+highest, belted (**SB1-SB4**), the slowest cards (**K4**) and the search
+from trick 5 (**K7**, partly), the app's faster search (**K9**), tricks 1-2
+in the background (**A3**), How to play on the table's felt (**U7**) and
+the Python tests split over three CI jobs (**E5**, partly).
 
 ## 1. Rules and scoring
 
@@ -106,6 +119,7 @@ training), and the training history.
 | R4 | Dealer and vulnerability rotate by board number as in duplicate | P0 | Met | `test_bidding.py` |
 | R5 | Complete duplicate scoring: partscores, games, slams, doubled and redoubled, overtricks, undertricks, vulnerability | P0 | Met | `test_scoring.py`, scoring fixtures |
 | R6 | The web app's engine gives exactly the Python engine's results: calls, alerts, cards, scores, floats included | P0 | Met | `engine.test.ts` against fixtures CI regenerates |
+| R7 | Each board's game is fixed at the deal and every rule, score, robot and analysis of it follows that game: a board stored without one is second highest. The P0 rows above hold in each of the three games, each with its own test | P0 | Met (re-checked 2026-12-24): tricks `test_belt.py`, `test_belted.py`; scores and par `test_belt_challenge.py`, `test_belted.py`; engine parity covers all three (`export_ts_fixtures.py` writes Belt and belted fixtures); tables `core.test.ts` | as listed |
 
 ## 2. Playing a board
 
@@ -131,7 +145,7 @@ training), and the training history.
 | B1 | Every call is explained before you make it (two taps), from what the robots mean by it | P1 | Met | `BidPad`, `meanings.test.ts` |
 | B2 | When GIB has no rule, the fallback doesn't misread the auction; close the measured handoff gaps | P1 | Partial: 1.1, 1.2 done; the 2026-11-04 gap analysis answered the passes with no meaning (`RESPONSIVE_ANSWER`); survey rerun 2026-11-24 (14.5% of calls, 49% of boards), and from it 1.3 (`PREEMPT_RAISE_GAME_JUDGE`), the reopening double's answer (`REOPENING_DOUBLE`) and opener's rebid over their overcall (`OPENER_OVERCALL_REBID`); 2026-12-07: the survey lists only real gaps (`gib_handoffs.py gaps`: 4,547 of 5,092 handoffs), and the doubled pre-empt raise, 5M over their four-level jump and core Lebensohl over their doubled weak two shipped; three rules from expert calls at the gaps (championship replay) shipped: the doubleton and three-level reopening doubles and responder's balancing double; 2026-12-08: Lebensohl after our 1NT overcall and their suit bid shipped (`gib.NT_OVERCALL_LEBENSOHL`); 2026-12-15: from expert calls at the gaps on the USBC vugraph deals, the doubler runs from their redouble and opener names a lower fourth suit over their overcall; 2026-12-22: the overcaller's second call (1.4) checked: after partner's single raise the robot's pass is right (every game try tried lost, 70 solved spots), and the partner-passed spots are the measured rebid-alone rule; one false alert found and fixed (`ai.CUEBID_NO_SUIT_ALERT`); still open: 1.5, systems after our 1NT overcall | `research/gib_handoffs.py`, BIDDING.md |
 | B3 | Robots reach makeable games: bid game on a known fit, with shortness counted. Measured head to head, never from one side | P1 | Met (2026-10-24). LoTT and fit count (+4.66 a board, PR #22); shortness +2.62 (PR #26); game by points (3NT at 32, majors 26, 4M over 3NT) +6.78, the jack at 1 +1.17 (PR #28). Slam: settled as not paying here, see Declined | `research/gib_h2h.py`, BIDDING.md |
-| B4 | Alerts state what a call shows, true of the hand, from the auction and call only, under 70 characters; pass reasons hidden while the board is live | P0 | Met | machine-checked, ARCHITECTURE.md |
+| B4 | Alerts state what a call shows, true of the hand, from the auction and call only, under 70 characters; pass reasons hidden while the board is live. In all three games | P0 | Met | length and truth: `test_bidding_calibration.py`, `test_belt_bidding.py`, `test_belt_robots.py`, `test_belted.py`; `cleanAlert` caps a typed alert (`lin.test.ts`); ARCHITECTURE.md |
 | B5 | You can alert your own calls; the text is cleaned and escaped | P1 | Met | `cleanAlert`, `lin.test.ts` bans `{@html}` |
 | B6 | GIB stays the system; the old one only as fallback (`ai.USE_GIB`) | P0 | Met | the GIB guardrail in CLAUDE.md |
 | B7 | Robots compete and double correctly in contested auctions: of 6,356 library contracts 2,960 fail double dummy and 28 were doubled; a perfect-knowledge doubling ceiling is ~117 a board. Measured head to head on fresh deals | P1 | Met (2026-11-22): the penalty double where X is free (+4.34, PR #30); converting partner's reopening, negative and balancing doubles with length and honours in their suit (the trap pass, `WEAK_TWO_X_PENALTY`); the penalty double counts long trumps and the fit (`PENALTY_TRUMP_JP`, `PENALTY_FIT_JP`); a double of their constructive game is for penalty (`GAME_PENALTY_X`). Each a row in ROBOT_PROGRESS | `research/gib_fresh_h2h.py`, ROBOT_PROGRESS |
@@ -142,15 +156,15 @@ training), and the training history.
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
-| K1 | Robots see only what a player at the table would: their hand, dummy once down, the auction, cards played | P0 | Met | CHALLENGE.md; the opening leader doesn't see dummy |
-| K2 | Robot play is deterministic for a deal: no RNG in `ai.py` | P0 | Met | the determinism guardrail |
+| K1 | Robots see only what a player at the table would: their hand, dummy once down, the auction, cards played. In all three games | P0 | Met | `test_play_information.py` (the opening leader never sees dummy, show-outs, lengths from alerts); CHALLENGE.md |
+| K2 | Robot calls and cards are deterministic for a deal: no RNG in `ai.py`, `gib.py`, `belt.py` or `belt_bidding.py`, so the robot table, the bench's hash and the fixtures cannot drift | P0 | Met (re-checked 2026-12-24: none of the four imports `random`), held by `test_determinism.py` and `engine/determinism.test.ts` since 2026-12-24 (E13) | the determinism guardrail in CLAUDE.md; E13's tests |
 | K3 | Robots search the endgame single dummy from 5 cards | P1 | Met (PR #23, +22.8 a board) | `DEEP_ENDGAME_CARDS`, ROBOT_PROGRESS |
-| K4 | The robots' slowest cards are fast enough not to notice, playing the same cards. On the phone profile (`npm run bench:phone` in `server/`: Chromium, CPU 4x slower, 100 boards), the robots' cards between two of yours take under 0.5 s at p95, under 1 s at p99, and never over 3 s; at a table (`npm run bench`, 200 boards), a robot card fits the 600 ms pacing at p99. A speed-up never changes a call or a card (the bench's hash) | P1 | Met (2026-12-23), in all three games. Phone profile: wait p95 0.17 s, p99 0.67 s, worst 1.7 s (from 1.2 / 3.7 / 15.6 s), with the robots searching from trick 5 since (K7; from trick 6 as before it was 0.11 / 0.59 / 1.7); Belt 0.13 / 0.66 / 1.6 s (from 2.2 / 9.7 / 50 s); Second highest, belted 0.17 / 0.79 / 2.1 s. Tables: card p99 52 ms, worst 0.36 s (belted 43 ms, 0.68 s). A new double dummy solver, and the engine's repeated work around it | MULTIPLAYER_PLAN "What a robot costs", SOLVER.md "The Rust engine" |
+| K4 | The robots' slowest cards are fast enough not to notice, playing the same cards. On the phone profile (`npm run bench:phone` in `server/`: Chromium, CPU 4x slower, 100 boards), the robots' cards between two of yours take under 0.5 s at p95, under 1 s at p99, and never over 3 s; at a table (`npm run bench`, 200 boards), a robot card fits the 600 ms pacing at p99. A speed-up never changes a call or a card (the bench's hash) | P1 | Met (v0.1.19-alpha), in all three games. Phone profile: wait p95 0.17 s, p99 0.67 s, worst 1.7 s (from 1.2 / 3.7 / 15.6 s), with the robots searching from trick 5 since (K7; from trick 6 as before it was 0.11 / 0.59 / 1.7); Belt 0.13 / 0.66 / 1.6 s (from 2.2 / 9.7 / 50 s); Second highest, belted 0.17 / 0.79 / 2.1 s. Tables: card p99 52 ms, worst 0.36 s (belted 43 ms, 0.68 s). A new double dummy solver, and the engine's repeated work around it | MULTIPLAYER_PLAN "What a robot costs", SOLVER.md "The Rust engine" |
 | K5 | Search from 6 cards (+26.8 a board measured) | P2 | Open; proposed 2026-12-22 to fold into K7: since v0.1.13-alpha the sampled search (`ai.SAMPLED_SEARCH`, WASM in the app) solves up to 16 layouts for declarer and the defence, from 9 cards since 2026-12-23, which covers the six-card endgame. What was written before: 4.6 s a board, worst move 17.5 s on a desktop (the TS search, every layout of the unseen cards, ~900 at six cards). A worker alone stops the stutter, not the wait. Since 2026-12-23 the app's five-card endgame runs on the WASM solver, every layout in one call: six cards take a board from 133 to 207 ms at the median there, the slowest card 1.4 s (Node). What they add over the sampled search isn't measured | ROBOT_PROGRESS, CHALLENGE.md |
 | K6 | Defenders lead and return on what they can know: partner's bid suit, a planned suit, a return for partner's ruff, partner's short lead read by counting | P1 | Met (PRs #31, #32: +12.2 and +1.52 a board); `_gap` no longer counts declarer's dummy as a defender's hand (`GAP_PARTNER_CARDS`, 2026-12-23: 16 first changed cards better, none worse) | ROBOT_PROGRESS, `card_play_seated.py` |
 | K7 | Card play close to double dummy for both sides, reported as tricks given away a board per side (never a net figure, where the sides cancel), in every combined PR | P1 | Partial: declaring side 1.49, opening lead 0.41, defence 1.41 (v0.1.19-alpha), from 2.81 / 0.40 / 2.48 at v0.1.1-alpha; 90% of boards have a costly card | `research/robot_line_report.py`, ROBOT_PROGRESS "Card play, mistakes added up" |
 | K8 | Every card-play rule reads one count of what its seat has seen (the table count), and that count is true of the deal | P1 | Met (v0.1.4-alpha) | `test_table_count.py` |
-| K9 | The web app's robots use the faster search the Python robots got on 2026-12-22: the position memory drops its older half when full instead of being wiped, holds more, and tries trick-keeping cards first (identical cards, 3x faster replay, slow deals 5-20x) | P2 | Met 2026-12-23 (branch ysmvu6): ported, same cards (301 web tests); the position memory stays 600,000 for phones and drops its older half. At the table (benchw, 100 boards, WASM solver) a board's median 1,281 -> 1,160 ms, worst card 2.2 s either way, retained heap 85 MB either way: the slow cards are not the endgame search | CHALLENGE.md "Measuring card play" |
+| K9 | The web app's robots use the faster search the Python robots got on 2026-12-22: the position memory drops its older half when full instead of being wiped, holds more, and tries trick-keeping cards first (identical cards, 3x faster replay, slow deals 5-20x) | P2 | Met (v0.1.19-alpha): ported, same cards (301 web tests); the position memory stays 600,000 for phones and drops its older half. At the table (benchw, 100 boards, WASM solver) a board's median 1,281 -> 1,160 ms, worst card 2.2 s either way, retained heap 85 MB either way: the slow cards are not the endgame search | CHALLENGE.md "Measuring card play" |
 
 ## 5. Challenge mode
 
@@ -217,11 +231,11 @@ judgement points. Design: Claude Doc "Second highest, belted: design".
 
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
-| SB1 | Tricks by the second-highest card, auctions by Belt's forced double, duplicate scoring; par as Belt's (failing contracts doubled, making ones redoubled) on second highest's double dummy | P1 | Built (branch f2e58i) | `tests/test_belted.py` |
-| SB2 | Home's third tile picks it; the board carries its ruleset (live save, History, LIN `gm`, shares), a "Belted" chip, the felt's forced-call note; How to play explains it | P1 | Built (branch f2e58i), from the approved mockups | `beltGame.test.ts`, `howto.test.ts` |
-| SB3 | Its robots bid Belt's system counting judgement points (`belt.BELTED_OWN_SYSTEM`), measured head to head against GIB with the forced double before it goes on; they play second highest's cards, the forced double read as nothing | P1 | Built, on (+0.8 IMPs a board on 2,000 fresh deals, owner 2026-12-23) | `test_belted.py`, `beltBidding.test.ts` |
-| SB4 | Challenge and Bidding training on solved deals, with their own logs; Suit play is second highest's | P1 | Built; 200 solved deals each (`solve_belt_deals.py --game second_highest_belt`, resumable to extend) | `test_belted.py` |
-| SB5 | Friends tables play it | P2 | Open (tables play second highest and Belt: `TABLE_GAMES`) | |
+| SB1 | Tricks by the second-highest card, auctions by Belt's forced double, duplicate scoring; par as Belt's (failing contracts doubled, making ones redoubled) on second highest's double dummy | P1 | Met (v0.1.19-alpha) | `tests/test_belted.py` |
+| SB2 | Home's third tile picks it; the board carries its ruleset (live save, History, LIN `gm`, shares), a "Belted" chip, the felt's forced-call note; How to play explains it | P1 | Met (v0.1.19-alpha), from the approved mockups | `beltGame.test.ts`, `howto.test.ts` |
+| SB3 | Its robots bid Belt's system counting judgement points (`belt.BELTED_OWN_SYSTEM`), measured head to head against GIB with the forced double before it goes on; they play second highest's cards, the forced double read as nothing | P1 | Met (v0.1.19-alpha), on (+0.8 IMPs a board on 2,000 fresh deals, owner 2026-12-23) | `test_belted.py`, `beltBidding.test.ts` |
+| SB4 | Challenge and Bidding training on solved deals, with their own logs; Suit play is second highest's | P1 | Met (v0.1.19-alpha); 200 solved deals each (`solve_belt_deals.py --game second_highest_belt`, resumable to extend) | `test_belted.py` |
+| SB5 | Friends tables play it | P2 | Met (v0.1.20-alpha): Home's Play with friends, the host's Change game and Rematch offer all three games | `core.test.ts`, `worker.test.ts` |
 
 ## 6. History and analysis
 
@@ -229,7 +243,7 @@ judgement points. Design: Claude Doc "Second highest, belted: design".
 |---|---|---|---|---|
 | A1 | Every finished board is kept and can be replayed card by card, with all four hands | P1 | Met | `saves.ts`, HistoryView |
 | A2 | Double dummy in the replayer: each legal card's outcome, signed and coloured; tricks 3-13 at once | P1 | Met | `dd.test.ts` against the Python solver |
-| A3 | Tricks 1-2 of the analysis without waiting at the replayer: solved in a background worker when the board ends, saved with the board, resumed on reopen (the user's choice, 2026-10-24) | P1 | Met (2026-12-23, next combined PR): a worker solves them from the moment the board ends, kept in localStorage, resumed on reopen | `early.test.ts` |
+| A3 | Tricks 1-2 of the analysis without waiting at the replayer: solved in a background worker when the board ends, saved with the board, resumed on reopen (the user's choice, 2026-10-24) | P1 | Met (v0.1.19-alpha): a worker solves them from the moment the board ends, kept in localStorage, resumed on reopen | `early.test.ts` |
 | A4 | Export and import boards as BBO LIN; hostile or non-variant input refused, as Python refuses it | P1 | Met | `lin.test.ts`, `lin_hostile.json` |
 | A5 | The analysis never shows a wrong value: no fallback, a smaller table only costs time | P0 | Met | `dd.test.ts` runs with 7 entries |
 | A6 | History shows each board's double dummy tricks per strain, a row per declarer with the contract's cell boxed, and par (challenge deals at once, others solved on a tap and kept on the device) | P1 | Met (v0.1.7-alpha, per declarer v0.1.8-alpha) | `dd.test.ts`, `game.test.ts` |
@@ -245,10 +259,13 @@ judgement points. Design: Claude Doc "Second highest, belted: design".
 | U4 | A desktop layout from 1200px, from the same table model | P2 | Met | `game.test.ts` renders both |
 | U5 | Browser back and the phone's back swipe move between screens | P1 | Met | URL hash routing |
 | U6 | History and Challenge in the Felt style, not the old busy layout | P1 | Met (2026-10-23, approved from phone screenshots) | `HistoryView`, `ChallengeView`, `game.test.ts` |
-| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Met 2026-12-23 (approved from phone screenshots): every game's tricks on `TrickFelt`, the winner ringed and tagged Wins; `FeltTable` removed | `howto.test.ts` |
+| U7 | How to play draws its examples like the table (`TrickFelt`) | P2 | Met (v0.1.19-alpha; approved from phone screenshots): every game's tricks on `TrickFelt`, the winner ringed and tagged Wins; `FeltTable` removed | `howto.test.ts` |
 | U8 | No stutter when the bid pad opens (bid meanings off the main thread if needed) | P2 | Met 2026-12-22: measured 0.9 s typical, 4.3 s worst at 4x CPU, so the sample now runs in a Web Worker (`meaningsWorker.ts`); no long task left | FRONTEND.md |
 | U9 | Colours readable for colour-blind players: four-colour deck, WCAG AA inks, double dummy values signed as well as coloured | P1 | Met | `settings.svelte.ts` |
 | U10 | UI changes are approved from a phone screenshot before they're built | P0 (process) | Met since 2026-10-22 | the user's rule |
+| U11 | Usable without perfect sight or aim, beyond colour (U9): every button and card has an accessible name a screen reader can say, tap targets at least 44 px, and the table still fits with the phone's text size one step larger | P2 | Open, proposed 2026-12-24: 127 `aria-` attributes in the components, never audited; no check | proposed: an audit, then a rule in `game.test.ts` for names |
+| U12 | It runs on the phones and browsers people have: iOS Safari and Chrome on Android from the last three years, desktop Chrome, Edge, Firefox and Safari; where something it needs is missing (WebAssembly, Web Workers, storage), it says what, rather than breaking | P1 | Partial: the workers fall back to the main thread (`typeof Worker`), storage failures are survived (S1), and a solver that fails to load is asked for again; nothing says which browsers are supported, and nothing tests one without WebAssembly | proposed: a supported-browsers line in FRONTEND.md and a no-WebAssembly test |
+| U13 | The first board starts fast on a mid-range phone: from tapping the link to a hand on the screen under 3 s on a 4x slower CPU and a fast 3G connection | P2 | Open, not measured (E2's size is the main cost) | proposed: `bench:phone` gains a cold-load run |
 
 ## 7b. Multiplayer
 
@@ -272,6 +289,7 @@ the ones the plan proposed for this file, with what holds them today.
 | MP10 | Solo, Challenge, Training and History send nothing while a board is played. The live site sends only an anonymous visit beacon at page load and, once a board is over and only with Share finished boards on, that board's record (S5) | P0 | Met (2026-11-28) | `offline.test.ts` traps every way out of the page while whole boards are played, and lists every place in `src/` that can reach the network; the CSP (`server/cf/_headers`) allows only the site and the table socket |
 | MP11 | When Cloudflare's free daily allowance runs out, a table rests and says when it is back, in the reader's time; idle tables close and expire | P1 | Met | `worker.test.ts`, `remote.test.ts` |
 | MP12 | A running score across a table's boards, and a rematch | P2 | Met (2026-12-07) | The result screen shows each side's points this match, board by board; the host's Rematch deals board 1 again with the score at 0. `core.test.ts` ("the running score and the rematch"), `remote.test.ts` |
+| MP13 | A human who stops playing doesn't hold the table: after a set time with the table waiting on them, the others can hand the seat to a robot (MP7 covers a player who leaves, not one who stays connected and idle) | P2 | Open, proposed 2026-12-24: not asked for yet | |
 
 ## 8. Saved games and privacy
 
@@ -288,13 +306,22 @@ the ones the plan proposed for this file, with what holds them today.
 | id | requirement | pri | status | how we know |
 |---|---|---|---|---|
 | E1 | One site, https://bridge.second-highest.workers.dev, deployed from main: solo play is static files in the page, tables a Worker beside them. GitHub Pages and the homelab retired 2026-11-22 | P0 | Met | `pages.yml`, `cloudflare` job |
-| E2 | Small: ~105 KB gzipped plus 32 KB of solver | P1 | Met | `npm run build` |
+| E2 | Small: the page a phone loads first stays light. Was "~105 KB gzipped plus 32 KB of solver" (2026-10-27) | P1 | Partial (2026-12-24): the main script is 236 KB gzipped (744 KB raw), CSS 16 KB, the solver 32 KB. It was 318 KB (1.49 MB raw) until the six deal libraries (Challenge and Training for three games) were packed by the build (`dealCodec.ts`: the same objects, a fifth of the bytes); they are about 63 KB of it now, all loaded whichever game is played. Loading each only when its game opens would save most of that, but Training builds all three games' boards at start-up, so it needs that reworked first. No check catches growth (E14) | `npm run build`'s size report; `dealCodec.test.ts` (every library rebuilds exactly) |
 | E3 | The solver's memory capped for phones (69 MB; 102 MB until 2026-12-23) | P0 | Met | `TABLE_LIMIT` |
 | E4 | Every string the app shows is escaped; no `{@html}` | P0 | Met | `lin.test.ts` |
-| E5 | The Python, TS, server and Cloudflare suites pass, CI under 30 minutes, no flaky tests | P1 | Partial: at risk 2026-12-22: `game.test.ts` "plays free boards" takes 52-58 s against its 60 s limit, and the cf `boards.test` 10 ms timing check fails under load; before that, no known flaky test (2026-10-26: `test_the_evaluation_is_on_the_trick_scale` seeded); since PR #80 (2026-12-02) CI skips the fixture export and the Python suite when no Python-side file changed: about 12 min then, about 40 min cold, which every merge that changes Python still is | `tests/run_all.py`, `npm test` in `frontend/`, `server/`, `server/cf/` |
+| E5 | The Python, TS, server and Cloudflare suites pass, CI under 30 minutes, no flaky tests | P1 | Partial: no known flaky test since v0.1.18-alpha (the limits of `game.test.ts` "plays free boards" sized by boards played, the cf `boards.test` timing check taken on its fastest run); since v0.1.19-alpha the Python suite runs as three parallel jobs (`run_all.py` takes file names; about 20 min, was 29-50), but a cold build job (fixtures 22-37 min, `npm test` 17-24) is still over 30 min. Before that, no known flaky test (2026-10-26: `test_the_evaluation_is_on_the_trick_scale` seeded); since PR #80 (2026-12-02) CI skips the fixture export and the Python suite when no Python-side file changed: about 12 min then, about 40 min cold, which every merge that changes Python still is | `tests/run_all.py`, `npm test` in `frontend/`, `server/`, `server/cf/` |
 | E6 | A robot change is measured head to head and recorded in ROBOT_PROGRESS, kept or not | P0 (process) | Met | ROBOT_PROGRESS.md |
 | E7 | No one can spend the site's free Cloudflare allowance for everyone: 60 requests a minute an address on every Worker path, at most 50 new tables a day, shared boards at most 120 an hour an address and 20,000 a day; the address is used only for the limits, never stored (the security scan, 2026-12-02) | P0 | Met (v0.1.11-alpha) | `worker.test.ts`, `boards.test.ts`; `server/cf/src/limiter.ts` |
 | E8 | Robot fixes are also picked from shared boards (S5), not only from boards the user flags: a script pulls them from D1, finds where the robots lost (the call where their auction parts from the player's, the card where their double dummy result drops; solo boards replayed and solved offline), groups the losses by auction pattern or play situation and ranks the groups by points lost times frequency. Each top group then goes through the usual loop: traced to its rule, the user approves the bridge, measured head to head (the user's OK, 2026-12-07) | P2 | Open: 24 boards so far (STATS, 2026-12-07), too few to rank; until a few hundred, the script lists each new losing board, traced, once a week | `npm run boards` in `server/cf`, the `stats` branch's STATS.md |
+| E9 | A page left open across a deploy keeps working or says to reload, and nothing older is lost: saves from every earlier release load (the save carries a version, and a change to it comes with a migration and a test that loads an older save); a table refuses an older client by `PROTOCOL_VERSION` with "reload the page"; a shared board from an older build is graded under its own ruleset or refused, never graded wrongly | P1 | Partial: the save's `version: 1` and the table's version check exist (`server/src/tables.ts`), but no test loads a save written by an earlier release, and a save version change has no migration path yet | proposed: frozen saves from past releases in `saves.test.ts` |
+| E10 | Every deploy of main is checked on the live site, and a bad one can be undone in minutes: after the `cloudflare` job, a check loads the page and its security headers, every script and worker, the solver's `.wasm`, and the table server's health, at the commit just deployed, read-only (no board played, no visit sent, so players' counts stay theirs); the way back is written down | P1 | Met (v0.1.20-alpha): `server/cf/smoke.mjs` runs after the deploy, retrying for a minute; rollback with `wrangler rollback`, then fix forward (MULTIPLAYER_PLAN "When a deploy goes wrong") | the `Check the live site` step in `pages.yml`; checked against `wrangler dev` |
+| E11 | A robot that throws never leaves a player stuck. At a table the error is logged (`robot_error`) and the table says to start a new one; solo, the board stops with a message, the next board can be dealt, and the last five errors are kept on the device with the board's cards and calls, to copy into a problem report | P1 | Met (v0.1.20-alpha, screen approved from a phone screenshot): covers a robot's call, card and the Challenge grading run, in both layouts. Bidding training and Suit play have no guard | `robotError.test.ts` (robots mocked to throw); `server/src/tables.ts` for tables |
+| E12 | One version everywhere: `frontend/`, `server/` and `server/cf/` `package.json`, the CHANGELOG's top entry and the version line in Settings agree | P2 | Met by hand in each combined PR; no test compares them | proposed: a test in `offline.test.ts`, which already reads `package.json` |
+| E13 | The guardrails that only review held get a test: no RNG or clock in the robot modules (K2), like the one that holds `hands_for` (`test_challenge.py`, "does not disturb the global random state") | P1 | Met (v0.1.20-alpha) | `tests/test_determinism.py` (`ai.py`, `gib.py`, `belt.py`, `belt_bidding.py`, `meanings.py`: no `random`, `time`, `secrets`, `uuid`, no sampling on a deadline); `engine/determinism.test.ts` for the TS robots |
+| E14 | The size of what a phone loads is checked in CI against a budget, so growth is seen when it happens (E2) | P2 | Open | proposed: a budget check after `npm run build` in `pages.yml` |
+| E15 | Dependencies stay current and safe: a Dependabot alert is triaged within a week (fixed or dismissed with a reason), and a dependency PR that fails CI is fixed or closed rather than left open | P2 | Partial: the frontend dependency PR failed CI on 2026-12-23 and is open; alert #7 (deepmerge) is waiting on the owner's dismissal | Dependabot on GitHub |
+| E16 | The free Cloudflare allowance is watched before it runs out: the daily report shows D1's size and rows written against the Free plan (5 GB, 100,000 rows a day) and the Worker's requests a day | P2 | Open: STATS.md counts boards, not use against the limits | proposed: `boards.yml` adds the figures from Cloudflare's GraphQL analytics |
+| E17 | Every Python test file runs in CI and is listed where its area is documented | P2 | Met for CI (`run_all.py` finds every `tests/test_*.py`); re-checked 2026-12-24: every file is listed in CLAUDE.md or SOLVER.md | `tests/run_all.py` |
 
 ## Later
 

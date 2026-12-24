@@ -23,6 +23,7 @@
   import TableScore from '../components/TableScore.svelte';
   import ClaimSheet from '../components/ClaimSheet.svelte';
   import RematchSheet from '../components/RematchSheet.svelte';
+  import RobotStopped from '../components/RobotStopped.svelte';
 
   let { game, onreview }: { game: TableSource; onreview?: () => void } = $props();
 
@@ -116,6 +117,9 @@
   {/if}
 {/snippet}
 
+{#if game.robotError}
+  <div class="dk-table"><div style="display: flex; flex-direction: column; gap: 16px; max-width: 420px; margin: 40px auto;"><RobotStopped {game} /></div></div>
+{:else}
 <div class="dk-table">
   <!-- ── Board facts ─────────────────────────────────────────────────────── -->
   <div class="dk-strip">
@@ -309,6 +313,7 @@
     </aside>
   </div>
 </div>
+{/if}
 
 <RematchSheet open={rematchOpen} {game} onclose={() => (rematchOpen = false)} />
 <ClaimSheet open={claimOpen} model={m} onclose={() => (claimOpen = false)} />

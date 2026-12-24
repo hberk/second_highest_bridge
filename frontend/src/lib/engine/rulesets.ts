@@ -14,12 +14,18 @@ export type Ruleset = typeof SECOND_HIGHEST | typeof BELT | typeof BELTED;
 export const RULESETS: readonly Ruleset[] = [SECOND_HIGHEST, BELT, BELTED];
 export const DEFAULT_RULESET: Ruleset = SECOND_HIGHEST;
 
-/** The games a table with friends plays (Second highest, belted: not yet). */
-export const TABLE_GAMES: readonly Ruleset[] = [SECOND_HIGHEST, BELT];
+/** The games a table with friends plays: all three. */
+export const TABLE_GAMES: readonly Ruleset[] = [SECOND_HIGHEST, BELT, BELTED];
 
 /** Each game's name, as Home shows it. */
 export const GAME_NAMES: Record<Ruleset, string> = {
   [SECOND_HIGHEST]: 'Second highest', [BELT]: 'Buy it or belt it', [BELTED]: 'Second highest, belted',
+};
+/** Each game's rule in one line, under its name on Home and at a table. */
+export const GAME_RULES: Record<Ruleset, string> = {
+  [SECOND_HIGHEST]: 'The second-highest card takes the trick.',
+  [BELT]: 'Normal bridge. Every contract ends doubled.',
+  [BELTED]: 'The second-highest card wins. Every contract ends doubled.',
 };
 /** The chip by a board's title: none for second highest. */
 export const GAME_CHIPS: Record<Ruleset, string | null> = {

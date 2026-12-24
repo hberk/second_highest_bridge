@@ -336,7 +336,7 @@
       {:else if table.running}
         <p class="caption">Working out tricks… {Object.keys(table.tricks).length} of 5 strains</p>
       {:else if !table.done}
-        <button class="chip-btn" onclick={solveTable}>Show tricks and par · 1–3 min</button>
+        <button class="chip-btn" onclick={solveTable}>Show tricks and par · up to a minute</button>
       {:else}
         <p class="caption">Tricks double dummy by declarer{#if par?.strain}; par is bold{/if}{#if hb?.contract && !hb.passed_out}{par?.strain ? ',' : ';'} the contract played is boxed{/if}.</p>
       {/if}
@@ -399,7 +399,7 @@
       <!-- Not yet asked for: the tricks-and-par button waits in the result
            card, so the deal starts higher up; once asked, it has its card. -->
       {#if table && !table.done && !table.running && !table.error}
-        <button class="chip-btn hv-par-btn" onclick={solveTable}>Show tricks and par · 1–3 min</button>
+        <button class="chip-btn hv-par-btn" onclick={solveTable}>Show tricks and par · up to a minute</button>
       {/if}
     </section>
     {#if table && (table.done || table.running || table.error)}{@render ddTable()}{/if}

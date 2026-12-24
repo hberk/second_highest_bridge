@@ -20,6 +20,7 @@
   import TableScore from '../components/TableScore.svelte';
   import ClaimSheet from '../components/ClaimSheet.svelte';
   import RematchSheet from '../components/RematchSheet.svelte';
+  import RobotStopped from '../components/RobotStopped.svelte';
 
   /** `onreview` opens the Challenge tab's review of both boards. */
   let { game, onhome, onsettings = () => {}, onreview }:
@@ -88,7 +89,14 @@
 {/snippet}
 
 <div class="table-screen">
-  {#if game.phase === 'done' && c && game.result}
+  {#if game.robotError}
+    <!-- ── A robot threw (E11): the board stops here, never a frozen table ── -->
+    <TopBar onback={onhome} title="Board {game.boardNum}" sub="Stopped" />
+    <div class="table-body scroll">
+      <RobotStopped {game} />
+    </div>
+
+  {:else if game.phase === 'done' && c && game.result}
     <!-- ── Result ──────────────────────────────────────────────────────────── -->
     {@const r = game.result}
     {@const ns = r.winner === mySide ? r.points : -r.points}

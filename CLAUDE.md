@@ -13,6 +13,7 @@ doc for the area you're changing before you change it**; the guardrails below sa
 
 # Run every test and report all failures (doesn't stop at the first one)
 python tests/run_all.py
+python tests/run_all.py test_gib          # only these files (--skip NAME: all but these; CI's three jobs)
 
 # Individual suites
 python tests/test_rules.py      # second-highest trick rule + follow-suit
@@ -39,13 +40,17 @@ python tests/test_belted.py               # Second highest, belted: its rules, J
 python tests/test_belt_bidding.py         # Belt's own bidding system: legal calls, true alerts, read as meant
 python tests/test_tenace_lead.py          # no lead into dummy's tenace; cover so partner can see
 python tests/test_belt_play_check.py      # Belt's card play report: switches, pairing, the committed baseline
+python tests/test_defence_sampled_play.py # SAMPLED_DEFENCE_PLAY and GAP_PARTNER_CARDS on deals 186 and 92
+python tests/test_play_fingerprint.py     # the replay's fingerprint: which recorded deals a robot change keeps
+python tests/test_determinism.py          # robots use no RNG or clock (K2); its twin is engine/determinism.test.ts
 ```
 
 The solver suites (`test_solver_*.py`, `test_dd_dataset.py`) are listed in
 [docs/SOLVER.md](docs/SOLVER.md#commands).
 
 `run_all.py` reports a test that raises `unittest.SkipTest` as SKIP (the Rust
-solver tests, when the binary isn't built), never as a pass.
+solver tests, when the binary isn't built), never as a pass. It runs module-level
+`test_*` functions and `unittest.TestCase` methods alike.
 
 Solver, dataset and Rust engine commands: [docs/SOLVER.md](docs/SOLVER.md#commands).
 
@@ -93,8 +98,9 @@ GitHub Pages and the homelab were retired on 2026-11-22.
 
 Workflows (`.github/workflows/`): `pages.yml` tests every PR and deploys main;
 `boards.yml` writes the daily public report (`STATS.md` on the `stats` branch);
-`visitors.yml` prints the visit counts. `pages.yml` caches the fixtures when no
-Python-side file changed (about 12 minutes warm, 40 cold); a change under
+`visitors.yml` prints the visit counts. `pages.yml` runs the Python suite as three
+parallel jobs (about 20 minutes) and caches the fixtures when no Python-side file
+changed (about 12 minutes warm, 40 cold); a change under
 `research/data/` or to the engine makes the next run cold.
 
 ## Environment
