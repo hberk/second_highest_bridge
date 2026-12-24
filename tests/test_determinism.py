@@ -14,7 +14,6 @@ Dealing (``card.deal``, ``card.ts``) is chance by design and not a robot.
 from __future__ import annotations
 
 import ast
-import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,25 +34,30 @@ def _imports(tree: ast.AST):
             yield node.lineno, node.module.split(".")[0]
 
 
-class TestRobotsUseNoChance(unittest.TestCase):
-    def test_no_robot_module_imports_an_rng_or_a_clock(self):
-        for name in ROBOT_MODULES:
-            tree = ast.parse((ROOT / name).read_text(encoding="utf-8"), name)
-            for line, module in _imports(tree):
-                self.assertNotIn(module, BANNED_MODULES,
-                                 f"{name}:{line} imports {module}: robots must be deterministic")
+def test_no_robot_module_imports_an_rng_or_a_clock():
+    for name in ROBOT_MODULES:
+        tree = ast.parse((ROOT / name).read_text(encoding="utf-8"), name)
+        for line, module in _imports(tree):
+            assert module not in BANNED_MODULES, \
+                f"{name}:{line} imports {module}: robots must be deterministic"
 
-    def test_no_robot_module_reads_os_urandom_or_samples_on_a_deadline(self):
-        for name in ROBOT_MODULES:
-            tree = ast.parse((ROOT / name).read_text(encoding="utf-8"), name)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Attribute) and node.attr in ("urandom", "single_dummy"):
-                    self.fail(f"{name}:{node.lineno} uses .{node.attr}: robots must be deterministic")
 
-    def test_the_scan_would_catch_one(self):
-        tree = ast.parse("def f():\n    import random\n    return random.random()\n")
-        self.assertIn("random", [m for _, m in _imports(tree)])
+def test_no_robot_module_reads_os_urandom_or_samples_on_a_deadline():
+    for name in ROBOT_MODULES:
+        tree = ast.parse((ROOT / name).read_text(encoding="utf-8"), name)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute):
+                assert node.attr not in ("urandom", "single_dummy"), \
+                    f"{name}:{node.lineno} uses .{node.attr}: robots must be deterministic"
+
+
+def test_the_scan_would_catch_one():
+    tree = ast.parse("def f():\n    import random\n    return random.random()\n")
+    assert "random" in [m for _, m in _imports(tree)]
 
 
 if __name__ == "__main__":
-    unittest.main()
+    for _name, _fn in list(globals().items()):
+        if _name.startswith("test_") and callable(_fn):
+            _fn()
+            print("PASS", _name)

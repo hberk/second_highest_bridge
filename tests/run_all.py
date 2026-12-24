@@ -19,6 +19,7 @@ import sys
 import traceback
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+import unittest
 from unittest import SkipTest
 
 root_dir = Path(__file__).resolve().parent.parent
@@ -45,6 +46,8 @@ def run_test(stem: str, name: str | None) -> tuple[str, int, list[str], list]:
         return f"FAIL {stem} (import)", 0, [], [(f"{stem} (import)", traceback.format_exc())]
     if name is None:
         return '', 0, [], []
+    if '.' in name:                      # a unittest.TestCase method
+        return _run_case(stem, getattr(module, name.split('.')[0])(name.split('.')[1]))
     try:
         getattr(module, name)()
         return f"PASS {stem}.{name}", 1, [], []
@@ -52,6 +55,18 @@ def run_test(stem: str, name: str | None) -> tuple[str, int, list[str], list]:
         return f"SKIP {stem}.{name} ({why})", 0, [f"{stem}.{name}"], []
     except Exception:
         return f"FAIL {stem}.{name}", 0, [], [(f"{stem}.{name}", traceback.format_exc())]
+
+
+def _run_case(stem: str, case: unittest.TestCase) -> tuple[str, int, list[str], list]:
+    """Run one TestCase method, reported like a plain test function."""
+    name = f"{stem}.{type(case).__name__}.{case._testMethodName}"
+    result = unittest.TestResult()
+    case.run(result)
+    if result.errors or result.failures:
+        return f"FAIL {name}", 0, [], [(name, tb) for _, tb in result.errors + result.failures]
+    if result.skipped:
+        return f"SKIP {name} ({result.skipped[0][1]})", 0, [name], []
+    return f"PASS {name}", 1, [], []
 
 
 def _files(args: list[str]) -> list[Path]:
@@ -79,6 +94,12 @@ def main(args: list[str]) -> int:
             continue
         tests += [(path.stem, name) for name, fn in list(vars(module).items())
                   if name.startswith('test_') and callable(fn)]
+        # unittest.TestCase classes too, so a file written that way isn't skipped
+        tests += [(path.stem, f"{cls.__name__}.{meth}")
+                  for cls in vars(module).values()
+                  if isinstance(cls, type) and issubclass(cls, unittest.TestCase)
+                  and cls.__module__ == module.__name__
+                  for meth in unittest.TestLoader().getTestCaseNames(cls)]
     passed, skipped, failures = 0, [], []
     with ProcessPoolExecutor(os.cpu_count(), initializer=_solver) as pool:
         for line, n, skips, fails in pool.map(run_test, *zip(*tests)):

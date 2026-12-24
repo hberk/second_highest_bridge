@@ -49,7 +49,8 @@ The solver suites (`test_solver_*.py`, `test_dd_dataset.py`) are listed in
 [docs/SOLVER.md](docs/SOLVER.md#commands).
 
 `run_all.py` reports a test that raises `unittest.SkipTest` as SKIP (the Rust
-solver tests, when the binary isn't built), never as a pass.
+solver tests, when the binary isn't built), never as a pass. It runs module-level
+`test_*` functions and `unittest.TestCase` methods alike.
 
 Solver, dataset and Rust engine commands: [docs/SOLVER.md](docs/SOLVER.md#commands).
 
