@@ -90,8 +90,8 @@ remains the reference.
   (docs/SHARED_BOARDS.md), and the report shows each game apart. Friends'
   tables play the game picked on Home (BT10): `RemoteView` shows it on a Game
   card at the join screen and the lobby, where the host can switch it before
-  board 1; after that "Rematch or change game" (`RematchSheet`) starts a new
-  match of either game. Tests: `beltGame.test.ts`, `table/remote.test.ts`.
+  board 1 (`GameSheet`); after that "Rematch or change game" (`RematchSheet`)
+  starts a new match of any of the three games (`GamePicker`). Tests: `beltGame.test.ts`, `table/remote.test.ts`.
 - **The third game, Second highest, belted (2026-12-23).** Second highest's
   tricks with Belt's auction (`rulesets.BELTED`, `second_highest_belt`): Home's
   wide third tile, a "Belted" chip (`GAME_CHIPS`), its own section in How to
@@ -99,8 +99,8 @@ remains the reference.
   (`data/belted_*_deals.json`, `Trainer` key `shb-training-belted-v1`); the
   training recap has Belt's doubled scores and keeps judgement points. Suit play
   is second highest's, puzzles and progress alike, since the trick rule is the
-  same. Friends' tables don't offer it yet (`TABLE_GAMES`), so Home hides Play
-  with friends. A board's `ruleset` is written by `rulesetField` for every game
+  same. Friends' tables play it too (SB5, 2026-12-24: `TABLE_GAMES` lists all
+  three). A board's `ruleset` is written by `rulesetField` for every game
   but second highest; code asks `highestWins` or `forcedDouble`, not the game.
 - **Screens (the Felt design, 2026-10-16).** Phone first, portrait, dark
   green. `App.svelte` switches between a home page (`HomeView`) and the

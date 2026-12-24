@@ -1113,8 +1113,9 @@ button { touch-action: manipulation; }
    marks under them wrap less. */
 .hv-compass.west-wide { grid-template-columns: minmax(0, 1.7fr) 84px minmax(0, 1fr); }
 .hv-compass.east-wide { grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1.7fr); }
-/* On a phone a hand's marked cards pack closer, so a six- or seven-card suit
-   with two-character marks (−2) stays on one row in North's or South's box. */
+/* On a phone a hand's marked cards pack closer, so a suit with two-character
+   marks (−2) stays on one row in North's or South's box: six cards from 390 px
+   wide, seven from 420 (measured in Chromium; narrower phones still wrap). */
 @media (max-width: 719px) {
     .hv .hd-marked { gap: 2px 3px; }
     .hv .dd-mark { padding: 2px 2px; }

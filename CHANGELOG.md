@@ -30,7 +30,8 @@ that hits a bug no longer freezes the table.
   same board always gets the same robot calls and cards.
 
 **History**
-- On phones, a long suit with its double dummy marks stays on one row.
+- On phones, a long suit with its double dummy marks stays on one row:
+  six cards on a phone 390 px wide or more, seven from 420.
 - The tricks and par button says it takes up to a minute (it did take 1
   to 3 before the new solver).
 

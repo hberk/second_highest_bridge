@@ -15,7 +15,7 @@ each have a Belt version with its own robots and solved deals.
 
 **A third, Second highest, belted:** the second-highest card wins the trick,
 and the last seat may not pass an undoubled bid. It has its own Challenge and
-Bidding training deals; tables with friends don't play it yet.
+Bidding training deals, and tables with friends play it too.
 
 **Play with friends (beta):** on the same site, two to four people at one
 table, robots in the empty seats, by invite link and a name, no account.

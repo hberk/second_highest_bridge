@@ -158,6 +158,13 @@ export class Game {
    *  stops with a message and a new one can be dealt, rather than the table
    *  waiting for ever on a robot that will never move. Null while all is well. */
   robotError = $state<string | null>(null);
+  /** The robot error came while grading a Challenge board against the
+   *  robots' table: the board itself is finished and in History. */
+  robotErrorGrading = $state(false);
+  /** The seat whose robot threw (null while grading), as kept on the device. */
+  private robotErrorSeat: Seat | null = null;
+  /** This board's Challenge grade, once gradeChallenge has logged it. */
+  private boardGrade: ChallengeLogEntry | null = null;
   /** passedOutCount as last read from or written to storage, so a save adds
    *  only this tab's new pass-outs to what another tab may have counted. */
   private passedOutSynced = 0;
@@ -441,6 +448,7 @@ export class Game {
   clearSaved(): void {
     this.adopt({ history: [], challengeLog: [], passedOut: 0 });
     clearGames(this.storage);
+    try { this.storage?.removeItem(ROBOT_ERRORS_KEY); } catch { /* storage blocked */ }
   }
 
   newBoard(dealId: number | null = null): void {
@@ -469,6 +477,9 @@ export class Game {
     this.challengeId = dealId;
     this.challenge = null;
     this.robotError = null;
+    this.robotErrorGrading = false;
+    this.robotErrorSeat = null;
+    this.boardGrade = null;
     this.advanceAuction();
     this.saveLive();
   }
@@ -478,6 +489,8 @@ export class Game {
   private robotFailed(e: unknown, seat: Seat | null): void {
     const error = String((e as Error)?.stack ?? e).slice(0, 2000);
     this.robotError = error;
+    this.robotErrorGrading = seat === null;
+    this.robotErrorSeat = seat;
     if (!this.storage) return;
     try {
       const kept = JSON.parse(this.storage.getItem(ROBOT_ERRORS_KEY) ?? '[]');
@@ -490,7 +503,7 @@ export class Game {
   }
 
   /** What "Copy the details" copies: enough to replay the board to the error. */
-  robotErrorDetails(seat: Seat | null = this.whoseTurn()): Record<string, unknown> {
+  robotErrorDetails(seat: Seat | null = this.robotErrorSeat): Record<string, unknown> {
     return $state.snapshot({
       error: this.robotError,
       seat,
@@ -526,12 +539,12 @@ export class Game {
       let call: string, why: string;
       try {
         [call, why] = robotBidExplained(who, this.hands[who], auction, this.robotAlerts());
+        auction.applyCall(who, call);   // throws on an illegal call
       } catch (e) {
         this.robotFailed(e, who);
         return;
       }
-      this.alerts[auction.calls.length] = why;
-      auction.applyCall(who, call);
+      this.alerts[auction.calls.length - 1] = why;
       this.calls.push([who, call]);
     }
     if (!auction.isComplete) return;
@@ -783,7 +796,7 @@ export class Game {
   }
 
   private boardDone(record: HistoryRecord): void {
-    const graded = this.challengeId !== null ? this.challengeLog[this.challengeLog.length - 1] ?? null : null;
+    const graded = this.boardGrade;
     try {
       this.onBoardDone?.(record, graded && ($state.snapshot(graded) as ChallengeLogEntry));
     } catch {
@@ -833,7 +846,7 @@ export class Game {
       },
       margin: mine.actual - theirs.actual,
     };
-    this.challengeLog.push({
+    this.boardGrade = {
       deal_id: dealId,
       ...rulesetField(this.ruleset),
       board_num: this.boardNum,
@@ -844,6 +857,7 @@ export class Game {
       your_play_loss: mine.play_loss,
       robot_bidding_loss: theirs.bidding_loss,
       robot_play_loss: theirs.play_loss,
-    });
+    };
+    this.challengeLog.push(this.boardGrade);
   }
 }

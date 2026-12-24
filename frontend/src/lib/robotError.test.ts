@@ -5,13 +5,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 
-const broken = { bid: false, play: false, table: false };
+const broken = { bid: false, play: false, table: false, illegal: false };
 vi.mock('./engine/belt', async (original) => {
   const real = await original<typeof import('./engine/belt')>();
   return {
     ...real,
     robotBidExplained: (...args: Parameters<typeof real.robotBidExplained>) => {
       if (broken.bid) throw new Error('bid bug');
+      if (broken.illegal) return ['XX', ''] as ReturnType<typeof real.robotBidExplained>;
       return real.robotBidExplained(...args);
     },
     robotPlay: (...args: Parameters<typeof real.robotPlay>) => {
@@ -114,5 +115,54 @@ describe('a robot that throws', () => {
     expect(game.robotError).toContain('table bug');
     expect(game.challengeLog).toHaveLength(0);
     for (const html of views(game)) expect(html).toContain('A robot hit a bug');
+  });
+
+  it('that makes an illegal call stops the board too', () => {
+    const storage = memory();
+    const game = new Game(storage, prng(3));
+    broken.illegal = true;
+    try {
+      // A redouble with nothing doubled; South may deal first, so deal until a robot calls.
+      for (let n = 0; !game.robotError && n < 8; n++) {
+        game.newBoard();
+        drive(game);
+      }
+    } finally {
+      broken.illegal = false;
+    }
+    expect(game.robotError).toBeTruthy();
+    expect(game.robotErrorGrading).toBe(false);
+    expect(game.calls.some(([, c]) => c === 'XX')).toBe(false);
+    for (const html of views(game)) expect(html).toContain("This board can't go on");
+    const kept = JSON.parse(storage.getItem(ROBOT_ERRORS_KEY)!);
+    expect(kept.at(-1).seat).toBeTruthy();
+    // "Copy the details" copies what was kept, seat included.
+    expect(game.robotErrorDetails().seat).toBe(kept.at(-1).seat);
+    game.clearSaved();
+    expect(storage.getItem(ROBOT_ERRORS_KEY)).toBeNull();
+  });
+
+  it('while grading, after an earlier Challenge board, shares no grade and says the board is in History', () => {
+    const game = new Game(memory(), prng(3));
+    const shared: (number | null)[] = [];
+    game.onBoardDone = (_record, grade) => shared.push(grade ? grade.deal_id : null);
+    expect(game.dealChallenge()).toBe(true);
+    drive(game);
+    expect(game.robotError).toBeNull();
+    expect(game.challengeLog).toHaveLength(1);
+    expect(shared).toEqual([game.challengeLog[0].deal_id]);
+    broken.table = true;
+    try {
+      expect(game.dealChallenge()).toBe(true);
+      drive(game);
+    } finally {
+      broken.table = false;
+    }
+    expect(game.robotError).toContain('table bug');
+    expect(game.robotErrorGrading).toBe(true);
+    expect(game.challengeLog).toHaveLength(1);
+    expect(shared).toEqual([game.challengeLog[0].deal_id, null]);
+    expect(game.robotErrorDetails().seat).toBeNull();
+    for (const html of views(game)) expect(html).toContain("couldn't be compared with the robots");
   });
 });
