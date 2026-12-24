@@ -388,6 +388,34 @@ which only main may use.
   deal libraries, so unlike the table code it does import `engine/challenge.ts`:
   `wrangler.jsonc` and `server/cf/vitest.config.ts` alias `$root` for it.
 
+## When a deploy goes wrong
+
+Each push to main deploys the Worker and the site together (`pages.yml`, the
+`cloudflare` job), then `server/cf/smoke.mjs` checks the live site at that
+commit: the page and its security headers, every script and worker it loads,
+the solver's `.wasm` served as `application/wasm`, and `/healthz` (one call
+into a Durable Object). It retries for a minute, then fails the job with what
+failed; GitHub emails the owner. It plays no board and sends no visit, so the
+visit count and shared boards stay players' own. Run it by hand with
+`node smoke.mjs https://bridge.second-highest.workers.dev [sha]` from `server/cf/`.
+
+A failed check leaves the new version live. To go back:
+
+1. **Roll back** to the version before (Worker and site are one version, since
+   the site is the Worker's static assets): from `server/cf/`, with the
+   `cloudflare` environment's token, `npx wrangler deployments list` to see
+   the versions, then `npx wrangler rollback --message "why"` for the previous
+   one (or `npx wrangler rollback <version-id>`). The dashboard does the same:
+   Workers & Pages > bridge > Deployments > Rollback. It takes seconds.
+2. **Then fix forward**: revert the commit on main (a PR, as always); the next
+   deploy replaces the rollback.
+
+A rollback does not undo storage: D1 rows written by the bad version stay, and
+a Durable Object keeps what it saved, so a version that changes stored shapes
+must still read the older ones (REQUIREMENTS E9). Tables already open reconnect
+to the version they find; a page whose protocol differs from the server's is told to reload
+(`PROTOCOL_VERSION`).
+
 ## Code map
 
 - `frontend/src/lib/table/core.ts`: the pure table. `TableState` (deal and
