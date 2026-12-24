@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { encodeDeals } from './src/lib/dealCodec';
+import { encodeDeals } from './src/lib/dealCodec.ts';
 
 // The solved deal library is shared with the Python app, so it is imported
 // from the repository root rather than copied. (The stylesheet used to be
