@@ -62,6 +62,10 @@ function loadRepriced(storage: Storage | null): SavedGames | null {
  *  of a new deal. Finished boards live in the saved games (saves.ts); this
  *  holds only the one in play, and goes once it is over. */
 export const LIVE_KEY = 'shb-live-board-v1';
+/** The last few robot errors on this device (E11), newest last: what "Copy
+ *  the details" copies, kept so a bug seen once can still be reported. */
+export const ROBOT_ERRORS_KEY = 'shb-robot-errors-v1';
+const ROBOT_ERRORS_KEPT = 5;
 
 interface LiveBoard {
   version: 1;
@@ -150,6 +154,10 @@ export class Game {
    *  reads only played boards from it (contract and result), so it counts
    *  pass-outs from here. */
   passedOutCount = $state(0);
+  /** A robot's call or card threw on this board (REQUIREMENTS E11): the board
+   *  stops with a message and a new one can be dealt, rather than the table
+   *  waiting for ever on a robot that will never move. Null while all is well. */
+  robotError = $state<string | null>(null);
   /** passedOutCount as last read from or written to storage, so a save adds
    *  only this tab's new pass-outs to what another tab may have counted. */
   private passedOutSynced = 0;
@@ -460,8 +468,41 @@ export class Game {
     this.result = null;
     this.challengeId = dealId;
     this.challenge = null;
+    this.robotError = null;
     this.advanceAuction();
     this.saveLive();
+  }
+
+  /** A robot threw: stop the board where it is, say so, and keep the error
+   *  with the board's cards and calls on this device (the last few). */
+  private robotFailed(e: unknown, seat: Seat | null): void {
+    const error = String((e as Error)?.stack ?? e).slice(0, 2000);
+    this.robotError = error;
+    if (!this.storage) return;
+    try {
+      const kept = JSON.parse(this.storage.getItem(ROBOT_ERRORS_KEY) ?? '[]');
+      const list = Array.isArray(kept) ? kept : [];
+      list.push(this.robotErrorDetails(seat));
+      this.storage.setItem(ROBOT_ERRORS_KEY, JSON.stringify(list.slice(-ROBOT_ERRORS_KEPT)));
+    } catch {
+      // Storage full or blocked: the message still shows.
+    }
+  }
+
+  /** What "Copy the details" copies: enough to replay the board to the error. */
+  robotErrorDetails(seat: Seat | null = this.whoseTurn()): Record<string, unknown> {
+    return $state.snapshot({
+      error: this.robotError,
+      seat,
+      board: this.boardNum,
+      ...rulesetField(this.ruleset),
+      challenge: this.challengeId,
+      dealer: this.dealer,
+      vulnerability: this.vulnerability,
+      hands: this.initialHands,
+      calls: this.calls,
+      tricks: [...this.tricksLog.map((t) => t.plays), this.trick],
+    }) as Record<string, unknown>;
   }
 
   /** A challenge board of the game picked on Home, one not played yet. */
@@ -482,7 +523,13 @@ export class Game {
     while (!auction.isComplete) {
       const who = auction.currentPlayer();
       if (who === this.mySeat) break;
-      const [call, why] = robotBidExplained(who, this.hands[who], auction, this.robotAlerts());
+      let call: string, why: string;
+      try {
+        [call, why] = robotBidExplained(who, this.hands[who], auction, this.robotAlerts());
+      } catch (e) {
+        this.robotFailed(e, who);
+        return;
+      }
       this.alerts[auction.calls.length] = why;
       auction.applyCall(who, call);
       this.calls.push([who, call]);
@@ -649,9 +696,15 @@ export class Game {
         continue;
       }
       const hands = $state.snapshot(this.hands) as Record<Seat, Card[]>;
-      const c = robotPlay(this.ruleset, player, hands[player], $state.snapshot(this.trick) as Play[],
-        contract.trump, this.played, visibleHands(player, contract, hands),
-        ($state.snapshot(this.tricksLog) as TrickLog[]).map((e) => e.plays), this.robotShown());
+      let c: Card;
+      try {
+        c = robotPlay(this.ruleset, player, hands[player], $state.snapshot(this.trick) as Play[],
+          contract.trump, this.played, visibleHands(player, contract, hands),
+          ($state.snapshot(this.tricksLog) as TrickLog[]).map((e) => e.plays), this.robotShown());
+      } catch (e) {
+        this.robotFailed(e, player);
+        return;
+      }
       removeCard(this.hands[player], c);
       this.trick.push([player, c]);
       done.add(player);
@@ -748,7 +801,13 @@ export class Game {
     const rules = this.ruleset;
     const mine = challenge.grade(dealId, 'N/S', contract,
       contract ? this.tricksTaken[contract.side] : 0, vul, rules);
-    const table = challenge.robotTable(dealId, this.dealer, vul, rules);
+    let table: RobotTable;
+    try {
+      table = challenge.robotTable(dealId, this.dealer, vul, rules);
+    } catch (e) {
+      this.robotFailed(e, null);
+      return;
+    }
     const theirs = challenge.grade(dealId, 'N/S', table.contract, table.declarer_tricks, vul, rules);
     this.challenge = {
       deal_id: dealId,
