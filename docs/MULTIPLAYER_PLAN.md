@@ -30,8 +30,9 @@ accounts, which are not built.
 - Reconnecting (a phone locking, a train tunnel) resumes the board exactly. A
   seat whose player has gone can be handed to a robot, and taken back.
 - Declarer can claim (P10), checked by the table with the same code as solo.
-- A table plays one game for good (BT10, 2026-12-22): second highest, or Buy
-  it or belt it when opened with `POST /tables?game=belt` (the game picked on
+- A table plays one game for good (BT10, 2026-12-22; SB5, 2026-12-24): second
+  highest, Buy it or belt it when opened with `POST /tables?game=belt`, or
+  Second highest, belted with `?game=second_highest_belt` (the game picked on
   Home). The game is kept on the table (`TableState.ruleset`) and on each board
   (`Board.ruleset`), written for any game but second highest, so every table and board stored
   before Belt reads as second highest. Under Belt the table refuses a pass that
@@ -39,10 +40,11 @@ accounts, which are not built.
   (`engine/belt.ts`) play the empty seats, and History gets the board as Belt.
   The host can switch the game before board 1 (`game`), and later only with a
   rematch (`rematch` with `game`), so one score sheet never mixes two games.
-  Second highest, belted isn't offered yet: `TABLE_GAMES` (`engine/rulesets.ts`)
-  lists what a table takes, and the protocol and `POST /tables` refuse the rest.
-  The table core plays all three (`core.test.ts`), so what's left is the game
-  pickers (Home, `RemoteView`, `RematchSheet`).
+  Under Second highest, belted the forced double is Belt's, the tricks and the
+  robots' cards second highest's, and its robots bid Belt's system counting JP.
+  `TABLE_GAMES` (`engine/rulesets.ts`) lists what a table takes (all three),
+  and the protocol and `POST /tables` refuse the rest. The host's game pickers
+  (`GamePicker.svelte`, in Change game and Rematch) list `TABLE_GAMES`.
 
 Not built: accounts, friends, server-side history, chat, kibitzers, async
 duplicate.
@@ -168,7 +170,7 @@ over the WebSocket; every message has a `type`. Versioned (`v: 1` in
 | `card` | `id`, `at`, `seat`, `card` | `seat` is your own or, as declarer, dummy |
 | `claim` | `id`, `at`, `tricks` | declarer only, on lead |
 | `rematch` | `game?` | host only: the score sheet empties and board 1 deals again, of `game` if given (a new game is always a new match) |
-| `game` | `game` | host only, before the first board: the table's game (`second_highest` or `belt`) |
+| `game` | `game` | host only, before the first board: the table's game (`second_highest`, `belt` or `second_highest_belt`) |
 | `robot` | `seat` | a seat whose player has been gone 60 s goes to a robot |
 | `reclaim` | | take your seat back from the robot |
 | `lock` | `locked` | host only |

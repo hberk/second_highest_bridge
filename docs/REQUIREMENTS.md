@@ -236,7 +236,7 @@ judgement points. Design: Claude Doc "Second highest, belted: design".
 | SB2 | Home's third tile picks it; the board carries its ruleset (live save, History, LIN `gm`, shares), a "Belted" chip, the felt's forced-call note; How to play explains it | P1 | Met (v0.1.19-alpha), from the approved mockups | `beltGame.test.ts`, `howto.test.ts` |
 | SB3 | Its robots bid Belt's system counting judgement points (`belt.BELTED_OWN_SYSTEM`), measured head to head against GIB with the forced double before it goes on; they play second highest's cards, the forced double read as nothing | P1 | Met (v0.1.19-alpha), on (+0.8 IMPs a board on 2,000 fresh deals, owner 2026-12-23) | `test_belted.py`, `beltBidding.test.ts` |
 | SB4 | Challenge and Bidding training on solved deals, with their own logs; Suit play is second highest's | P1 | Met (v0.1.19-alpha); 200 solved deals each (`solve_belt_deals.py --game second_highest_belt`, resumable to extend) | `test_belted.py` |
-| SB5 | Friends tables play it | P2 | Open (tables play second highest and Belt: `TABLE_GAMES`) | |
+| SB5 | Friends tables play it | P2 | Met (v0.1.20-alpha): Home's Play with friends, the host's Change game and Rematch offer all three games | `core.test.ts`, `worker.test.ts` |
 
 ## 6. History and analysis
 

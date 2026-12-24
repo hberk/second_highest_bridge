@@ -8,7 +8,8 @@ import { Game, LIVE_KEY } from './game.svelte';
 import { prng } from './meanings';
 import { legalPlays } from './engine/auction';
 import { FORCED_ALERT, forcedDoubles, setSampledCards } from './engine/belt';
-import { BELT, SECOND_HIGHEST } from './engine/rulesets';
+import { BELT, BELTED, GAME_NAMES, RULESETS, SECOND_HIGHEST } from './engine/rulesets';
+import GamePicker from './components/GamePicker.svelte';
 import TableView from './views/TableView.svelte';
 import DesktopTableView from './views/DesktopTableView.svelte';
 import HistoryView from './views/HistoryView.svelte';
@@ -150,6 +151,21 @@ describe('Buy it or belt it at the solo table', () => {
     settings.game = 'second_highest';
     html = render(HomeView, { props }).body;
     expect(html).toMatch(/aria-checked="true"[^>]*>\s*<span class="game-name[^"]*">Second highest/);
+  });
+
+  it('every game can be played with friends, and the table pickers offer all three', () => {
+    const game = new Game(null, prng(1));
+    const noop = () => {};
+    const props = { game, onplay: noop, ontraining: noop, onchallenge: noop, onhowto: noop,
+      onhistory: noop, onsettings: noop, onfriends: noop };
+    for (const g of RULESETS) {
+      settings.game = g;
+      expect(render(HomeView, { props }).body, g).toContain('Play with friends');
+    }
+    settings.game = 'second_highest';
+    const html = render(GamePicker, { props: { chosen: BELTED, onpick: noop } }).body;
+    for (const g of RULESETS) expect(html).toContain(GAME_NAMES[g]);
+    expect(html).toMatch(/aria-checked="true"[^>]*>\s*<span class="game-name[^"]*">Second highest, belted/);
   });
 
   it('deals Belt Challenge from its own library and logs it apart', () => {

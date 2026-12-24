@@ -122,7 +122,6 @@ describe('robots at a table play as at a solo table', () => {
     }
   }, 300_000);
 
-  // Tables don't offer it yet (TABLE_GAMES), but the core plays any game.
   it('under Second highest, belted too', () => parity(8, BELTED), 300_000);
 });
 

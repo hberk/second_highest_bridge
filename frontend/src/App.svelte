@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { Game, type HistoryRecord } from './lib/game.svelte';
   import { Trainer } from './lib/trainer.svelte';
-  import { BELT, BELTED } from './lib/engine/rulesets';
+  import { BELT, BELTED, SECOND_HIGHEST } from './lib/engine/rulesets';
   import { settings } from './lib/settings.svelte';
   import HomeView from './lib/views/HomeView.svelte';
   import TableView from './lib/views/TableView.svelte';
@@ -129,7 +129,7 @@
     createError = null;
     try {
       // The table plays the game picked on Home, for good (BT10).
-      const res = await fetch(settings.game === BELT ? 'tables?game=belt' : 'tables', { method: 'POST' });
+      const res = await fetch(settings.game === SECOND_HIGHEST ? 'tables' : `tables?game=${settings.game}`, { method: 'POST' });
       // Cloudflare answers a spent Worker allowance with its own page, not JSON.
       const body = await res.json().catch(() => ({})) as { id?: string; error?: string };
       const resting = body.error === 'resting' || (!body.error && res.status === 429);

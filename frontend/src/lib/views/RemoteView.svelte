@@ -9,9 +9,10 @@
   import { NAME_KEY, type RemoteTable } from '../table/remote.svelte';
   import { NAME_MAX, NOTE_MAX, restingAt } from '../table/protocol';
   import { partnerOf, seatAt } from '../seats';
-  import { BELT, SECOND_HIGHEST } from '../engine/rulesets';
+  import { GAME_NAMES, GAME_RULES, SECOND_HIGHEST, checkRuleset } from '../engine/rulesets';
   import TopBar from '../components/TopBar.svelte';
   import Sheet from '../components/Sheet.svelte';
+  import GameSheet from '../components/GameSheet.svelte';
   import TableView from './TableView.svelte';
   import DesktopTableView from './DesktopTableView.svelte';
 
@@ -22,7 +23,8 @@
   const v = $derived(table.view);
   const you = $derived(v?.you ?? null);
   const board = $derived(v?.board ?? null);
-  const belt = $derived(v?.ruleset === BELT);
+  const ruleset = $derived(checkRuleset(v?.ruleset));
+  let gameOpen = $state(false);
 
   function savedName(): string {
     try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; }
@@ -36,7 +38,7 @@
     const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
     try {
       if (nav.share) {
-        await nav.share({ title: 'Second-Highest Bridge', text: belt ? 'Join my Buy it or belt it table' : 'Join my table', url: link });
+        await nav.share({ title: 'Second-Highest Bridge', text: ruleset === SECOND_HIGHEST ? 'Join my table' : `Join my ${GAME_NAMES[ruleset]} table`, url: link });
         return;
       }
     } catch { /* cancelled, or refused: fall back to copying */ }
@@ -118,12 +120,10 @@
 {#snippet gameCard()}
   <div class="rt-game" aria-label="The game at this table">
     <span class="eyebrow">Game</span>
-    <span class="rt-game-name">{belt ? 'Buy it or belt it' : 'Second highest'}</span>
-    <span class="caption">{belt ? 'Normal bridge. Every contract ends doubled.' : 'The second-highest card takes the trick.'}</span>
+    <span class="rt-game-name">{GAME_NAMES[ruleset]}</span>
+    <span class="caption">{GAME_RULES[ruleset]}</span>
     {#if you?.isHost && !board}
-      <button class="chip-btn rt-game-change" onclick={() => table.pickGame(belt ? SECOND_HIGHEST : BELT)}>
-        Switch to {belt ? 'second highest' : 'Buy it or belt it'}
-      </button>
+      <button class="chip-btn rt-game-change" onclick={() => (gameOpen = true)}>Change game</button>
     {/if}
   </div>
 {/snippet}
@@ -270,6 +270,8 @@
     </div>
   {/if}
 {/if}
+
+<GameSheet open={gameOpen} current={ruleset} onpick={(g) => table.pickGame(g)} onclose={() => (gameOpen = false)} />
 
 <Sheet open={reportOpen} title="Report a problem" onclose={() => (reportOpen = false)}>
   {#if reportState === 'sent'}
