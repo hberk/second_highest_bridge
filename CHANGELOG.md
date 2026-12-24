@@ -8,6 +8,37 @@ https://bridge.second-highest.workers.dev, is the current version. Until 1.0 the
 what it was measured to be worth is in
 [docs/ROBOT_PROGRESS.md](docs/ROBOT_PROGRESS.md).
 
+## v0.1.20-alpha (2026-12-24)
+
+Play Second highest, belted with friends, a smaller download, and a robot
+that hits a bug no longer freezes the table.
+
+**Friends tables**
+- Second highest, belted can be played at a table with friends. Home's
+  Play with friends, the host's Change game and Rematch offer all three
+  games.
+
+**Reliability**
+- If a robot fails in solo Play or Challenge, the board stops with a
+  short message instead of a frozen table. The board's cards, calls and
+  the error are kept on your device (the last five) and can be copied.
+- The app's main script is smaller: 236 KB to download instead of 318,
+  by packing the solved deal libraries.
+- After each deploy the live site is checked, and there is a written way
+  to roll back.
+- A test checks that the robots use no random numbers or clock, so the
+  same board always gets the same robot calls and cards.
+
+**History**
+- On phones, a long suit with its double dummy marks stays on one row.
+- The tricks and par button says it takes up to a minute (it did take 1
+  to 3 before the new solver).
+
+**Docs**
+- The requirements list was checked against the code: rows met in
+  v0.1.19 marked, the download size re-measured, and new proposed rows
+  for releases, errors and browser support.
+
 ## v0.1.19-alpha (2026-12-23)
 
 A third game, Second highest, belted. The robots no longer keep you

@@ -67,8 +67,7 @@ fixed and measured head to head, then shipped in one combined PR per batch
    our 1NT overcall) remains; 1.4 (the overcaller's second call) was checked
    2026-12-22 and needs no rule.
 3. **K5** (P2) The six-card endgame search, once a move can stay under 0.5 s.
-4. **SB5** (P2) Friends tables for Second highest, belted (picked 2026-12-24).
-5. **E8** (P2) Robot fixes picked from shared boards: first the script that
+4. **E8** (P2) Robot fixes picked from shared boards: first the script that
    finds and traces where the robots lost on them (paused: the user asked for
    no new big-loss hunt on 2026-12-17, and 169 boards are still few).
 
