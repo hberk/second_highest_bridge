@@ -6,7 +6,11 @@
   import TrainerView from './TrainerView.svelte';
   import SuitTrainerView from './SuitTrainerView.svelte';
 
-  let { trainer, suit }: { trainer: Trainer; suit: SuitTrainer } = $props();
+  /** `trainer` is null while its game's training deals load (REQUIREMENTS
+   *  E2); `failed` once they couldn't, with `onretry` to ask again. */
+  let { trainer, suit, failed = false, onretry }: {
+    trainer: Trainer | null; suit: SuitTrainer; failed?: boolean; onretry?: () => void;
+  } = $props();
 
   const KEY = 'shb-training-mode';
   const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
@@ -28,13 +32,22 @@
       <button role="tab" aria-selected={mode === 'bidding'} class:on={mode === 'bidding'} onclick={() => pick('bidding')}>Bidding</button>
       <button role="tab" aria-selected={mode === 'suit'} class:on={mode === 'suit'} onclick={() => pick('suit')}>Suit play</button>
     </div>
-    <button class="tr-hist" class:on={history} aria-pressed={history} onclick={() => { history = !history; trainer.open(null); suit.open(null); }}>
+    <button class="tr-hist" class:on={history} aria-pressed={history} onclick={() => { history = !history; trainer?.open(null); suit.open(null); }}>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l3 2"></path></svg>
       History
     </button>
   </div>
   <div class="tr-body">
-    {#if mode === 'bidding'}{#key trainer}<TrainerView {trainer} bind:history />{/key}{:else}{#key suit}<SuitTrainerView {suit} bind:history />{/key}{/if}
+    {#if mode === 'bidding' && !trainer}
+      {#if failed}
+        <div class="view-wait" role="alert">
+          <p class="caption">Couldn’t load the deals. Check the connection.</p>
+          <button class="btn primary" onclick={onretry}>Try again</button>
+        </div>
+      {:else}
+        <p class="view-wait caption">Loading deals…</p>
+      {/if}
+    {:else if mode === 'bidding' && trainer}{#key trainer}<TrainerView {trainer} bind:history />{/key}{:else}{#key suit}<SuitTrainerView {suit} bind:history />{/key}{/if}
   </div>
 </div>
 
@@ -48,4 +61,5 @@
   .tr-seg button.on { background: var(--gold); color: var(--accent-ink); }
   .tr-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .tr-body > :global(*) { flex: 1; min-height: 0; }
+  .tr-body > :global(.view-wait) { flex: none; }
 </style>

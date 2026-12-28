@@ -62,7 +62,14 @@ export default defineConfig(({ mode }) => {
     // for dd.test.ts), never Vite's own WebAssembly import.
     assetsInclude: ['**/*.wasm'],
     resolve: { alias: { $root: root } },
-    build: { outDir: 'dist' },
+    build: {
+      outDir: 'dist',
+      // Everything the first page runs in one script beside the entry, not
+      // a score of small ones, each a round trip on a slow phone connection;
+      // the screens and deal libraries it doesn't need are their own chunks
+      // (lazyViews, dealLibraries; REQUIREMENTS E2, U13).
+      rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'app', tags: ['$initial'] }] } } },
+    },
     server: {
       fs: { allow: [root] },
       // `npm run dev`: the tables go to a table server on this machine

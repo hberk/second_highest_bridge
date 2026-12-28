@@ -2,6 +2,7 @@
      the same deal played by an all-robot table. -->
 <script lang="ts">
   import { dealIds } from '../engine/challenge';
+  import { dealsState, loadDeals } from '../dealLibraries.svelte';
   import { PLAYERS } from '../engine/auction';
   import { sameGame, type Game, type HistoryRecord } from '../game.svelte';
   import { settings } from '../settings.svelte';
@@ -12,8 +13,11 @@
 
   let { game, ondealt }: { game: Game; ondealt: () => void } = $props();
 
-  // The game picked on Home: its own deals, its own match total.
-  const ids = $derived(dealIds(settings.game));
+  // The game picked on Home: its own deals, its own match total. Its library
+  // loads when this opens (REQUIREMENTS E2), usually already fetched by Home.
+  const deals = $derived(dealsState('challenge', settings.game));
+  $effect(() => { loadDeals('challenge', settings.game).catch(() => {}); });
+  const ids = $derived(deals === 'ready' ? dealIds(settings.game) : []);
   const log = $derived(game.challengeLog.filter((e) => sameGame(e, settings.game)));
   const remaining = $derived(ids.length - new Set(log.map((r) => r.deal_id)).size);
   const named = $derived(settings.game === SECOND_HIGHEST ? '' : ` · ${GAME_NAMES[settings.game]}`);
@@ -37,6 +41,18 @@
   }
 </script>
 
+{#snippet dealButton(label: string)}
+  {#if deals === 'ready'}
+    <button class="btn primary full big" disabled={!remaining} onclick={deal}>{label}</button>
+    <p class="caption hv-center">{remaining} of {ids.length} unplayed</p>
+  {:else if deals === 'failed'}
+    <button class="btn primary full big" onclick={() => loadDeals('challenge', settings.game).catch(() => {})}>Try again</button>
+    <p class="caption hv-center" role="alert">Couldn’t load the deals. Check the connection.</p>
+  {:else}
+    <button class="btn primary full big" disabled>Loading deals…</button>
+  {/if}
+{/snippet}
+
 <div class="hv">
   {#if last}
     <div class="eyebrow hv-h">Board {last.board_num}</div>
@@ -45,8 +61,7 @@
     {#if game.challengeId !== null && !game.boardOver}
       <p class="res-detail hv-note hv-center">A challenge board is in play at the table.</p>
     {/if}
-    <button class="btn primary full big" disabled={!remaining} onclick={deal}>Deal the next board</button>
-    <p class="caption hv-center">{remaining} of {ids.length} unplayed</p>
+    {@render dealButton('Deal the next board')}
   {:else}
     <section class="res-card">
       <div class="eyebrow accent">Challenge the robots{named}</div>
@@ -54,8 +69,7 @@
       {#if game.challengeId !== null && !game.boardOver}
         <p class="res-detail hv-note">A challenge board is in play at the table.</p>
       {/if}
-      <button class="btn primary full big" disabled={!remaining} onclick={deal}>Deal a challenge board</button>
-      <p class="caption hv-center">{remaining} of {ids.length} unplayed</p>
+      {@render dealButton('Deal a challenge board')}
     </section>
     <MatchTotal {log} />
   {/if}

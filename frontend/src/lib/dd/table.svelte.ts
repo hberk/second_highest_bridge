@@ -2,10 +2,10 @@
 // its par, for History. Challenge deals have theirs stored; any other deal is
 // solved on a tap in a worker (seconds; longer on a phone), and kept on this device so
 // it's never solved twice.
-import library from '$root/data/solved_deals.json';
 import { PLAYERS } from '../engine/auction';
 import { STRAINS, cardKey, type Card, type Seat, type Side, type Strain, type Vulnerability } from '../engine/card';
-import { parFromTricks, type Par } from '../engine/challenge';
+import { challengeDeals, challengeDealsLoaded, parFromTricks, type Par } from '../engine/challenge';
+import { loadDeals } from '../dealLibraries.svelte';
 import { highestWins } from '../engine/rulesets';
 import { browserStorage } from '../saves';
 import workerUrl from './tableWorker.ts?worker&url';
@@ -23,11 +23,18 @@ export function dealKey(hands: Record<Seat, Card[]>): string {
   return PLAYERS.map((p) => hands[p].map(cardKey).sort().join(' ')).join('|');
 }
 
-const STORED = new Map<string, Tricks>();
-for (const d of (library as { deals: { hands: Record<Seat, string>; tricks: Record<string, number> }[] }).deals) {
-  const key = PLAYERS.map((p) => d.hands[p].split(' ').sort().join(' ')).join('|');
-  STORED.set(key, Object.fromEntries(STRAINS.map((s) =>
-    [s, Object.fromEntries(PLAYERS.map((p) => [p, d.tricks[`${s}:${p}`]]))])) as Tricks);
+/** Second highest's challenge tables, by deal: built once its library is
+ *  loaded (only when needed, REQUIREMENTS E2). */
+let STORED: Map<string, Tricks> | null = null;
+function stored(): Map<string, Tricks> | null {
+  if (STORED || !challengeDealsLoaded(null)) return STORED;
+  STORED = new Map();
+  for (const d of challengeDeals(null)) {
+    const key = PLAYERS.map((p) => d.hands[p].split(' ').sort().join(' ')).join('|');
+    STORED.set(key, Object.fromEntries(STRAINS.map((s) =>
+      [s, Object.fromEntries(PLAYERS.map((p) => [p, d.tricks[`${s}:${p}`]]))])) as Tricks);
+  }
+  return STORED;
 }
 
 function loadCache(): Record<string, number[]> {
@@ -81,8 +88,16 @@ export class DdTable {
   constructor(private hands: Record<Seat, Card[]>, private ruleset: string | null = null) {
     const belt = highestWins(ruleset);
     this.key = (belt ? 'belt|' : '') + dealKey(hands);
-    const known = (belt ? undefined : STORED.get(this.key)) ?? fromRow(loadCache()[this.key]);
+    const known = (belt ? undefined : stored()?.get(this.key)) ?? fromRow(loadCache()[this.key]);
     if (known) this.tricks = known;
+    else if (!belt && !stored()) {
+      // A challenge deal's table is stored with its library: fetch it, and
+      // the table fills in if the deal is one (before any solving is asked).
+      loadDeals('challenge', null).then(() => {
+        const t = stored()?.get(this.key);
+        if (t && !this.done && !this.running) this.tricks = t;
+      }, () => {});
+    }
   }
 
   get done(): boolean {

@@ -7,7 +7,9 @@
 // user's choice, 2026-12-02).
 //
 // Every function takes the board's ruleset: Buy it or belt it's challenge and
-// training ids name its own libraries, scored under its own par.
+// training ids name its own libraries, scored under its own par. All six
+// are registered here at once (the app loads each only when needed).
+import '../../../frontend/src/lib/allDeals';
 import {
   dealIds, ddTricks, grade, handsFor, par, scoreFor, type Grade,
 } from '../../../frontend/src/lib/engine/challenge';

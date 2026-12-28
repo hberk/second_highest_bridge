@@ -45,10 +45,38 @@ export { ALERT_MAX, cleanAlert };
  *  is worked out again: par - actual = bidding_loss + play_loss. */
 function repriced(e: ChallengeLogEntry): ChallengeLogEntry {
   const rules = e.ruleset ?? null;
+  // A game whose library isn't loaded here (logged in another tab, say):
+  // its figures stand as saved.
+  if (!challenge.challengeDealsLoaded(rules)) return e;
   if (!challenge.dealIds(rules).includes(e.deal_id) || e.board_num < 1) return e;
   const par = challenge.par(e.deal_id, 'N/S', VUL_ROTATION[(e.board_num - 1) % 16], rules).score;
   return { ...e, your_bidding_loss: par - e.you - e.your_play_loss,
     robot_bidding_loss: par - e.robot - e.robot_play_loss };
+}
+
+/** The games whose challenge deals a Game built on `storage` reads as it
+ *  starts: those of its logged challenge boards (repriced) and of a challenge
+ *  board in play (checked against the library). main.ts loads them before the
+ *  app starts; anyone else starts on no library at all (REQUIREMENTS E2). */
+export function savedChallengeGames(storage: Storage | null): Ruleset[] {
+  const games = new Set<Ruleset>();
+  const read = (key: string): unknown => {
+    try { return JSON.parse(storage?.getItem(key) ?? 'null'); } catch { return null; }
+  };
+  const add = (r: unknown) => {
+    try { games.add(checkRuleset(typeof r === 'string' ? r : undefined)); } catch { /* not a game: the board is dropped anyway */ }
+  };
+  const saved = read(SAVE_KEY);
+  if (isObj(saved) && Array.isArray(saved.challengeLog)) {
+    for (const e of saved.challengeLog) {
+      if (isObj(e)) add(e.ruleset);
+    }
+  }
+  const live = read(LIVE_KEY);
+  if (isObj(live) && live.challengeId != null) {
+    add(live.ruleset);
+  }
+  return [...games];
 }
 
 /** The saved games, logged boards repriced, so a save merges like with like. */

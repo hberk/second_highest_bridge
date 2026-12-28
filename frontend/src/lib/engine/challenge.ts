@@ -4,10 +4,7 @@
 //     par - actual = bidding_loss + play_loss
 //
 // Par is duplicate par: both sides bid perfectly (challenge.py's `par_from_tricks`).
-import { BELT, BELTED, checkRuleset, forcedDouble, rulesetField, type Ruleset } from './rulesets';
-import library from '$root/data/solved_deals.json';
-import beltLibrary from '$root/data/belt_challenge_deals.json';
-import beltedLibrary from '$root/data/belted_challenge_deals.json';
+import { checkRuleset, forcedDouble, rulesetField, type Ruleset } from './rulesets';
 import { STRAINS, parseHand, removeCard, type Card, type Seat, type Side, type Strain,
   type Vulnerability } from './card';
 import {
@@ -18,29 +15,37 @@ import { shownLengths, visibleHands } from './ai';
 import { robotBidExplained, robotPlay } from './belt';
 import { scoreContract, type ScoredContract, type ScoreResult } from './scoring';
 
-interface LibraryDeal {
+export interface LibraryDeal {
   id: number;
   hands: Record<Seat, string>;
   /** "<strain>:<declarer>" -> tricks the declaring side takes. */
   tricks: Record<string, number>;
 }
 
-const DEALS = new Map<number, LibraryDeal>(
-  (library.deals as LibraryDeal[]).map((d) => [d.id, d]),
-);
-/** Buy it or belt it's own challenge deals, solved under the highest-card rule
- *  (research/solve_belt_deals.py). Every function here takes `ruleset`; left
- *  out, it is second highest and the library above. */
-const BELT_DEALS = new Map<number, LibraryDeal>(
-  (beltLibrary.deals as LibraryDeal[]).map((d) => [d.id, d]),
-);
-/** Second highest, belted's own, solved under second highest's rule. */
-const BELTED_DEALS = new Map<number, LibraryDeal>(
-  (beltedLibrary.deals as LibraryDeal[]).map((d) => [d.id, d]),
-);
+/** Each game's challenge deals: second highest's (`data/solved_deals.json`),
+ *  Buy it or belt it's own, solved under the highest-card rule
+ *  (research/solve_belt_deals.py), and Second highest, belted's own. They are
+ *  not imported here: the app loads a game's library only when that game's
+ *  Challenge opens (dealLibraries.svelte.ts, REQUIREMENTS E2), the Worker and
+ *  the tests all of them (allDeals.ts). Every function here takes `ruleset`;
+ *  left out, it is second highest. */
+const LIBRARIES = new Map<Ruleset, Map<number, LibraryDeal>>();
+
+export function addChallengeDeals(ruleset: Ruleset, list: LibraryDeal[]): void {
+  LIBRARIES.set(ruleset, new Map(list.map((d) => [d.id, d])));
+}
+
+export const challengeDealsLoaded = (ruleset: string | null | undefined): boolean =>
+  LIBRARIES.has(checkRuleset(ruleset));
+
+/** The library's deals, in file order. */
+export const challengeDeals = (ruleset: string | null | undefined): Iterable<LibraryDeal> => deals(ruleset).values();
+
 const deals = (ruleset: string | null | undefined) => {
   const r = checkRuleset(ruleset);
-  return r === BELT ? BELT_DEALS : r === BELTED ? BELTED_DEALS : DEALS;
+  const lib = LIBRARIES.get(r);
+  if (!lib) throw new Error(`${r}: challenge deals not loaded`);
+  return lib;
 };
 
 /** A board is abandoned if the auction will not terminate. */

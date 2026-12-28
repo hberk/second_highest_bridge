@@ -8,13 +8,10 @@
 // met in training would be a hand already seen in Challenge (the user's call,
 // 2026-10-27). Like the library, every deal is solved in all five strains for
 // all four declarers, so any contract the auction reaches has an exact count.
-import training from '$root/data/training_deals.json';
-import beltTraining from '$root/data/belt_training_deals.json';
-import beltedTraining from '$root/data/belted_training_deals.json';
 import { parseHand, type Card, type Seat, type Side, type Strain, type Vulnerability } from './engine/card';
 import { AuctionState, DEALER_ROTATION, PLAYERS, VUL_ROTATION, type Contract } from './engine/auction';
 import { robotBidExplained } from './engine/belt';
-import { BELT, BELTED, checkRuleset } from './engine/rulesets';
+import { checkRuleset, type Ruleset } from './engine/rulesets';
 import { parFromTricks, scoreFor, type Par } from './engine/challenge';
 
 export interface TrainingDeal {
@@ -24,22 +21,26 @@ export interface TrainingDeal {
   tricks: Record<string, number>;
 }
 
-export const TRAINING_DEALS = new Map<number, TrainingDeal>(
-  (training.deals as TrainingDeal[]).map((d) => [d.id, d]),
-);
-/** Buy it or belt it's own training deals, solved under the highest-card rule
- *  (research/solve_belt_deals.py), never Belt Challenge's. Every function here
- *  takes `ruleset`; left out, it is second highest and the deals above. */
-export const BELT_TRAINING_DEALS = new Map<number, TrainingDeal>(
-  (beltTraining.deals as TrainingDeal[]).map((d) => [d.id, d]),
-);
-/** Second highest, belted's own, solved under second highest's rule. */
-export const BELTED_TRAINING_DEALS = new Map<number, TrainingDeal>(
-  (beltedTraining.deals as TrainingDeal[]).map((d) => [d.id, d]),
-);
-export const trainingDeals = (ruleset: string | null = null) => {
+/** Each game's training deals: second highest's, Buy it or belt it's own
+ *  (solved under the highest-card rule, research/solve_belt_deals.py, never
+ *  Belt Challenge's) and Second highest, belted's own. Loaded, not imported:
+ *  the app loads a game's only when its Training opens
+ *  (dealLibraries.svelte.ts, REQUIREMENTS E2), the Worker and the tests all of
+ *  them (allDeals.ts). Every function here takes `ruleset`; left out, it is
+ *  second highest. */
+const LIBRARIES = new Map<Ruleset, Map<number, TrainingDeal>>();
+
+export function addTrainingDeals(ruleset: Ruleset, list: TrainingDeal[]): void {
+  LIBRARIES.set(ruleset, new Map(list.map((d) => [d.id, d])));
+}
+
+export const trainingDealsLoaded = (ruleset: string | null = null): boolean => LIBRARIES.has(checkRuleset(ruleset));
+
+export const trainingDeals = (ruleset: string | null = null): Map<number, TrainingDeal> => {
   const r = checkRuleset(ruleset);
-  return r === BELT ? BELT_TRAINING_DEALS : r === BELTED ? BELTED_TRAINING_DEALS : TRAINING_DEALS;
+  const lib = LIBRARIES.get(r);
+  if (!lib) throw new Error(`${r}: training deals not loaded`);
+  return lib;
 };
 
 /** A safety stop for the robots' loop. Not challenge.ts's 60: a person can

@@ -7,7 +7,7 @@ export default defineConfig({
   // As in ../vitest.config.ts: frontend/tsconfig.json extends a package only
   // frontend/node_modules has; the transform needs no tsconfig.
   oxc: { tsconfig: false },
-  // challenge.ts reaches the deal library through Vite's alias, as the Worker
+  // allDeals.ts reaches the deal libraries through Vite's alias, as the Worker
   // does through wrangler.jsonc's.
   resolve: { alias: { $root: fileURLToPath(new URL('../..', import.meta.url)) } },
   test: { include: ['test/**/*.test.ts'], testTimeout: 120_000, hookTimeout: 120_000, fileParallelism: false },

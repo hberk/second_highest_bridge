@@ -28,8 +28,9 @@ await build({
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
 });
 
-// The server must never carry the challenge library (engine/challenge.ts
-// imports it through a Vite alias): the core imports only types from there.
+// The server must never carry the deal libraries (frontend's allDeals.ts
+// imports them through a Vite alias): the core imports only types from
+// engine/challenge.ts.
 if (!measuring) {
   const out = readFileSync('dist/server.js', 'utf8');
   if (out.includes('solved_deals') || out.includes('$root')) {
