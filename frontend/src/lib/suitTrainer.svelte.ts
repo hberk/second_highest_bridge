@@ -7,6 +7,7 @@ import beltPuzzles from '../../../data/belt_suit_puzzles.json';
 import { SuitPlay, drawLayout, type SuitPuzzle } from './suitPlay';
 import type { DSeat } from './engine/suitCombos';
 import { BELT, BELTED, SECOND_HIGHEST, type Ruleset } from './engine/rulesets';
+import { browserStorage } from './saves';
 
 export type Level = SuitPuzzle['level'];
 export const LEVELS: Level[] = ['easy', 'medium', 'hard'];
@@ -66,7 +67,7 @@ export class SuitTrainer {
   readonly puzzles: SuitPuzzle[];
   private readonly key: string;
 
-  constructor(private storage: Storage | null = typeof localStorage === 'undefined' ? null : localStorage,
+  constructor(private storage: Storage | null = browserStorage(),
     private random: () => number = Math.random, readonly ruleset: Ruleset = SECOND_HIGHEST) {
     this.puzzles = ruleset === BELT ? BELT_PUZZLES : ALL_PUZZLES;
     this.key = KEYS[ruleset];

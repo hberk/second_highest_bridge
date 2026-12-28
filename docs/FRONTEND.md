@@ -26,6 +26,25 @@ refused at build time if they wouldn't rebuild exactly; unpacked they were
 1.1 MB of the script and 143 KB gzipped. It began as a port of a Streamlit app (`app.py`, `web/`), retired on
 2026-10-21 once this one did everything it did; the Python engine stays and
 remains the reference.
+
+**Supported browsers** (REQUIREMENTS U12): iOS Safari 17 and later, Chrome on
+Android, and desktop Chrome, Edge, Firefox and Safari from the last three
+years. Vite's default build target (`baseline-widely-available`: Chrome and
+Edge 111, Firefox 114, Safari 16.4) covers them, and nothing in `src/` uses a
+newer API (the newest are `:has()`, `dvh`, `Array.at` and `findLast`, all in
+Safari 15.4). A browser missing something keeps working:
+- **No storage** (Safari with cookies blocked): nothing is kept between visits.
+  Every read goes through `browserStorage()` (`saves.ts`) or a `try`; never
+  `typeof localStorage`, which throws there too and once left the page blank.
+  `browsers.test.ts` starts everything the page starts with storage that throws.
+- **No WebAssembly** (iPhone Lockdown Mode): the robots play the same cards on
+  the engine's own bit search, about 35 times slower at phone speed (20 boards
+  at 4x CPU: worst card 95 s against 0.6 s), and History can't solve boards.
+- **No Web Workers**: the bid pad's meanings and the claim check run on the
+  page; History says its double dummy needs Web Workers.
+
+Only Chromium runs in the cloud sessions, so the rest are checked by hand on
+real devices.
 - `frontend/src/lib/engine/` is a **line-for-line TypeScript port** of
   `card.py`, `bridge/` (auction, trick, scoring; the trick rules `legalPlays` and
   `resolveTrick` live in `auction.ts`, there is no `trick.ts`) and
