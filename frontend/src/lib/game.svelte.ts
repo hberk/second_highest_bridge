@@ -15,7 +15,7 @@ import { scoreContract, type ScoreResult } from './engine/scoring';
 import * as challenge from './engine/challenge';
 import type { Grade, RobotTable, TrickLog } from './engine/challenge';
 import {
-  SAVE_KEY, askPersistence, boardKey, browserStorage, clearGames, loadGames, mergeGames, saveGames,
+  SAVE_KEY, SAVE_VERSION, askPersistence, boardKey, browserStorage, clearGames, loadGames, mergeGames, newerSave, saveGames,
   type ChallengeLogEntry, type HistoryRecord, type SavedGames,
 } from './saves';
 import { liveAlerts as liveAlertsFor, robotReadings, robotShown, type Readings } from './alerts';
@@ -62,13 +62,16 @@ function loadRepriced(storage: Storage | null): SavedGames | null {
  *  of a new deal. Finished boards live in the saved games (saves.ts); this
  *  holds only the one in play, and goes once it is over. */
 export const LIVE_KEY = 'shb-live-board-v1';
+/** The board in play's format: a change bumps it, as SAVE_VERSION. A board
+ *  of another version is dropped, never migrated: it is one board. */
+export const LIVE_VERSION = 1;
 /** The last few robot errors on this device (E11), newest last: what "Copy
  *  the details" copies, kept so a bug seen once can still be reported. */
 export const ROBOT_ERRORS_KEY = 'shb-robot-errors-v1';
 const ROBOT_ERRORS_KEPT = 5;
 
 interface LiveBoard {
-  version: 1;
+  version: typeof LIVE_VERSION;
   boardNum: number;
   challengeId: number | null;
   hands: Record<Seat, Card[]>;
@@ -154,6 +157,10 @@ export class Game {
    *  reads only played boards from it (contract and result), so it counts
    *  pass-outs from here. */
   passedOutCount = $state(0);
+  /** A newer release saved on this device since this page loaded (another
+   *  tab, after a deploy): this page stops saving, so it never writes over
+   *  that save, and the app says to reload (REQUIREMENTS E9). */
+  outdated = $state(false);
   /** A robot's call or card threw on this board (REQUIREMENTS E11): the board
    *  stops with a message and a new one can be dealt, rather than the table
    *  waiting for ever on a robot that will never move. Null while all is well. */
@@ -218,11 +225,17 @@ export class Game {
       this.boardNum = saved.boardNum;
       this.adopt(saved);
     }
+    this.outdated = newerSave(storage, SAVE_KEY, SAVE_VERSION);
     // Another tab saved (or cleared) the games: take its copy, so this tab
     // never writes back a stale one over it. Browsers only; tests pass null.
     if (storage && typeof window !== 'undefined') {
       window.addEventListener('storage', (e) => {
         if (e.storageArea !== storage || (e.key !== SAVE_KEY && e.key !== null)) return;
+        // A newer release's save: keep showing this tab's boards, and say to reload.
+        if (newerSave(storage, SAVE_KEY, SAVE_VERSION)) {
+          this.outdated = true;
+          return;
+        }
         const now = loadRepriced(storage);
         this.adopt(now ?? { history: [], challengeLog: [], passedOut: 0 });
       });
@@ -237,13 +250,18 @@ export class Game {
   private saveLive(): void {
     if (!this.storage) return;
     try {
+      // A newer release's board in play (another tab, after a deploy).
+      if (newerSave(this.storage, LIVE_KEY, LIVE_VERSION)) {
+        this.outdated = true;
+        return;
+      }
       if (this.boardOver) {
         this.storage.removeItem(LIVE_KEY);
         return;
       }
       const tricks = this.tricksLog.map((t) => t.plays);
       const live: LiveBoard = {
-        version: 1,
+        version: LIVE_VERSION,
         boardNum: this.boardNum,
         challengeId: this.challengeId,
         hands: this.initialHands,
@@ -269,6 +287,8 @@ export class Game {
       const raw = this.storage.getItem(LIVE_KEY);
       if (!raw) return false;
       if (this.adoptLive(JSON.parse(raw))) return true;
+      // A newer release's board in play (another tab): not this page's to drop.
+      if (newerSave(this.storage, LIVE_KEY, LIVE_VERSION)) return false;
     } catch {
       // Damaged: fall through and forget it.
     }
@@ -277,7 +297,7 @@ export class Game {
   }
 
   private adoptLive(v: unknown): boolean {
-    if (!isObj(v) || v.version !== 1) return false;
+    if (!isObj(v) || v.version !== LIVE_VERSION) return false;
     const boardNum = v.boardNum;
     // A board numbered at or below the last finished one was finished since
     // (in another tab, say): it's history now.
@@ -412,10 +432,17 @@ export class Game {
    *  save (storage full or blocked) is ignored, so play never stops for it. */
   private persist(): void {
     if (!this.storage) return;
+    // A newer release saved here since this page loaded (another tab, after a
+    // deploy): writing this page's copy would lose its boards. This tab's
+    // boards stay in its History until it is reloaded.
+    if (newerSave(this.storage, SAVE_KEY, SAVE_VERSION)) {
+      this.outdated = true;
+      return;
+    }
     // Merge with what's stored first: another tab may have saved boards
     // since this one last looked, and writing our copy alone would drop them.
     const merged = mergeGames(loadRepriced(this.storage), {
-      version: 1,
+      version: SAVE_VERSION,
       boardNum: this.boardNum,
       history: $state.snapshot(this.history) as HistoryRecord[],
       challengeLog: $state.snapshot(this.challengeLog) as ChallengeLogEntry[],

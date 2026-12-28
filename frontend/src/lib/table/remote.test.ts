@@ -13,7 +13,7 @@ import type { Readings } from '../alerts';
 import {
   addPlayer, applyIntent, applyRobot, newTable, robotAction, viewFor, type Context, type TableState,
 } from './core';
-import { IDLE_CLOSE, RESTING_CLOSE, parseClientMessage, restingAt, restingUntil, type ClientMessage, type ServerMessage } from './protocol';
+import { IDLE_CLOSE, PROTOCOL_VERSION, RESTING_CLOSE, parseClientMessage, restingAt, restingUntil, type ClientMessage, type ServerMessage } from './protocol';
 import { RemoteTable, type SocketLike } from './remote.svelte';
 import TableView from '../views/TableView.svelte';
 import DesktopTableView from '../views/DesktopTableView.svelte';
@@ -77,6 +77,8 @@ class FakeServer {
   private intents = new Set<string>();
   private readings: Readings = new Map();
   applied = 0;
+  /** The protocol the server speaks: a deploy may move it on. */
+  protocol = PROTOCOL_VERSION;
   /** Reports and caught errors, as the game log would get them. */
   notes: ClientMessage[] = [];
   connect(): FakeSocket {
@@ -98,6 +100,11 @@ class FakeServer {
     if (m.type === 'ping') return sock.receive({ type: 'pong' });
     if (m.type === 'report' || m.type === 'oops') return void this.notes.push(m);
     if (m.type === 'hello') {
+      // As server/src/tables.ts: an older page is told, then let go.
+      if (m.v !== this.protocol) {
+        sock.receive({ type: 'error', code: 'version', message: 'The app is out of date: reload the page.' });
+        return sock.close(4000);
+      }
       const id = m.token ? this.tokens.get(m.token) ?? null : null;
       this.player.set(sock, id);
       sock.receive({ type: 'welcome', playerId: id });
@@ -323,6 +330,25 @@ describe('RemoteTable', () => {
     clock.advance(1000);
     await tick();
     expect(server.applied).toBe(before + 1);
+  });
+
+  it('says to reload, and stops trying, when a deploy moved the table server on (E9)', async () => {
+    const server = new FakeServer();
+    const clock = new Clock();
+    const { t, sockets } = await seated(server, 'South', clock);
+    // The deploy restarts the table: the socket drops, and the server that
+    // answers the reconnect speaks a newer protocol than this page.
+    server.protocol = PROTOCOL_VERSION + 1;
+    sockets.at(-1)!.cut();
+    clock.advance(1000);
+    await tick();
+    expect(t.status).toBe('outdated');
+    const n = sockets.length;
+    clock.advance(10 * 60_000);
+    expect(sockets.length, 'no reconnect to a server that refused this page').toBe(n);
+    const html = render(RemoteView, { props: { table: t, onhome: () => {} } }).body;
+    expect(html).toContain('Reload the page to carry on');
+    expect(html).toContain('>Reload</button>');
   });
 
   it('rests when the host has used its daily allowance, and comes back', async () => {

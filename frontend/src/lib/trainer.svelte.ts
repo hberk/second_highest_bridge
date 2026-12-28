@@ -16,7 +16,7 @@ import {
 } from './trainingDeals';
 import { callMeanings } from './meanings';
 import { robotReadings, type Readings } from './alerts';
-import { browserStorage } from './saves';
+import { browserStorage, newerSave } from './saves';
 
 export { contractScore, nsTricks, trainingDealIds, trainingPar } from './trainingDeals';
 
@@ -25,6 +25,8 @@ export const TRAINING_KEY = 'shb-training-v1';
 /** Buy it or belt it's training: its own deals, log and board in progress. */
 export const BELT_TRAINING_KEY = 'shb-training-belt-v1';
 export const BELTED_TRAINING_KEY = 'shb-training-belted-v1';
+/** The training save's format: a change bumps it, as saves.ts's SAVE_VERSION. */
+export const TRAINING_VERSION = 1;
 /** One of your calls, looked at after the auction. */
 export interface CallCheck {
   index: number;
@@ -110,7 +112,7 @@ interface CurrentBoard {
 }
 
 interface SavedTraining {
-  version: 1;
+  version: typeof TRAINING_VERSION;
   boardNum: number;
   log: TrainingLogEntry[];
   /** The score counts the log from here on: "Reset score" moves it to the
@@ -198,6 +200,9 @@ export class Trainer {
   log = $state<TrainingLogEntry[]>([]);
   /** Where the score starts in the log (see SavedTraining.scoreFrom). */
   scoreFrom = $state(0);
+  /** A newer release saved this training since the page loaded: it is no
+   *  longer saved here (Game.outdated). */
+  outdated = $state(false);
   /** Called once a board's recap is ready. App.svelte shares it from here
    *  (share.ts) when Share results is on; nothing here reaches the network. */
   onRecap: ((recap: Recap, board: { dealId: number; boardNum: number; calls: CallRecord[] }) => void) | null = null;
@@ -257,9 +262,9 @@ export class Trainer {
     try {
       const raw = this.storage?.getItem(this.key);
       const v: unknown = raw ? JSON.parse(raw) : null;
-      if (!isObject(v) || v.version !== 1 || !Array.isArray(v.log) || !isCount(v.boardNum)) return null;
+      if (!isObject(v) || v.version !== TRAINING_VERSION || !Array.isArray(v.log) || !isCount(v.boardNum)) return null;
       return {
-        version: 1,
+        version: TRAINING_VERSION,
         boardNum: v.boardNum as number,
         log: v.log.filter(isLogEntry).map(cleanEntry).map((e) => repriced(e, this.ruleset)),
         scoreFrom: isCount(v.scoreFrom) ? v.scoreFrom as number : 0,
@@ -271,6 +276,10 @@ export class Trainer {
   }
 
   private save(): void {
+    if (newerSave(this.storage, this.key, TRAINING_VERSION)) {
+      this.outdated = true;
+      return;
+    }
     const current: CurrentBoard | undefined = this.recap ? undefined : {
       boardNum: this.boardNum,
       dealId: this.dealId,
@@ -279,7 +288,7 @@ export class Trainer {
     };
     try {
       this.storage?.setItem(this.key, JSON.stringify({
-        version: 1,
+        version: TRAINING_VERSION,
         // The last board finished: a board in progress is counted when it ends.
         boardNum: this.recap ? this.boardNum : this.boardNum - 1,
         log: $state.snapshot(this.log),

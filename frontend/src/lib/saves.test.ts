@@ -103,7 +103,9 @@ describe('saved games', () => {
   });
 
   it('an unreadable save starts empty and is kept as a backup', () => {
-    for (const raw of ['{not json', JSON.stringify({ version: 2, history: [] }), '"text"']) {
+    // A save from a newer release isn't damaged, and isn't backed up:
+    // frozenSaves.test.ts ("a page left open across a deploy").
+    for (const raw of ['{not json', JSON.stringify({ version: 0, history: [] }), JSON.stringify({ version: 1, history: 'x' }), '"text"']) {
       const storage = new MemoryStorage();
       storage.setItem(SAVE_KEY, raw);
       const game = new Game(storage, prng(9));

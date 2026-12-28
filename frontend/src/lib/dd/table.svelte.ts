@@ -9,6 +9,7 @@ import { parFromTricks, type Par } from '../engine/challenge';
 import { highestWins } from '../engine/rulesets';
 import { browserStorage } from '../saves';
 import workerUrl from './tableWorker.ts?worker&url';
+import { UPDATED, goneAfterDeploy } from './updated';
 
 /** Strain -> declarer -> the declaring side's tricks. */
 export type Tricks = Partial<Record<Strain, Record<Seat, number>>>;
@@ -100,7 +101,9 @@ export class DdTable {
     this.running = true;
     const worker = new Worker(workerUrl, { type: 'module' });
     this.worker = worker;
+    let heard = false;
     worker.onmessage = (e: MessageEvent<{ strain?: Strain; tricks?: Record<Seat, number>; done?: boolean; error?: string }>) => {
+      heard = true;
       const m = e.data;
       if (m.strain && m.tricks) this.tricks = { ...this.tricks, [m.strain]: m.tricks };
       else if (m.done) {
@@ -113,8 +116,15 @@ export class DdTable {
     };
     worker.onerror = (e) => {
       e.preventDefault();
-      this.error = e.message ? `stopped (${e.message}).` : 'the solver stopped.';
+      const message = e.message ? `stopped (${e.message}).` : 'the solver stopped.';
       this.stop();
+      this.error = message;
+      // A worker that never said a word may be one a deploy took away.
+      if (!heard) {
+        void goneAfterDeploy(workerUrl).then((gone) => {
+          if (gone && this.error === message) this.error = UPDATED;
+        });
+      }
     };
     worker.postMessage({ hands: $state.snapshot(this.hands), ruleset: this.ruleset });
   }

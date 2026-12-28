@@ -9,6 +9,7 @@ import type { HistoryRecord } from '../game.svelte';
 import type { PlayedBoard } from './solver';
 import { EARLY_CARDS, early, earlyKey as earlyKeyOf, type EarlySolver } from './early.svelte';
 import workerUrl from './worker.ts?worker&url';
+import { UPDATED, goneAfterDeploy } from './updated';
 
 /** Decisions with at most this many cards in hand are analysed at once.
  *  The last 11 tricks took 0.14 s median and 2.3 s at worst in Node over 11
@@ -142,14 +143,8 @@ export class DdAnalysis {
     const loaded = this.ready;
     this.stop();
     if (!loaded) {
-      let status = 0;
-      try {
-        status = (await fetch(workerUrl, { method: 'HEAD', cache: 'no-store' })).status;
-      } catch {
-        // Offline: status stays 0.
-      }
-      if (status === 404) {
-        this.error = 'the app has been updated. Reload the page.';
+      if (await goneAfterDeploy(workerUrl)) {
+        this.error = UPDATED;
         return;
       }
       if (this.retries-- > 0) {
