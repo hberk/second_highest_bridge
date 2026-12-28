@@ -18,6 +18,7 @@
   import TabStrip from './lib/components/TabStrip.svelte';
   import Sheet from './lib/components/Sheet.svelte';
   import SettingsPanel from './lib/components/SettingsPanel.svelte';
+  import OutdatedBar from './lib/components/OutdatedBar.svelte';
   import RemoteView from './lib/views/RemoteView.svelte';
   import { RemoteTable } from './lib/table/remote.svelte';
   import { TABLE_ID_RE, restingAt } from './lib/table/protocol';
@@ -189,6 +190,8 @@
 </script>
 
 <svelte:window onpopstate={onHash} onhashchange={onHash} />
+
+{#if game.outdated || trainer.outdated || beltTrainer.outdated || beltedTrainer.outdated}<OutdatedBar />{/if}
 
 {#snippet section()}
   {#if screen === 'training'}

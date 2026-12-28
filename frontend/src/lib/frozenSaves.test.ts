@@ -7,6 +7,9 @@
 // way it was graded. Then: what a save version change must come with, and
 // that a page left open across a deploy never writes over a newer save.
 import { describe, expect, it, vi } from 'vitest';
+import { render } from 'svelte/server';
+import OutdatedBar from './components/OutdatedBar.svelte';
+import appSource from '../App.svelte?raw';
 import { Game, LIVE_KEY, LIVE_VERSION } from './game.svelte';
 import { Trainer, TRAINING_KEY, BELT_TRAINING_KEY, BELTED_TRAINING_KEY, TRAINING_VERSION } from './trainer.svelte';
 import { prng } from './meanings';
@@ -215,6 +218,14 @@ describe('a page left open across a deploy never writes over a newer save', () =
     t.humanBids('Pass');
     expect(storage.getItem(TRAINING_KEY)).toBe(training);
     expect(t.outdated).toBe(true);
+  });
+
+  it('the app says to reload, on every screen, for any of the saves', () => {
+    const html = render(OutdatedBar).body;
+    expect(html).toContain('Updated in another tab. Reload to keep saving.');
+    expect(html).toContain('>Reload</button>');
+    // Shown above every screen, for the games and each game's training.
+    expect(appSource).toContain('{#if game.outdated || trainer.outdated || beltTrainer.outdated || beltedTrainer.outdated}<OutdatedBar />{/if}');
   });
 
   it('an older or damaged save is not taken for a newer one', () => {

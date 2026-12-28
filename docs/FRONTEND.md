@@ -484,7 +484,9 @@ remains the reference.
     training (`TRAINING_VERSION`) are dropped, not migrated, on a change.
   - **An old page never writes over a newer save.** A tab left open across
     a deploy that finds a save of a newer version (`newerSave`) stops
-    saving: `Game.outdated` / `Trainer.outdated`. Its boards stay in its
+    saving (`Game.outdated` / `Trainer.outdated`) and shows "Updated in
+    another tab. Reload to keep saving." with Reload over every screen
+    (`OutdatedBar.svelte`, approved 2026-12-28). Its boards stay in its
     History until it is reloaded.
   - **Deal and puzzle ids never move.** A training or Suit play board is
     shared by id, so `frozenBoards.test.ts` pins every shipped deal and
