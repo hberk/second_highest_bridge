@@ -390,6 +390,40 @@ which only main may use.
   deal libraries, so unlike the table code it does import `engine/challenge.ts`:
   `wrangler.jsonc` and `server/cf/vitest.config.ts` alias `$root` for it.
 
+## The beta copy
+
+Built 2026-12-28 (the user asked for a place to try new features before they
+go live). A second Worker, `bridge-beta`, serves the same game at
+**https://bridge-beta.second-highest.workers.dev**. Every pull request into
+main from a branch of this repository goes there once the web app's build and
+tests and the server's tests pass (`pages.yml`, the `beta` job; it doesn't
+wait for the Python suite). The owner tries the combined PR there, on a phone,
+tables included, then merges it to go live. The beta shows the last PR pushed.
+"Run workflow" with **beta** ticked puts any branch there.
+
+It shares nothing with the live site. `wrangler.jsonc`'s `env.beta` restates
+every binding with its own store: its own Durable Objects (tables and the
+`Limiter`'s daily counts), the D1 database `bridge_beta_boards`, the visit
+dataset `bridge_beta_visits`, its own rate-limit namespace (1002) and
+`ALLOWED_ORIGINS`. `npm run site:beta` (`server/cf/site.mjs`) builds the site
+with the beta's socket address in its CSP, and `smoke.mjs` checks that the
+deployed CSP names the site's own address. `npm run boards` and
+`npm run visitors` read the live site's data only. The live deploy names its
+environment (`wrangler deploy --env=""`), so it can never land on the beta.
+
+**Free plan.** A second Worker (of 100) and a second D1 database (of 10) cost
+nothing. The daily limits in [the budget](#the-free-plans-budget) are the
+account's, so beta boards come out of the live site's ~500 a day; one person
+testing uses a few dozen.
+
+**Set up once (the owner):** in GitHub, Settings, Environments, New
+environment `beta`, with the secrets `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` (the same values as `cloudflare`'s) and no branch
+rule, since PR branches deploy it. The first deploy creates the Worker, its D1
+database and dataset; nothing is needed in Cloudflare. A Worker secret such as
+`TEST_CODE` is per Worker: set it on `bridge-beta` too if the beta needs it.
+To roll the beta back: `npx wrangler rollback --env beta`.
+
 ## When a deploy goes wrong
 
 Each push to main deploys the Worker and the site together (`pages.yml`, the
@@ -405,8 +439,8 @@ A failed check leaves the new version live. To go back:
 
 1. **Roll back** to the version before (Worker and site are one version, since
    the site is the Worker's static assets): from `server/cf/`, with the
-   `cloudflare` environment's token, `npx wrangler deployments list` to see
-   the versions, then `npx wrangler rollback --message "why"` for the previous
+   `cloudflare` environment's token, `npx wrangler deployments list --env=""` to see
+   the versions, then `npx wrangler rollback --env="" --message "why"` for the previous
    one (or `npx wrangler rollback <version-id>`). The dashboard does the same:
    Workers & Pages > bridge > Deployments > Rollback. It takes seconds.
 2. **Then fix forward**: revert the commit on main (a PR, as always); the next

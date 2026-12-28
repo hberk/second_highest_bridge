@@ -90,11 +90,14 @@ npm run site       # the site for Cloudflare (visit count and shared boards on),
 npm run boards     # the shared boards report from D1 (needs CLOUDFLARE_D1_TOKEN): docs/SHARED_BOARDS.md
 npm run visitors   # visit counts from Analytics Engine (needs CLOUDFLARE_ANALYTICS_TOKEN)
 npm run dev        # wrangler dev on :8787 (needs `npm run site` first)
+npm run site:beta  # the same site for the beta copy (bridge-beta), which every PR deploys
 ```
 
 main deploys it to https://bridge.second-highest.workers.dev (the `cloudflare` job in
 `pages.yml`, with the `cloudflare` environment's secrets). It is the game's only site:
-GitHub Pages and the homelab were retired on 2026-11-22.
+GitHub Pages and the homelab were retired on 2026-11-22. Every PR into main also goes to
+the beta copy, https://bridge-beta.second-highest.workers.dev, with its own data (the
+`beta` job; [MULTIPLAYER_PLAN](docs/MULTIPLAYER_PLAN.md#the-beta-copy)).
 
 Workflows (`.github/workflows/`): `pages.yml` tests every PR and deploys main;
 `boards.yml` writes the daily public report (`STATS.md` on the `stats` branch);

@@ -45,5 +45,29 @@
   // checks shared boards against it (src/grading.ts).
   "alias": { "$root": "../.." },
   "vars": { "ALLOWED_ORIGINS": "https://bridge.second-highest.workers.dev" },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // The beta copy (MULTIPLAYER_PLAN.md, "The beta copy"): a second Worker,
+  // `bridge-beta`, at https://bridge-beta.second-highest.workers.dev, where a
+  // combined PR is tried before it merges. Its own tables, limits, visit
+  // counts and shared boards: every binding below names its own store, so
+  // nothing played there reaches the live site's data. Bindings and vars are
+  // not inherited by an environment, so each is restated here. Deployed by
+  // the `beta` job in pages.yml (`npm run site:beta`, then
+  // `wrangler deploy --env beta`).
+  "env": {
+    "beta": {
+      "name": "bridge-beta",
+      "durable_objects": {
+        "bindings": [
+          { "name": "TABLES", "class_name": "TableObject" },
+          { "name": "LIMITER", "class_name": "Limiter" }
+        ]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TableObject", "Limiter"] }],
+      "analytics_engine_datasets": [{ "binding": "VISITS", "dataset": "bridge_beta_visits" }],
+      "d1_databases": [{ "binding": "BOARDS", "database_name": "bridge_beta_boards" }],
+      "ratelimits": [{ "name": "PER_ADDRESS", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }],
+      "vars": { "ALLOWED_ORIGINS": "https://bridge-beta.second-highest.workers.dev" }
+    }
+  }
 }

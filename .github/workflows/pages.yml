@@ -36,6 +36,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      beta:
+        description: Also put this branch on the beta copy (bridge-beta.second-highest.workers.dev)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -251,7 +256,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy
+        run: npx wrangler deploy --env=""
       # REQUIREMENTS E10: the live site as a player's first visit finds it
       # (page, assets, solver, table server), at this commit. Read-only: it
       # plays no board and sends no visit. A failure here leaves the deploy in
@@ -259,3 +264,54 @@ jobs:
       - name: Check the live site
         working-directory: server/cf
         run: node smoke.mjs https://bridge.second-highest.workers.dev ${{ github.sha }}
+
+  # The beta copy (MULTIPLAYER_PLAN.md, "The beta copy"): every pull request
+  # into main from a branch of this repository, once the web app's build and
+  # tests and the server's tests pass, goes to the second Worker,
+  # `bridge-beta`, at https://bridge-beta.second-highest.workers.dev, so a
+  # combined PR can be tried on a phone, tables included, before it merges.
+  # It never waits for the Python suite: the beta is for trying the app, and
+  # the live deploy still needs every job. Its own Durable Objects, D1
+  # database and visit dataset (wrangler.jsonc's `env.beta`), so nothing
+  # played there touches the live site's data. The last PR pushed is what the
+  # beta shows. "Run workflow" with "beta" ticked puts any branch there.
+  # The token is a secret of the environment `beta` (any branch may use it);
+  # Dependabot's and forks' PRs get no secrets, so they skip this job.
+  beta:
+    needs: [build, server]
+    if: >-
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.actor != 'dependabot[bot]')
+      || (github.event_name == 'workflow_dispatch' && inputs.beta)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: beta-deploy
+      cancel-in-progress: false
+    environment:
+      name: beta
+      url: https://bridge-beta.second-highest.workers.dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Rust for WebAssembly
+        run: rustup target add wasm32-unknown-unknown
+      - name: Install
+        run: (cd frontend && npm ci) && (cd server/cf && npm ci)
+      - name: Build the beta site (its own socket address in the headers)
+        working-directory: server/cf
+        env:
+          VITE_BUILD: ${{ github.sha }}
+        run: npm run site:beta
+      - name: Deploy to the beta Worker
+        working-directory: server/cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env beta
+      - name: Check the beta site
+        working-directory: server/cf
+        run: node smoke.mjs https://bridge-beta.second-highest.workers.dev ${{ github.sha }}

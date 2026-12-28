@@ -35,6 +35,11 @@ async function check() {
   for (const header of ['content-security-policy', 'x-content-type-options']) {
     if (!res.headers.get(header)) failed.push(`/ has no ${header} header`);
   }
+  // The page may open table sockets only to its own Worker: a beta site built
+  // with the live address (or the other way round) can't reach its tables.
+  // (Checked on the deployed sites only: `wrangler dev` serves localhost.)
+  const csp = res.headers.get('content-security-policy') ?? '';
+  if (site.startsWith('https://') && !csp.includes(`wss://${new URL(site).host}`)) failed.push(`/'s CSP does not allow wss://${new URL(site).host}`);
   // The build names its files relative to the page ("./assets/…").
   const assets = [...html.matchAll(/(?:src|href)="\.?(\/assets\/[^"]+)"/g)].map((m) => m[1]);
   if (!assets.some((a) => a.endsWith('.js'))) failed.push('/ names no script');
