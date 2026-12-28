@@ -8,7 +8,7 @@
   import { settings } from '../settings.svelte';
   import { BELT, BELTED, SECOND_HIGHEST } from '../engine/rulesets';
 
-  let { game, onplay, ontraining, onchallenge, onhowto, onhistory, onsettings, onfriends, shareNotice = false, onsharenoticed }: {
+  let { game, onplay, ontraining, onchallenge, onhowto, onhistory, onsettings, onfriends, shareNotice = false, onsharenoticed, testDevice = false, ontestoff }: {
     game: Game;
     onplay: () => void;
     ontraining: () => void;
@@ -21,6 +21,9 @@
     /** The one-time line that finished boards are shared (Settings turns it off). */
     shareNotice?: boolean;
     onsharenoticed?: () => void;
+    /** One of the owner's test devices (testMode.ts). */
+    testDevice?: boolean;
+    ontestoff?: () => void;
   } = $props();
 
   /** A board you've started is waiting for you on the table. */
@@ -31,6 +34,9 @@
 
 <div class="home">
   <div class="home-top">
+    {#if testDevice}
+      <span class="test-mode">Test mode · <button onclick={ontestoff}>Turn off</button></span>
+    {/if}
     <button class="icon-btn" aria-label="Settings" onclick={onsettings}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
     </button>
@@ -87,6 +93,26 @@
 
 <style>
   .home-title { max-width: 340px; }
+  .test-mode {
+    margin-right: auto;
+    align-self: center;
+    white-space: nowrap;
+    background: #f2c14e;
+    color: #1b1b1b;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 999px;
+  }
+  .test-mode button {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
   .games { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 16px; }
   .game-tile {
     display: grid; gap: 4px; align-content: start; text-align: left;

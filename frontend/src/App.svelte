@@ -23,6 +23,7 @@
   import { TABLE_ID_RE, restingAt } from './lib/table/protocol';
   import { shareBoard } from './lib/share';
   import { returning } from './lib/returning';
+  import { enrol, isTestDevice, leaveTestMode, testCode } from './lib/testMode';
   import { playedShare, suitShare, trainingShare } from './lib/shareRecord';
   import { early } from './lib/dd/early.svelte';
 
@@ -35,7 +36,8 @@
    *  per page load, with where the visitor came from. No cookies, and nothing
    *  is sent during play. `npm run site` sets VITE_VISITS; local dev and the
    *  tests never send it. */
-  if (import.meta.env.VITE_VISITS === '1') {
+  const arrivedByTestLink = testCode(location.hash) !== null;
+  if (import.meta.env.VITE_VISITS === '1' && !arrivedByTestLink) {
     try { navigator.sendBeacon('/visit' + (returning(() => localStorage) ? '?back=1' : ''), document.referrer); } catch { /* never in the way */ }
   }
 
@@ -119,7 +121,19 @@
     };
   });
 
+  /** A #test=CODE link makes this a test device (testMode.ts), if the code is
+   *  right. The code leaves the address bar at once. */
+  let testDevice = $state(isTestDevice());
+  async function takeTestLink(): Promise<void> {
+    const code = testCode(location.hash);
+    if (code === null) return;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (await enrol(code)) testDevice = isTestDevice();
+  }
+  void takeTestLink();
+
   function onHash(): void {
+    void takeTestLink();
     screen = fromHash();
     tableId = tableFromHash();
   }
@@ -207,7 +221,8 @@
   <HomeView {game} onplay={play} ontraining={() => go('training')} onchallenge={() => go('challenge')}
     onhowto={() => go('howto')} onhistory={() => go('history')} onsettings={() => (settingsOpen = true)}
     onfriends={playWithFriends} shareNotice={SHARING && settings.shareResults && !settings.shareNoticeSeen}
-    onsharenoticed={() => (settings.shareNoticeSeen = true)} />
+    onsharenoticed={() => (settings.shareNoticeSeen = true)}
+    {testDevice} ontestoff={() => { leaveTestMode(); testDevice = false; }} />
   {#if createError}<div class="notice error rt-create-error" role="alert">{createError}</div>{/if}
 {:else if screen === 'remote'}
   {#if remote}<RemoteView table={remote} onhome={() => go('home')} onsettings={() => (settingsOpen = true)} />{/if}

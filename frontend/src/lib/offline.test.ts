@@ -274,6 +274,7 @@ const FILES: Record<string, string> = Object.fromEntries(
  *  screen may reach an `asset` file, never a `server` one. */
 const ALLOWED: Record<string, { count: number; kind: 'server' | 'asset'; why: string }> = {
   'App.svelte': { count: 2, kind: 'server', why: "fetch('tables') behind Play with friends, and the page-load visit ping (VITE_VISITS, the Cloudflare deploy only)" },
+  'lib/testMode.ts': { count: 1, kind: 'server', why: "the code of a #test= link (/test), only when the page is opened with one: the owner's test devices" },
   'lib/share.ts': { count: 1, kind: 'server', why: "a finished board's anonymous record (/boards): App.svelte calls it once a board is over, with Share results on, on the live site only" },
   'lib/table/remote.svelte.ts': { count: 2, kind: 'server', why: 'healthz and the WebSocket: only at a table link (#/t/...)' },
   'lib/dd/sampled.ts': { count: 1, kind: 'asset', why: "the solver's own .wasm file, at start-up (main.ts), again if that fails: the robots' sampled search" },
@@ -372,6 +373,6 @@ describe('MP10: where the app can reach the network', () => {
     // `npm run site` (the Cloudflare deploy); local dev and the tests never set it.
     expect(import.meta.env.VITE_VISITS).not.toBe('1');
     expect(pkg.scripts.build).not.toContain('VITE_VISITS');
-    expect(FILES['App.svelte']).toMatch(/if \(import\.meta\.env\.VITE_VISITS === '1'\) \{\s*try \{ navigator\.sendBeacon\('\/visit'/);
+    expect(FILES['App.svelte']).toMatch(/if \(import\.meta\.env\.VITE_VISITS === '1' && !arrivedByTestLink\) \{\s*try \{ navigator\.sendBeacon\('\/visit'/);
   });
 });

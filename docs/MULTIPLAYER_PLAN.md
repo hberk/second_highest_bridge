@@ -393,6 +393,9 @@ which only main may use.
   type Secret; deploys keep it). `POST /test` with that code answers with the
   `shb_test` cookie, a hash of the code checked on every request. Changing the
   secret turns old devices back into players. With no secret, none can be made.
+  The app has no switch: open `https://bridge.second-highest.workers.dev/#test=CODE`
+  once on each device (`frontend/src/lib/testMode.ts`); the home screen then
+  says "Test mode · Turn off".
 - **Shared boards** (`boards.ts`, `grading.ts`): finished solo, challenge and
   training boards, anonymous, into the D1 database `bridge_boards`; see
   [SHARED_BOARDS.md](SHARED_BOARDS.md). The Worker checks them against both
