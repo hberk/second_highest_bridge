@@ -11,6 +11,7 @@ import { browserStorage } from '../saves';
 import { dealKey } from './table.svelte';
 import type { PlayedBoard } from './solver';
 import workerUrl from './worker.ts?worker&url';
+import { hasWebAssembly } from '../support';
 
 /** Decisions with more cards than this in hand are solved here: tricks 1-2. */
 export const EARLY_CARDS = 11;
@@ -46,7 +47,7 @@ export interface SolverWorker {
 type WorkerMessage = { ready?: boolean; i?: number; values?: [string, number][]; done?: boolean; error?: string };
 
 function defaultWorker(): SolverWorker | null {
-  if (typeof Worker === 'undefined') return null;
+  if (typeof Worker === 'undefined' || !hasWebAssembly()) return null;
   return new Worker(workerUrl, { type: 'module' }) as unknown as SolverWorker;
 }
 

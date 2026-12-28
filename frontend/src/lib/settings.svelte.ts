@@ -43,6 +43,7 @@ interface Stored {
   alwaysNext: boolean;
   shareResults: boolean;
   shareNoticeSeen: boolean;
+  wasmNoticeSeen: boolean;
   game: GameName;
 }
 
@@ -72,6 +73,8 @@ class Settings {
   shareResults = $state(true);
   /** The home screen's one-line notice about sharing has been closed. */
   shareNoticeSeen = $state(false);
+  /** Home's notice that WebAssembly is off has been closed (U12). */
+  wasmNoticeSeen = $state(false);
   /** The game picked on Home: Play deals its next board under these rules. */
   game = $state<GameName>('second_highest');
 
@@ -85,6 +88,7 @@ class Settings {
     if (typeof s.alwaysNext === 'boolean') this.alwaysNext = s.alwaysNext;
     if (typeof s.shareResults === 'boolean') this.shareResults = s.shareResults;
     if (typeof s.shareNoticeSeen === 'boolean') this.shareNoticeSeen = s.shareNoticeSeen;
+    if (typeof s.wasmNoticeSeen === 'boolean') this.wasmNoticeSeen = s.wasmNoticeSeen;
     if (s.game === 'second_highest' || s.game === 'belt' || s.game === 'second_highest_belt') this.game = s.game;
   }
 
@@ -96,6 +100,7 @@ class Settings {
         autoPlay: this.autoPlay, fastPlay: this.fastPlay,
         alwaysNext: this.alwaysNext,
         shareResults: this.shareResults, shareNoticeSeen: this.shareNoticeSeen,
+        wasmNoticeSeen: this.wasmNoticeSeen,
         game: this.game,
       }));
     } catch {

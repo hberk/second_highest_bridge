@@ -8,7 +8,7 @@
   import { settings } from '../settings.svelte';
   import { BELT, BELTED, SECOND_HIGHEST } from '../engine/rulesets';
 
-  let { game, onplay, ontraining, onchallenge, onhowto, onhistory, onsettings, onfriends, shareNotice = false, onsharenoticed }: {
+  let { game, onplay, ontraining, onchallenge, onhowto, onhistory, onsettings, onfriends, shareNotice = false, onsharenoticed, noWasm = false, noStorage = false }: {
     game: Game;
     onplay: () => void;
     ontraining: () => void;
@@ -21,7 +21,13 @@
     /** The one-time line that finished boards are shared (Settings turns it off). */
     shareNotice?: boolean;
     onsharenoticed?: () => void;
+    /** What this browser is missing (support.ts): each gets a notice until OK. */
+    noWasm?: boolean;
+    noStorage?: boolean;
   } = $props();
+
+  // Storage can't remember an OK, so that one is closed for this visit only.
+  let storageNoticed = $state(false);
 
   /** A board you've started is waiting for you on the table. */
   const started = $derived(game.phase !== 'bidding' || game.calls.some(([p]) => p === game.mySeat));
@@ -36,6 +42,18 @@
     </button>
   </div>
 
+  {#if noWasm && !settings.wasmNoticeSeen}
+    <div class="notice warning share-notice" role="status">
+      <span>WebAssembly is off in this browser (Lockdown Mode turns it off). The robots will play slowly, and History can’t solve boards.</span>
+      <span class="share-notice-actions"><button class="link-btn" onclick={() => (settings.wasmNoticeSeen = true)}>OK</button></span>
+    </div>
+  {/if}
+  {#if noStorage && !storageNoticed}
+    <div class="notice warning share-notice" role="status">
+      <span>This browser won’t let the game save. Boards and settings go when you close the page.</span>
+      <span class="share-notice-actions"><button class="link-btn" onclick={() => (storageNoticed = true)}>OK</button></span>
+    </div>
+  {/if}
   {#if shareNotice}
     <div class="notice info share-notice" role="status">
       <span>Finished boards are shared anonymously to help improve the robots.</span>

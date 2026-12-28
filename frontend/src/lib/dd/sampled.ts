@@ -5,6 +5,7 @@ import type { Card, Seat } from '../engine/card';
 import { setSampledSolver, type SampledSolver } from '../engine/ai';
 import { setBeltSolver } from '../engine/belt';
 import { DdSolver } from './solver';
+import { hasWebAssembly } from '../support';
 
 /** Table slots for the robots' search, kept from one decision to the next:
  *  2 MB. At nine cards a hand four times as many save 5% of the positions
@@ -33,6 +34,8 @@ export function wasmSampledSolver(dd: DdSolver, ruleset: string | null = null): 
  *  cards, but from nine cards a hand one card can take them minutes on a
  *  phone: a failed fetch is tried again after each wait in `again` (seconds). */
 export async function installWasmSampledSolver(url: string, again = [1, 5, 20, 60]): Promise<void> {
+  // Lockdown Mode: no download to wait for, the bit searches play on.
+  if (!hasWebAssembly()) return;
   const load = async () => {
     const r = await fetch(url);
     return r.ok ? DdSolver.fromBytes(await r.arrayBuffer()) : null;

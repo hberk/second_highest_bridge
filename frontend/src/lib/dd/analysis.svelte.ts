@@ -9,6 +9,7 @@ import type { HistoryRecord } from '../game.svelte';
 import type { PlayedBoard } from './solver';
 import { EARLY_CARDS, early, earlyKey as earlyKeyOf, type EarlySolver } from './early.svelte';
 import workerUrl from './worker.ts?worker&url';
+import { hasWebAssembly } from '../support';
 
 /** Decisions with at most this many cards in hand are analysed at once.
  *  The last 11 tricks took 0.14 s median and 2.3 s at worst in Node over 11
@@ -106,6 +107,8 @@ export class DdAnalysis {
     const order = (this.opts.next ? (this.plays.length < 52 ? [this.plays.length] : []) : this.order(AUTO_CARDS, 0))
       .filter((i) => !this.values[i]);
     if (!order.length) return;
+    // History says so (support.ts); a worker would only fail.
+    if (!hasWebAssembly()) return;
     if (typeof Worker === 'undefined') {
       this.error = 'needs a browser with Web Workers.';
       return;

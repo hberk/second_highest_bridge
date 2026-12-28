@@ -12,6 +12,7 @@
   import Strain from '../components/Strain.svelte';
   import { MAX_LIN_BYTES, fromLinFile, toLin, toLinFile } from '../lin';
   import { MAX_SAVED_BOARDS } from '../saves';
+  import { NO_WASM_REPLAY, NO_WASM_TABLE, hasWebAssembly } from '../support';
   import { DdAnalysis } from '../dd/analysis.svelte';
   import { DdTable, dealKey, parOf } from '../dd/table.svelte';
   import DdTricks from '../components/DdTricks.svelte';
@@ -398,7 +399,9 @@
       <p class="res-detail">{r.detail}. Tricks: N/S {hb.tricks_taken['N/S']}, E/W {hb.tricks_taken['E/W']}; {c.declarer} needed {c.tricks_needed}.</p>
       <!-- Not yet asked for: the tricks-and-par button waits in the result
            card, so the deal starts higher up; once asked, it has its card. -->
-      {#if table && !table.done && !table.running && !table.error}
+      {#if table && !table.done && !hasWebAssembly()}
+        <p class="caption"><span class="dd-error">{NO_WASM_TABLE}</span></p>
+      {:else if table && !table.done && !table.running && !table.error}
         <button class="chip-btn hv-par-btn" onclick={solveTable}>Show tricks and par · up to a minute</button>
       {/if}
     </section>
@@ -433,7 +436,9 @@
     {#snippet ddStatus()}
     {#if dd}
       <div class="hv-dd" aria-live="polite">
-        {#if dd.error}
+        {#if !hasWebAssembly()}
+          <span class="dd-error">{NO_WASM_REPLAY}</span>
+        {:else if dd.error}
           <span class="dd-error">Double dummy: {dd.error}</span>
           {#if dd.canRetry}<button class="chip-btn" onclick={() => dd?.retry()}>Try again</button>{/if}
         {:else}

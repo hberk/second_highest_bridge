@@ -9,6 +9,7 @@ import { parFromTricks, type Par } from '../engine/challenge';
 import { highestWins } from '../engine/rulesets';
 import { browserStorage } from '../saves';
 import workerUrl from './tableWorker.ts?worker&url';
+import { hasWebAssembly } from '../support';
 
 /** Strain -> declarer -> the declaring side's tricks. */
 export type Tricks = Partial<Record<Strain, Record<Seat, number>>>;
@@ -90,7 +91,7 @@ export class DdTable {
   }
 
   start(): void {
-    if (this.worker || this.done) return;
+    if (this.worker || this.done || !hasWebAssembly()) return;
     if (typeof Worker === 'undefined') {
       this.error = 'needs a browser with Web Workers.';
       return;

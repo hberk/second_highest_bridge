@@ -36,10 +36,13 @@ Safari 15.4). A browser missing something keeps working:
 - **No storage** (Safari with cookies blocked): nothing is kept between visits.
   Every read goes through `browserStorage()` (`saves.ts`) or a `try`; never
   `typeof localStorage`, which throws there too and once left the page blank.
+  Home says the game can't save (closed for the visit only).
   `browsers.test.ts` starts everything the page starts with storage that throws.
 - **No WebAssembly** (iPhone Lockdown Mode): the robots play the same cards on
   the engine's own bit search, about 35 times slower at phone speed (20 boards
   at 4x CPU: worst card 95 s against 0.6 s), and History can't solve boards.
+  `support.ts` detects it: Home says so until OK (`wasmNoticeSeen`), History
+  says why in place of its solve buttons, and no solver is fetched or retried.
 - **No Web Workers**: the bid pad's meanings and the claim check run on the
   page; History says its double dummy needs Web Workers.
 

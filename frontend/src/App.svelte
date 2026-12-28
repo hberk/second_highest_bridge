@@ -5,6 +5,7 @@
   import { BELT, BELTED, SECOND_HIGHEST } from './lib/engine/rulesets';
   import { settings } from './lib/settings.svelte';
   import HomeView from './lib/views/HomeView.svelte';
+  import { hasWebAssembly, storageWorks } from './lib/support';
   import TableView from './lib/views/TableView.svelte';
   import TrainingView from './lib/views/TrainingView.svelte';
   import { SuitTrainer } from './lib/suitTrainer.svelte';
@@ -206,7 +207,7 @@
   <HomeView {game} onplay={play} ontraining={() => go('training')} onchallenge={() => go('challenge')}
     onhowto={() => go('howto')} onhistory={() => go('history')} onsettings={() => (settingsOpen = true)}
     onfriends={playWithFriends} shareNotice={SHARING && settings.shareResults && !settings.shareNoticeSeen}
-    onsharenoticed={() => (settings.shareNoticeSeen = true)} />
+    onsharenoticed={() => (settings.shareNoticeSeen = true)} noWasm={!hasWebAssembly()} noStorage={!storageWorks()} />
   {#if createError}<div class="notice error rt-create-error" role="alert">{createError}</div>{/if}
 {:else if screen === 'remote'}
   {#if remote}<RemoteView table={remote} onhome={() => go('home')} onsettings={() => (settingsOpen = true)} />{/if}
