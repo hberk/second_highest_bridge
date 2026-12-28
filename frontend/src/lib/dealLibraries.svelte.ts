@@ -59,13 +59,24 @@ export function loadDeals(kind: DealKind, ruleset: string | null): Promise<void>
   return p;
 }
 
-/** The game picked on Home: its Challenge and Training deals, fetched while
- *  nothing else is, so opening either is usually instant. Failures are left
- *  for the screen that needs the deals to report. */
+/** The game picked on Home: its Challenge and Training deals, asked for as
+ *  soon as the page is up (after the first paint, so they never hold Home
+ *  back), so opening either finds them here. Failures are left for the
+ *  screen that needs the deals to report. */
 export function prefetchDeals(ruleset: string | null): void {
-  const run = () => {
+  setTimeout(() => {
     for (const kind of ['challenge', 'training'] as const) loadDeals(kind, ruleset).catch(() => {});
-  };
-  const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
-  if (idle) idle(run, { timeout: 3000 }); else setTimeout(run, 1000);
+  }, 0);
+}
+
+/** Whether a wait has gone on long enough to say so: false for the first
+ *  second, so the usual wait (a tap in the moment the deals are still
+ *  arriving) shows nothing at all, only the screen a beat later. */
+export function slowWait(ms = 1000): { readonly slow: boolean } {
+  let slow = $state(false);
+  $effect(() => {
+    const id = setTimeout(() => { slow = true; }, ms);
+    return () => clearTimeout(id);
+  });
+  return { get slow() { return slow; } };
 }

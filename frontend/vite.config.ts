@@ -66,8 +66,8 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist',
       // Everything the first page runs in one script beside the entry, not
       // a score of small ones, each a round trip on a slow phone connection;
-      // the screens and deal libraries it doesn't need are their own chunks
-      // (lazyViews, dealLibraries; REQUIREMENTS E2, U13).
+      // only the deal libraries (dealLibraries.svelte.ts) are chunks of
+      // their own (REQUIREMENTS E2, U13).
       rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'app', tags: ['$initial'] }] } } },
     },
     server: {

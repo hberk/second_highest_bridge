@@ -2,7 +2,7 @@
      the same deal played by an all-robot table. -->
 <script lang="ts">
   import { dealIds } from '../engine/challenge';
-  import { dealsState, loadDeals } from '../dealLibraries.svelte';
+  import { dealsState, loadDeals, slowWait } from '../dealLibraries.svelte';
   import { PLAYERS } from '../engine/auction';
   import { sameGame, type Game, type HistoryRecord } from '../game.svelte';
   import { settings } from '../settings.svelte';
@@ -18,6 +18,7 @@
   const deals = $derived(dealsState('challenge', settings.game));
   $effect(() => { loadDeals('challenge', settings.game).catch(() => {}); });
   const ids = $derived(deals === 'ready' ? dealIds(settings.game) : []);
+  const wait = slowWait();
   const log = $derived(game.challengeLog.filter((e) => sameGame(e, settings.game)));
   const remaining = $derived(ids.length - new Set(log.map((r) => r.deal_id)).size);
   const named = $derived(settings.game === SECOND_HIGHEST ? '' : ` · ${GAME_NAMES[settings.game]}`);
@@ -49,7 +50,7 @@
     <button class="btn primary full big" onclick={() => loadDeals('challenge', settings.game).catch(() => {})}>Try again</button>
     <p class="caption hv-center" role="alert">Couldn’t load the deals. Check the connection.</p>
   {:else}
-    <button class="btn primary full big" disabled>Loading deals…</button>
+    <button class="btn primary full big" disabled>{wait.slow ? 'Loading deals…' : label}</button>
   {/if}
 {/snippet}
 

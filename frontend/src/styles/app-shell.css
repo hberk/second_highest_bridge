@@ -455,6 +455,3 @@ input[type="range"] { width: 100%; accent-color: var(--gold); }
 .dd-loss-here { border-color: var(--gold); }
 .dd-loss-trick { font-weight: 600; }
 .dd-loss-swing { display: inline-flex; align-items: center; gap: 4px; }
-
-/* A screen, or its deals, still loading (lazyViews.svelte.ts, dealLibraries.svelte.ts). */
-.view-wait { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 120px 16px 0; text-align: center; font-size: 16px; }

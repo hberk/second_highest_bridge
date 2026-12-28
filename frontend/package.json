@@ -10,6 +10,7 @@
     "prebuild": "npm run wasm",
     "build": "vite build",
     "preview": "vite preview",
+    "load": "node scripts/cold-load.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "pretest": "npm run wasm",
     "test": "vitest run",

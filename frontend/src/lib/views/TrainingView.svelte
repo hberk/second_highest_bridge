@@ -5,6 +5,7 @@
   import type { SuitTrainer } from '../suitTrainer.svelte';
   import TrainerView from './TrainerView.svelte';
   import SuitTrainerView from './SuitTrainerView.svelte';
+  import { slowWait } from '../dealLibraries.svelte';
 
   /** `trainer` is null while its game's training deals load (REQUIREMENTS
    *  E2); `failed` once they couldn't, with `onretry` to ask again. */
@@ -15,6 +16,8 @@
   const KEY = 'shb-training-mode';
   const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
   let mode = $state<'bidding' | 'suit'>(saved === 'suit' ? 'suit' : 'bidding');
+
+  const wait = slowWait();
 
   /** The history of the mode showing, instead of its board. */
   let history = $state(false);
@@ -40,12 +43,12 @@
   <div class="tr-body">
     {#if mode === 'bidding' && !trainer}
       {#if failed}
-        <div class="view-wait" role="alert">
+        <div class="tr-wait" role="alert">
           <p class="caption">Couldn’t load the deals. Check the connection.</p>
           <button class="btn primary" onclick={onretry}>Try again</button>
         </div>
-      {:else}
-        <p class="view-wait caption">Loading deals…</p>
+      {:else if wait.slow}
+        <p class="tr-wait caption">Loading deals…</p>
       {/if}
     {:else if mode === 'bidding' && trainer}{#key trainer}<TrainerView {trainer} bind:history />{/key}{:else}{#key suit}<SuitTrainerView {suit} bind:history />{/key}{/if}
   </div>
@@ -61,5 +64,7 @@
   .tr-seg button.on { background: var(--gold); color: var(--accent-ink); }
   .tr-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .tr-body > :global(*) { flex: 1; min-height: 0; }
-  .tr-body > :global(.view-wait) { flex: none; }
+  /* Training's deals still arriving (dealLibraries.svelte.ts). */
+  .tr-body > .tr-wait { flex: none; display: flex; flex-direction: column; align-items: center; gap: 14px;
+    margin: 120px 16px 0; text-align: center; font-size: 16px; }
 </style>
