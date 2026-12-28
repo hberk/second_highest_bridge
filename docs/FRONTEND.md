@@ -470,6 +470,25 @@ remains the reference.
     hands and calls, since two tabs can each deal "board 11"), and each tab
     takes on another tab's save or clear through the `storage` event.
     Before, a tab wrote its own copy over whatever another tab had saved.
+  - **Saves from every release load (E9).** `frozen-saves/` holds every
+    `localStorage` item six releases (0.1.0 to 0.1.19) left after playing
+    with their own code, and what they shared; `frozenSaves.test.ts` loads
+    them with today's app (boards, challenge log, board in play, training,
+    settings) and `server/cf`'s `frozenBoards.test.ts` grades their shared
+    boards. `scripts/freeze-save.test.ts` makes one from any release:
+    freeze the release before any change to a save's format.
+  - **A format change is a migration.** The save carries `SAVE_VERSION`;
+    a change bumps it and adds `MIGRATIONS[old]` (parsed JSON in, the next
+    version out, never edited once shipped). A migrated save keeps its
+    original in `shb-games-backup`. The board in play (`LIVE_VERSION`) and
+    training (`TRAINING_VERSION`) are dropped, not migrated, on a change.
+  - **An old page never writes over a newer save.** A tab left open across
+    a deploy that finds a save of a newer version (`newerSave`) stops
+    saving: `Game.outdated` / `Trainer.outdated`. Its boards stay in its
+    History until it is reloaded.
+  - **Deal and puzzle ids never move.** A training or Suit play board is
+    shared by id, so `frozenBoards.test.ts` pins every shipped deal and
+    puzzle: a library only grows, with new ids.
 - **Multiplayer (the beta, 2026-10-27; [MULTIPLAYER_PLAN.md](MULTIPLAYER_PLAN.md)).**
   Every table view reads a `TableSource` (`tableModel.svelte.ts`): the solo
   `Game` or a `RemoteTable` (`table/remote.svelte.ts`), and seats everything
