@@ -10,9 +10,9 @@ describe('visitor counts', () => {
   it('stores the event, country, a 4-digit day mark and an outside referrer, never the address', async () => {
     const ip = '203.0.113.7', ua = 'Mozilla/5.0 (iPhone)';
     const p = await dataPoint('view', req({ 'cf-connecting-ip': ip, 'user-agent': ua }, { country: 'NL' }),
-      'https://www.bridgebase.com/forums/topic/1', new Date('2026-11-19T10:00:00Z'));
-    expect(BLOBS).toEqual(['event', 'country', 'visitor', 'referrer', 'game', 'reason', 'app']);
-    expect(p.blobs!.slice(4)).toEqual(['', '', '']);
+      { referrer: 'https://www.bridgebase.com/forums/topic/1' }, new Date('2026-11-19T10:00:00Z'));
+    expect(BLOBS).toEqual(['event', 'country', 'visitor', 'referrer', 'game', 'reason', 'app', 'returning']);
+    expect(p.blobs!.slice(4)).toEqual(['', '', '', '']);
     expect(p.indexes).toEqual(['view']);
     expect(p.doubles).toEqual([1]);
     expect(p.blobs![0]).toBe('view');
@@ -43,7 +43,13 @@ describe('visitor counts', () => {
   });
 
   it("records a new table's game", async () => {
-    expect((await dataPoint('create', req({}), '', new Date(), 'belt')).blobs![4]).toBe('belt');
+    expect((await dataPoint('create', req({}), { game: 'belt' })).blobs![4]).toBe('belt');
+  });
+
+  it('marks a returning browser, and counts boards', async () => {
+    const view = await dataPoint('view', req({}), { returning: true });
+    expect(view.blobs![7]).toBe('1');
+    expect((await dataPoint('board', req({}), { n: 3 })).doubles).toEqual([3]);
   });
 
   it('counts refused boards by reason, game and app, a few points a request at most, and never who sent them', () => {
@@ -55,8 +61,8 @@ describe('visitor counts', () => {
     const r = { reason: 'lin', game: 'belt', app: '0.1.19-alpha' };
     recordRefused(dataset, [r, r, { ...r, reason: 'robot' }]);
     expect(points).toEqual([
-      { indexes: ['refused'], blobs: ['refused', '', '', '', 'belt', 'lin', '0.1.19-alpha'], doubles: [2] },
-      { indexes: ['refused'], blobs: ['refused', '', '', '', 'belt', 'robot', '0.1.19-alpha'], doubles: [1] },
+      { indexes: ['refused'], blobs: ['refused', '', '', '', 'belt', 'lin', '0.1.19-alpha', ''], doubles: [2] },
+      { indexes: ['refused'], blobs: ['refused', '', '', '', 'belt', 'robot', '0.1.19-alpha', ''], doubles: [1] },
     ]);
     expect(warn).toHaveBeenCalledWith('boards refused:', '2 lin (belt, 0.1.19-alpha); 1 robot (belt, 0.1.19-alpha)');
     points.length = 0;

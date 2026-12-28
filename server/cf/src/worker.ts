@@ -1,7 +1,7 @@
 // The table server on Cloudflare (MULTIPLAYER_PLAN.md, M7): this Worker
 // routes, and each table is a Durable Object (table-object.ts). The beta
 // site is the Worker's static assets, served without running this code;
-// only /tables, /healthz, /visit and /boards come here (wrangler.jsonc, `run_worker_first`).
+// only /tables, /healthz, /visit, /boards and /test come here (wrangler.jsonc, `run_worker_first`).
 //
 // It checks what the Node server checks (server.ts): the Origin, the table id,
 // and how many tables one address creates in an hour. The Origin only stops
@@ -16,6 +16,7 @@ import { gameOf, newTableId } from '../../src/tables';
 import type { Env } from './env';
 import { isResting, logUnrecognised } from './resting';
 import { restingSocket } from './table-object';
+import { enrol, tester } from './testers';
 import { recordRefused, recordVisit, type VisitEvent } from './visits';
 import { insertRows, rowsFor } from './boards';
 
@@ -26,7 +27,7 @@ const WS_PATH = /^\/tables\/([A-Za-z0-9_-]+)\/ws$/;
 const DEV_PATH = /^\/dev\/tables\/([A-Za-z0-9_-]+)\/(stats|rest|expire)$/;
 
 /** The Worker's own paths: the ones rate-limited per address. */
-const OWN_PATH = /^\/(tables(\/|$)|healthz$|visit$|boards$|dev\/)/;
+const OWN_PATH = /^\/(tables(\/|$)|healthz$|visit$|boards$|test$|dev\/)/;
 
 /** How long a /healthz answer is reused, per Worker instance: a burst of
  *  checks costs one Durable Object call, not one each. */
@@ -55,7 +56,11 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const count = (event: VisitEvent, referrer = '', game = '') => ctx.waitUntil(recordVisit(env.VISITS, event, req, referrer, game));
+    // The owner's test devices (testers.ts) are counted nowhere.
+    const { test, setCookie } = await tester(req, env.TEST_CODE);
+    const count = (event: VisitEvent, opts: { referrer?: string; game?: string; returning?: boolean; n?: number } = {}) => {
+      if (!test) ctx.waitUntil(recordVisit(env.VISITS, event, req, opts));
+    };
     const path = new URL(req.url).pathname;
     const origins = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
     // Firefox sends Origin "null" on the site's own POSTs (sendBeacon, fetch), as the
@@ -103,7 +108,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       if (!ruleset) return json(400, { error: 'No such game.' });
       const id = newTableId();
       if (!await table(id).create(id, ruleset)) return json(500, { error: 'server' });
-      count('create', '', ruleset);
+      count('create', { game: ruleset });
       return json(201, { id });
     }
 
@@ -114,8 +119,18 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       // Worker requests are spent, to say "resting").
       // Its body is document.referrer, read now: not after the response.
       const referrer = (await req.text()).slice(0, 500);
-      if (originOk) count('view', referrer);
-      return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+      // ?back=1: this browser opened the site on an earlier day (App.svelte).
+      if (originOk) count('view', { referrer, returning: new URL(req.url).searchParams.get('back') === '1' });
+      const headers = new Headers({ 'cache-control': 'no-store' });
+      if (setCookie) headers.append('set-cookie', setCookie);
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (path === '/test' && req.method === 'POST') {
+      const given = (await req.text()).slice(0, 200);
+      const made = originOk ? await enrol(given, env.TEST_CODE) : null;
+      if (!made) return json(403, { error: 'no' });
+      return new Response(null, { status: 204, headers: { 'set-cookie': made, 'cache-control': 'no-store' } });
     }
 
     if (path === '/boards' && req.method === 'POST') {
@@ -123,7 +138,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       // (frontend/src/lib/share.ts), anonymous: boards.ts stores what the
       // board itself says, never who sent it. A beacon reads no answer.
       const text = (await req.text()).slice(0, 64_000);
-      if (!originOk || !env.BOARDS) return new Response(null, { status: 204 });
+      if (!originOk || !env.BOARDS || test) return new Response(null, { status: 204 });
       // Checked before any limit, so the limits count boards, not requests,
       // and a request with nothing to store costs no Durable Object call.
       const { rows, refused: refusals } = rowsFor(text);
@@ -137,6 +152,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       if (!await limiter.allowToday('boards', Number(env.BOARDS_PER_DAY ?? 20_000), rows.length)) return json(429, { error: 'later' });
       try {
         await insertRows(env.BOARDS, rows);
+        count('board', { n: rows.length });
         return json(200, { stored: rows.length, refused });
       } catch (e) {
         console.error('boards not stored:', e);
@@ -171,6 +187,6 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
       return json(200, { ok: true });
     }
 
-    if (path.startsWith('/tables') || path === '/healthz' || path === '/visit' || path === '/boards') return json(404, { error: 'not found' });
+    if (path.startsWith('/tables') || path === '/healthz' || path === '/visit' || path === '/boards' || path === '/test') return json(404, { error: 'not found' });
     return env.ASSETS.fetch(req);
 }

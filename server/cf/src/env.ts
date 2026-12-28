@@ -18,6 +18,9 @@ export interface Env {
   /** Requests one address may make to the Worker a minute (wrangler.jsonc);
    *  counted by Cloudflare without a Durable Object call. */
   PER_ADDRESS?: RateLimit;
+  /** The secret that makes a device a test device (testers.ts), set in the
+   *  Cloudflare dashboard; with none, no device can become one. */
+  TEST_CODE?: string;
   /** Origins allowed to open a table, comma-separated. */
   ALLOWED_ORIGINS: string;
   /** The robots' pace in ms (600 by default); the tests shorten it. */

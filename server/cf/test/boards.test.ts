@@ -273,7 +273,7 @@ describe('the Worker stores a batch in D1', () => {
     copyFileSync(join(here, '_headers'), join(dir, '_headers'));
     w = await unstable_dev(join(here, 'src/worker.ts'), {
       config: join(here, 'wrangler.jsonc'), assets: dir,
-      vars: { ALLOWED_ORIGINS: ORIGIN, BRIDGE_DEV: '1', BOARDS_PER_HOUR: '3' },
+      vars: { ALLOWED_ORIGINS: ORIGIN, BRIDGE_DEV: '1', BOARDS_PER_HOUR: '3', TEST_CODE: 'the-secret' },
       ip: '127.0.0.1', port: 0, inspect: false, logLevel: 'error', persist: false,
       experimental: { disableExperimentalWarning: true, disableDevRegistry: true },
     });
@@ -306,5 +306,19 @@ describe('the Worker stores a batch in D1', () => {
     expect((await post(JSON.stringify({ boards: [solo()] }))).status).toBe(200);
     expect((await post(JSON.stringify({ boards: [solo()] }))).status).toBe(429);
     expect((await fetch(`${url}/boards`)).status).toBe(404);
+  });
+
+  it('stores nothing from a test device, which only the secret code makes', async () => {
+    const enrol = (code: string) => fetch(`${url}/test`, { method: 'POST', headers: { origin: ORIGIN }, body: code });
+    expect((await enrol('a-guess')).status).toBe(403);
+    const made = await enrol('the-secret');
+    expect(made.status).toBe(204);
+    const cookie = made.headers.get('set-cookie')!.split(';')[0];
+    const before = (await (await fetch(`${url}/dev/boards`)).json() as BoardRow[]).length;
+    const res = await fetch(`${url}/boards`, {
+      method: 'POST', headers: { origin: ORIGIN, cookie }, body: JSON.stringify({ boards: [solo()] }),
+    });
+    expect(res.status).toBe(204);
+    expect((await (await fetch(`${url}/dev/boards`)).json() as BoardRow[]).length).toBe(before);
   });
 });

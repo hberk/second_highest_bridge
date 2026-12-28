@@ -27,12 +27,13 @@ async function sql(query) {
 const since = `timestamp > NOW() - INTERVAL '${days}' DAY`;
 // blob1 event, blob2 country, blob3 the day's visitor mark, blob4 referrer,
 // blob5 a table's or a refused board's game, blob6 why it was refused, blob7
-// the app that sent it (visits.ts, BLOBS). double1 is how many boards. _sample_interval undoes sampling, which only starts
+// the app that sent it, blob8 '1' for a returning browser (visits.ts, BLOBS).
+// double1 is how many boards. _sample_interval undoes sampling, which only starts
 // far above this site's traffic.
 const [byVisitor, countries, referrers, games, refused] = await Promise.all([
   sql(`SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, blob1 AS event, blob3 AS visitor,
-       SUM(_sample_interval) AS n FROM bridge_visits
-       WHERE ${since} AND blob1 IN ('view', 'create', 'join') GROUP BY day, event, visitor`),
+       blob8 AS returning, SUM(_sample_interval) AS n, SUM(_sample_interval * double1) AS boards FROM bridge_visits
+       WHERE ${since} AND blob1 IN ('view', 'board', 'create', 'join') GROUP BY day, event, visitor, returning`),
   sql(`SELECT blob2 AS country, SUM(_sample_interval) AS n FROM bridge_visits
        WHERE ${since} AND blob1 = 'view' GROUP BY country ORDER BY n DESC LIMIT 15`),
   sql(`SELECT blob4 AS referrer, SUM(_sample_interval) AS n FROM bridge_visits
@@ -44,25 +45,28 @@ const [byVisitor, countries, referrers, games, refused] = await Promise.all([
 ]);
 
 const perDay = new Map();
-const row = (day) => perDay.get(day) ?? perDay.set(day, { view: 0, visitors: new Set(), create: 0, join: 0, players: new Set() }).get(day);
+const row = (day) => perDay.get(day) ?? perDay.set(day, { view: 0, visitors: new Set(), back: new Set(), boards: 0, finishers: new Set(), create: 0, players: new Set() }.get(day);
 for (const r of byVisitor) {
   const d = row(String(r.day).slice(0, 10));
   const n = Number(r.n);
   if (r.event === 'view') { d.view += n; d.visitors.add(r.visitor); }
+  if (r.event === 'view' && r.returning === '1') d.back.add(r.visitor);
+  if (r.event === 'board') { d.boards += Number(r.boards); d.finishers.add(r.visitor); }
   if (r.event === 'create') d.create += n;
-  if (r.event === 'join') { d.join += n; d.players.add(r.visitor); }
+  if (r.event === 'join') d.players.add(r.visitor);
 }
 
 const lines = [`## Visitors, last ${days} days (UTC)`, ''];
-lines.push('| day | page views | visitors | tables created | players at a table |', '|---|--:|--:|--:|--:|');
+lines.push('| day | page views | visitors | returning | finished a board | boards | tables created | players at a table |', '|---|--:|--:|--:|--:|--:|--:|--:|');
 const total = { view: 0, create: 0 };
 for (const [day, d] of [...perDay].sort(([a], [b]) => b.localeCompare(a))) {
-  lines.push(`| ${day} | ${d.view} | ${d.visitors.size} | ${d.create} | ${d.players.size} |`);
+  lines.push(`| ${day} | ${d.view} | ${d.visitors.size} | ${d.back.size} | ${d.finishers.size} | ${d.boards} | ${d.create} | ${d.players.size} |`);
   total.view += d.view; total.create += d.create;
 }
-if (!perDay.size) lines.push('| (nothing yet) | | | | |');
+if (!perDay.size) lines.push('| (nothing yet) | | | | | | | |');
 lines.push("", `In all: ${total.view} page views, ${total.create} tables created. Visitors are counted per day, so a`,
-  'person who comes back tomorrow counts again.', '');
+  'person who comes back tomorrow counts again. Returning: opened the site on an earlier day.',
+  'Finished a board: with Share finished boards on. Table boards are not in it. Test devices are in none.', '');
 lines.push('### Tables created, by game', '', '| game | tables |', '|---|--:|',
   ...(games.length ? games.map((r) => `| ${r.game || '(not recorded)'} | ${r.n} |`) : ['| (nothing yet) | |']), '');
 lines.push('### Shared boards refused', '',

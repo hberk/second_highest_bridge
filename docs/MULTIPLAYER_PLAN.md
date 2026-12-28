@@ -377,13 +377,22 @@ which only main may use.
   creating a database.
 - **Visitor counts** (`visits.ts`): one Workers Analytics Engine point (dataset
   `bridge_visits`) per page load (the site's `sendBeacon` to `POST /visit`,
-  `VITE_VISITS=1`), per table created and per socket opened. A point holds the
+  `VITE_VISITS=1`), per table created, per socket opened and per request whose
+  shared boards are stored (the number of boards). A page view also says whether
+  the browser opened the site on an earlier day (`frontend/src/lib/returning.ts`:
+  yes or no, no id). A point holds the
   event, the country, an outside referrer's host and a day's visitor mark (16
   bits of SHA-256 of day, address and browser): no cookies, no address. A created
   table's point also holds its game, and a refused shared board is a point of its
   own (reason, game, app version; no country or mark). Read
   with Actions > **Visitor counts**, or `npm run visitors` in `server/cf`; both
   need `CLOUDFLARE_ANALYTICS_TOKEN` beside the deploy secrets.
+- **Test devices** (`testers.ts`): the owner's devices are left out of the visit
+  counts and shared boards. Set a long `TEST_CODE` secret on the Worker
+  (Cloudflare: Workers & Pages > `bridge` > Settings > Variables and Secrets,
+  type Secret; deploys keep it). `POST /test` with that code answers with the
+  `shb_test` cookie, a hash of the code checked on every request. Changing the
+  secret turns old devices back into players. With no secret, none can be made.
 - **Shared boards** (`boards.ts`, `grading.ts`): finished solo, challenge and
   training boards, anonymous, into the D1 database `bridge_boards`; see
   [SHARED_BOARDS.md](SHARED_BOARDS.md). The Worker checks them against both

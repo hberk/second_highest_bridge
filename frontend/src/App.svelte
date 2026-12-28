@@ -22,6 +22,7 @@
   import { RemoteTable } from './lib/table/remote.svelte';
   import { TABLE_ID_RE, restingAt } from './lib/table/protocol';
   import { shareBoard } from './lib/share';
+  import { returning } from './lib/returning';
   import { playedShare, suitShare, trainingShare } from './lib/shareRecord';
   import { early } from './lib/dd/early.svelte';
 
@@ -35,7 +36,7 @@
    *  is sent during play. `npm run site` sets VITE_VISITS; local dev and the
    *  tests never send it. */
   if (import.meta.env.VITE_VISITS === '1') {
-    try { navigator.sendBeacon('/visit', document.referrer); } catch { /* never in the way */ }
+    try { navigator.sendBeacon('/visit' + (returning(() => localStorage) ? '?back=1' : ''), document.referrer); } catch { /* never in the way */ }
   }
 
   const game = new Game(undefined, undefined, undefined, settings.game);
