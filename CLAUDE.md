@@ -64,6 +64,7 @@ npm test           # TS engine parity with Python + headless table flow + WASM s
 npm run check      # svelte-check
 npm run dev        # local dev server; tables proxied to a local server/ (npm run dev there)
 npm run build      # the site in frontend/dist (server/cf's `npm run site` builds the deployed one)
+npm run load       # cold load at phone speed (Fast 3G, CPU 4x slower): needs a build first
 ```
 
 On the owner's Windows machine Rust is the **GNU** toolchain (`stable-x86_64-pc-windows-gnu`,

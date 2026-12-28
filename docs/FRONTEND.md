@@ -17,8 +17,21 @@ npm run build      # the site in frontend/dist (server/cf's `npm run site` build
 
 The game, hosted on Cloudflare (https://bridge.second-highest.workers.dev, the
 `cloudflare` job): solo play needs no server and runs entirely in the browser,
-236 KB gzipped (744 KB of script, 2026-12-24) with all three games' deal
-libraries, plus 16 KB of CSS and 32 KB for the double dummy solver. The six
+187 KB gzipped (600 KB of script, 2026-12-28), plus 16 KB of CSS and 32 KB for
+the double dummy solver. A hand is on screen 2.8 s after the link on a 4x slower
+CPU and Fast 3G (`npm run load`, after `npm run build`; REQUIREMENTS U13).
+The deal libraries are not in that script: each game's Challenge and Training
+deals are a chunk of their own (about 11 KB gzipped each, `dealLibraries.svelte.ts`),
+asked for the moment Home is up for the game picked there, or when another
+game's screen opens; a game's bidding Trainer is built once its deals arrive,
+and a saved challenge board's library loads before the app starts (`main.ts`).
+A wait shows nothing for its first second, then "Loading deals…" (with Try
+again if the download fails); the owner wants no message in normal use
+(2026-12-28), and opened the instant Home appears on Fast 3G the deals are
+there in under 1 s. The Worker and the tests register all six at once
+(`allDeals.ts`). Splitting the screens out as well was tried: it saved 0.1 s
+and left a wait of up to 2.6 s on a screen opened soon after Home, so the
+screens stay in the first script (`vite.config.ts` keeps it one chunk). The six
 `data/*_deals.json` libraries are packed by the build (`compactDeals` in
 `vite.config.ts`, `src/lib/dealCodec.ts`): 52 seat letters and 20 hex trick
 counts a deal, rebuilt into the same objects when the script loads, and
