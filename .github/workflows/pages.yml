@@ -90,7 +90,7 @@ jobs:
       # Passed before on exactly these files and this Python? Then skip.
       - name: Look for an earlier pass
         id: passed
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: .ci/python-tests-passed
           key: python-tests-${{ matrix.shard }}-${{ env.CACHE_EPOCH }}-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ steps.engine.outputs.hash }}
@@ -110,7 +110,7 @@ jobs:
         run: mkdir -p .ci && echo "${{ github.sha }}" > .ci/python-tests-passed
       - name: Save the pass
         if: steps.passed.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: .ci/python-tests-passed
           key: ${{ steps.passed.outputs.cache-primary-key }}
@@ -184,7 +184,7 @@ jobs:
       # would be stale. Saved after the job passes.
       - name: Fixtures for this engine, if exported before
         id: fixtures
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: frontend/src/lib/engine/__fixtures__
           key: ts-fixtures-${{ env.CACHE_EPOCH }}-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ steps.engine.outputs.hash }}
